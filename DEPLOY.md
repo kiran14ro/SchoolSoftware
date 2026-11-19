@@ -34,8 +34,9 @@ Two supported paths:
    ```
 
 4. Open `http://your-domain/`. Put TLS in front (e.g. nginx proxy manager or
-   add a certbot container). `SECURE_SSL_REDIRECT` is enabled by default in
-   `config.settings_production`; disable it until HTTPS actually works.
+   add a certbot container). Keep `SECURE_SSL_REDIRECT=False` and
+   `SECURE_HSTS_SECONDS=0` until HTTPS actually works, then set them to
+   `True` and `31536000` respectively in `.env` and `docker compose up -d --force-recreate backend`.
 
 Volumes: `pgdata` (database), `redisdata`, `media_data` (uploads), `static_data`
 (collected static). Backend entrypoint waits for Postgres, migrates and runs
