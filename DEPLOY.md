@@ -102,6 +102,16 @@ Templates: `backend/.env.example` (local dev), `backend/.env.production.example`
 - `dist/` must be rebuilt from current source (`npm ci && npm run build`) — the
   checked-in build was stale. Docker/VPS scripts do this automatically.
 
+## Operations
+
+- **Health check:** `GET /health/` returns `{"status":"ok"}` (no auth). Docker's
+  healthcheck uses it; monitoring tools should too.
+- **Logs (VPS):** gunicorn logs go to journald — `journalctl -u schoolsoftware -f`.
+- **Backups:** app-generated dumps now live in the **private** `BACKUP_ROOT/backups`
+  directory (default `backend/db_backups/backups`), never in the public `/media`
+  tree. nginx explicitly denies `/media/backups/`. For scheduled backups install
+  `deploy/cron.example` (daily `dumpdata` with 30-day retention) via `crontab -e`.
+
 ## Before you go live (manual, important)
 
 1. Replace **all** default passwords (`admin/admin123`, `accountant/accountant123`,

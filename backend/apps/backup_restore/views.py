@@ -1,17 +1,27 @@
+import json
 import os
-import subprocess
-from datetime import datetime
 
 from django.conf import settings
-from django.db import connection
+from django.contrib.auth import get_user_model
 from django.http import FileResponse
+from django.utils import timezone
+from django.utils.decorators import method_decorator
+from django.views.decorators.csrf import csrf_exempt
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
-from rest_framework.permissions import IsAuthenticated, IsAdminUser
+from rest_framework.permissions import AllowAny, IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.views import APIView
+from rest_framework_simplejwt.tokens import AccessToken
 
 from .models import DatabaseBackup
 from .serializers import DatabaseBackupSerializer
+from .services import (
+    backup_file_path,
+    create_backup_snapshot,
+    restore_database,
+    should_run_auto_backup,
+)
 
 
 class BackupViewSet(viewsets.ModelViewSet):
@@ -22,87 +32,101 @@ class BackupViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         backup = serializer.save(created_by=self.request.user, status='running')
-        try:
-            db_settings = settings.DATABASES['default']
-            timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
-            filename = f"backup_{timestamp}.sql"
-            backup_dir = os.path.join(settings.BASE_DIR, 'backups')
-            os.makedirs(backup_dir, exist_ok=True)
-            filepath = os.path.join(backup_dir, filename)
-
-            env = os.environ.copy()
-            env['PGPASSWORD'] = db_settings['PASSWORD']
-
-            result = subprocess.run(
-                [
-                    'pg_dump',
-                    '-h', db_settings['HOST'],
-                    '-p', str(db_settings.get('PORT', '5432')),
-                    '-U', db_settings['USER'],
-                    '-d', db_settings['NAME'],
-                    '-f', filepath,
-                ],
-                env=env,
-                capture_output=True,
-                text=True,
-            )
-
-            if result.returncode == 0:
-                backup.file = f"backups/{filename}"
-                backup.file_size = os.path.getsize(filepath)
-                backup.status = 'completed'
-                backup.save()
-            else:
-                backup.status = 'failed'
-                backup.notes = result.stderr[:500]
-                backup.save()
-        except Exception as e:
-            backup.status = 'failed'
-            backup.notes = str(e)[:500]
-            backup.save()
+        ok, message = create_backup_snapshot(backup)
+        if not ok:
+            backup.notes = message[:500]
+            backup.save(update_fields=['notes'])
 
     @action(detail=True, methods=['post'])
     def restore(self, request, pk=None):
         backup = self.get_object()
         if backup.status != 'completed' or not backup.file:
-            return Response({'detail': 'Backup file not available.'}, status=status.HTTP_400_BAD_REQUEST)
-        try:
-            db_settings = settings.DATABASES['default']
-            filepath = os.path.join(settings.MEDIA_ROOT, backup.file.name)
-
-            env = os.environ.copy()
-            env['PGPASSWORD'] = db_settings['PASSWORD']
-
-            result = subprocess.run(
-                [
-                    'psql',
-                    '-h', db_settings['HOST'],
-                    '-p', str(db_settings.get('PORT', '5432')),
-                    '-U', db_settings['USER'],
-                    '-d', db_settings['NAME'],
-                    '-f', filepath,
-                ],
-                env=env,
-                capture_output=True,
-                text=True,
-            )
-
-            if result.returncode == 0:
-                return Response({'detail': 'Database restored successfully.'})
-            else:
-                return Response(
-                    {'detail': f'Restore failed: {result.stderr[:500]}'},
-                    status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                )
-        except Exception as e:
             return Response(
-                {'detail': f'Restore failed: {str(e)}'},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                {'detail': 'Backup file not available.'},
+                status=status.HTTP_400_BAD_REQUEST,
             )
+        ok, message = restore_database(backup)
+        if ok:
+            return Response({'detail': message})
+        return Response(
+            {'detail': message},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
 
     @action(detail=True, methods=['get'])
     def download(self, request, pk=None):
         backup = self.get_object()
         if not backup.file:
             return Response({'detail': 'File not found.'}, status=status.HTTP_404_NOT_FOUND)
-        return FileResponse(backup.file.open(), as_attachment=True, filename=os.path.basename(backup.file.name))
+        filepath = backup_file_path(backup)
+        if not filepath or not os.path.isfile(filepath):
+            return Response({'detail': 'File not found on disk.'}, status=status.HTTP_404_NOT_FOUND)
+        return FileResponse(
+            open(filepath, 'rb'),
+            as_attachment=True,
+            filename=os.path.basename(filepath),
+        )
+
+
+@method_decorator(csrf_exempt, name='dispatch')
+class AutoBackupView(APIView):
+    """Endpoint used by ``navigator.sendBeacon`` when a tab/window closes.
+
+    ``sendBeacon`` cannot attach an ``Authorization`` header or a CSRF token,
+    so the access token travels in the (text/plain) request body instead and
+    is verified here manually.  A short cooldown prevents one dump per refresh.
+    """
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    parser_classes = []
+
+    def post(self, request):
+        token_str = ''
+        raw = request.body.decode('utf-8', errors='ignore').strip()
+        if raw:
+            try:
+                payload = json.loads(raw)
+                token_str = payload.get('token', '') if isinstance(payload, dict) else ''
+            except ValueError:
+                token_str = raw
+        # Never accept the token from the query string: URLs leak into nginx
+        # access logs, browser history and Referer headers. Body only.
+
+        if not token_str:
+            return Response(
+                {'detail': 'Access token is required.'},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+
+        try:
+            access = AccessToken(token_str)
+            user = get_user_model().objects.get(pk=access['user_id'], is_active=True)
+        except Exception:
+            return Response(
+                {'detail': 'Invalid or expired token.'},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+
+        if not should_run_auto_backup():
+            return Response({
+                'status': 'skipped',
+                'detail': 'A recent backup already exists; auto backup skipped.',
+            })
+
+        backup = DatabaseBackup.objects.create(
+            name=f"Auto backup {timezone.now().strftime('%Y-%m-%d %H:%M')}",
+            backup_type='full',
+            status='running',
+            created_by=user,
+            notes='Triggered automatically when the browser tab/window was closed.',
+        )
+        ok, message = create_backup_snapshot(backup)
+        if not ok:
+            backup.notes = (backup.notes + ' | ' + message)[:500]
+            backup.save(update_fields=['notes'])
+            return Response(
+                {'status': 'failed', 'detail': message},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+
+        return Response({'status': 'completed', 'id': backup.id})

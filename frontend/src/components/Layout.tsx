@@ -1,6 +1,8 @@
 ﻿import { ReactNode, useState, useEffect, useRef, useMemo } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
+import { backupApi } from '../api';
 import { adToBs, formatBsFull } from '../utils/nepaliDate';
 
 const IconHome = () => (<svg className="w-[18px] h-[18px]" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z" /></svg>);
@@ -448,7 +450,23 @@ export default function Layout({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth();
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(false);
+  const [backingUp, setBackingUp] = useState(false);
   const navRef = useRef<HTMLDivElement>(null);
+
+  const handleQuickBackup = async () => {
+    if (backingUp) return;
+    setBackingUp(true);
+    try {
+      await backupApi.create({
+        name: `Manual backup ${new Date().toLocaleString()}`,
+      } as any);
+      toast.success('Database backup created');
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail || 'Backup failed');
+    } finally {
+      setBackingUp(false);
+    }
+  };
 
   const roleGroups: Record<string, string[]> = useMemo(() => ({
     // Admin sees every group that actually exists in `navGroups`, so adding a
@@ -556,6 +574,19 @@ export default function Layout({ children }: { children: ReactNode }) {
             </div>
             <div className="w-px h-5 bg-gray-200" />
             <span className="badge badge-info">{user?.role}</span>
+            {user?.role === 'ADMIN' && (
+              <button
+                onClick={handleQuickBackup}
+                disabled={backingUp}
+                title="Back up the database now"
+                className="flex items-center gap-1.5 text-xs font-medium text-emerald-600 hover:text-emerald-700 transition-colors duration-200 px-2.5 py-1.5 rounded-lg hover:bg-emerald-50 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+                </svg>
+                {backingUp ? 'Backing up…' : 'Backup Now'}
+              </button>
+            )}
             <button
               onClick={logout}
               className="flex items-center gap-1.5 text-xs font-medium text-gray-400 hover:text-rose-500 transition-colors duration-200 px-2.5 py-1.5 rounded-lg hover:bg-rose-50"

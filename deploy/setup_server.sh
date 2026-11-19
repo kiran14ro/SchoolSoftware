@@ -35,6 +35,7 @@ CORS_ALLOWED_ORIGINS=https://$DOMAIN,https://www.$DOMAIN
 CSRF_TRUSTED_ORIGINS=https://$DOMAIN,https://www.$DOMAIN
 DATABASE_URL=postgresql://$DB_USER:$DB_PASS_ENC@localhost:5432/schoolsoftware
 DB_HOST=localhost
+BACKUP_ROOT=$APP_DIR/backend/db_backups
 REDIS_URL=redis://localhost:6379/0
 USE_REDIS_CACHE=True
 SECURE_SSL_REDIRECT=False
@@ -76,13 +77,16 @@ WorkingDirectory=$APP_DIR/backend
 Environment="DJANGO_ENV_FILE=.env.production"
 Environment="DJANGO_SETTINGS_MODULE=config.settings_production"
 Environment="PATH=$APP_DIR/backend/venv/bin"
-ExecStart=$APP_DIR/backend/venv/bin/gunicorn config.wsgi:application --bind 127.0.0.1:8000 --workers 4 --timeout 120 --access-logfile /var/log/schoolsoftware-access.log --error-logfile /var/log/schoolsoftware-error.log
+# Logs go to journald (journalctl -u schoolsoftware -f). No root-owned log
+# files under /var/log that www-data cannot write to.
+ExecStart=$APP_DIR/backend/venv/bin/gunicorn config.wsgi:application --bind 127.0.0.1:8000 --workers 4 --timeout 120
 Restart=always
 
 [Install]
 WantedBy=multi-user.target
 EOF
-mkdir -p backend/media backend/staticfiles
+mkdir -p backend/media backend/staticfiles backend/db_backups
+chmod 700 backend/db_backups
 chown -R www-data:www-data "$APP_DIR"
 systemctl daemon-reload
 systemctl enable --now postgresql redis-server schoolsoftware

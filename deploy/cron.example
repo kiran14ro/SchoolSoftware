@@ -1,0 +1,3 @@
+# Install with: sudo crontab -e   (or  sudo -u www-data crontab -e)
+# Daily at 02:15, writing the log inside the www-data-owned backup directory.
+15 2 * * * www-data /var/www/schoolsoftware/deploy/backup.sh >> /var/www/schoolsoftware/backend/db_backups/backup.log 2>&1

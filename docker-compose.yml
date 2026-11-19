@@ -28,13 +28,14 @@ services:
       DJANGO_ENV_FILE: .env.production
       SECRET_KEY: ${DJANGO_SECRET_KEY:?set DJANGO_SECRET_KEY in .env}
       DEBUG: 'False'
-      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost}
+      ALLOWED_HOSTS: "${ALLOWED_HOSTS:-localhost},localhost,127.0.0.1"
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost}
       CORS_ALLOW_ALL_ORIGINS: 'False'
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost}
       CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:-http://localhost}
       DATABASE_URL: postgresql://${POSTGRES_USER:-schooluser}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-schoolsoftware}
       REDIS_URL: redis://redis:6379/0
+      BACKUP_ROOT: /app/db_backups
       USE_REDIS_CACHE: 'True'
       SECURE_SSL_REDIRECT: ${SECURE_SSL_REDIRECT:-False}
       SECURE_HSTS_SECONDS: ${SECURE_HSTS_SECONDS:-0}
@@ -42,6 +43,14 @@ services:
     volumes:
       - media_data:/app/media
       - static_data:/app/staticfiles
+      - backup_data:/app/db_backups
+    healthcheck:
+      # X-Forwarded-Proto makes the probe pass even when SSL redirect is on.
+      test: ["CMD", "python", "-c", "import urllib.request; r=urllib.request.Request('http://localhost:8000/health/', headers={'X-Forwarded-Proto':'https'}); urllib.request.urlopen(r, timeout=5).read()"]
+      interval: 30s
+      timeout: 8s
+      retries: 3
+      start_period: 40s
     depends_on:
       db:
         condition: service_healthy
@@ -58,8 +67,14 @@ services:
     volumes:
       - media_data:/var/www/schoolsoftware/backend/media:ro
       - static_data:/var/www/schoolsoftware/backend/staticfiles:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     restart: unless-stopped
 
 volumes:
@@ -67,3 +82,4 @@ volumes:
   redisdata:
   media_data:
   static_data:
+  backup_data:

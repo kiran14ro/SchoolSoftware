@@ -206,6 +206,22 @@ STATIC_ROOT = BASE_DIR / 'staticfiles'
 MEDIA_URL = 'media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
+# Database dumps are PRIVATE: never store them under MEDIA_ROOT because nginx
+# serves /media/ publicly. Override with a path outside the web root on a server.
+BACKUP_ROOT = config('BACKUP_ROOT', default=str(BASE_DIR / 'db_backups'))
+
+# ---------------------------------------------------------------------------
+# Database backups
+# Dumps live in BACKUP_ROOT/backups so the DB path always matches the file.
+# On Windows set PG_DUMP_PATH / PSQL_PATH to the full executable path, e.g.
+# C:\Program Files\PostgreSQL\16\bin\pg_dump.exe
+# If pg_dump is unavailable the app falls back to Django dumpdata/loaddata.
+# ---------------------------------------------------------------------------
+PG_DUMP_PATH = config('PG_DUMP_PATH', default='')
+PSQL_PATH = config('PSQL_PATH', default='')
+AUTO_BACKUP_MIN_INTERVAL_MINUTES = config(
+    'AUTO_BACKUP_MIN_INTERVAL_MINUTES', default=10, cast=int)
+
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # ---------------------------------------------------------------------------

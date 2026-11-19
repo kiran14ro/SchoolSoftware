@@ -4,6 +4,11 @@ from django.conf import settings
 from django.conf.urls.static import static
 from django.http import JsonResponse
 
+def health(request):
+    """Unauthenticated liveness probe for Docker/nginx monitoring."""
+    return JsonResponse({'status': 'ok'})
+
+
 def api_root(request):
     return JsonResponse({
         'message': 'SchoolSoftware ERP API',
@@ -39,6 +44,7 @@ def api_root(request):
 
 urlpatterns = [
     path('', api_root, name='api_root'),
+    path('health/', health, name='health'),
     path('admin/', admin.site.urls),
     path('api/auth/', include('apps.accounts.urls')),
     path('api/students/', include('apps.students.urls')),

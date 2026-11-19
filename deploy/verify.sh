@@ -19,7 +19,7 @@ check() {
 
 echo "Verifying $BASE"
 check "Frontend /login"           "$BASE/login"                             200
-check "API root"                  "$BASE/api/"                              200
+check "Health endpoint"           "$BASE/health/"                           200
 check "Login endpoint (POST)"     "$BASE/api/auth/login/"                   405  # GET on a POST-only view
 check "Token refresh alias"       "$BASE/api/auth/token/refresh/"           405  # GET on a POST-only view
 check "Deep link fallback"        "$BASE/students"                          200

@@ -28,6 +28,8 @@ backend/staticfiles/
 media/
 backend/media/
 backend/backups/
+db_backups/
+backend/db_backups/
 
 # OS / editor
 .DS_Store

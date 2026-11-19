@@ -6,5 +6,6 @@ __pycache__/
 *.log
 *.log.err
 backups/
+db_backups/
 staticfiles/
 media/
