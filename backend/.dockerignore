@@ -1,0 +1,10 @@
+venv/
+__pycache__/
+*.pyc
+.env
+.env.production
+*.log
+*.log.err
+backups/
+staticfiles/
+media/

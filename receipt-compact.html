@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="ne">
+<head>
+<meta charset="UTF-8">
+<title>Student Fee Receipt — Compact</title>
+<style>
+  @page { size: A4 portrait; margin: 4mm; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: "Segoe UI", "Noto Sans Devanagari", "Arial", sans-serif;
+    font-size: 8pt;
+    color: #222;
+    line-height: 1.15;
+    padding: 3mm;
+  }
+  .header {
+    display: flex; justify-content: space-between; align-items: flex-start;
+    border-bottom: 2px solid #0077b6; padding-bottom: 2mm; margin-bottom: 3mm;
+  }
+  .school { font-size: 13pt; font-weight: 700; color: #005a9e; letter-spacing: 0.5pt; }
+  .school-sub { font-size: 7pt; color: #555; }
+  .badge { background: #009933; color: #fff; padding: 1pt 4pt; border-radius: 2pt; font-weight: 700; font-size: 7pt; }
+  .receipt-meta { font-size: 7pt; color: #333; }
+  h2 { text-align: center; font-size: 11pt; letter-spacing: 1.5pt; color: #005a9e; margin-bottom: 3mm; }
+  .info-row { display: flex; gap: 4mm; font-size: 7pt; margin-bottom: 2mm; }
+  .info-box { flex: 1; border-left: 2px solid #0077b6; padding-left: 2mm; }
+  .info-box strong { display: block; font-size: 6pt; color: #777; text-transform: uppercase; }
+  table { width: 100%; border-collapse: collapse; font-size: 6.5pt; }
+  thead th { background: #005a9e; color: #fff; padding: 2pt 3pt; text-align: left; font-weight: 600; font-size: 6pt; }
+  tbody td { padding: 1.5pt 3pt; border-bottom: 0.5pt solid #ccc; vertical-align: top; }
+  tbody tr:nth-child(even) { background: #f2f7fb; }
+  .right { text-align: right; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .summary { display: flex; justify-content: flex-end; gap: 3mm; margin-top: 3mm; font-size: 7pt; }
+  .summary-box { border: 1pt solid #005a9e; padding: 2pt 4pt; min-width: 55mm; }
+  .summary-box .row { display: flex; justify-content: space-between; padding: 0.5pt 0; border-bottom: 0.5pt dashed #ccc; }
+  .summary-box .row.total { font-weight: 700; font-size: 8pt; border-top: 1pt solid #005a9e; border-bottom: 1pt solid #005a9e; margin-top: 1pt; padding-top: 2pt; }
+  .amount-words { font-style: italic; font-size: 7pt; color: #333; margin-top: 2mm; }
+  .footer { text-align: center; font-size: 6pt; color: #777; margin-top: 3mm; border-top: 0.5pt dashed #ccc; padding-top: 2mm; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div>
+    <div class="school">Little Angel school</div>
+    <div class="school-sub">Dang Ghorahi Nepal &nbsp;|&nbsp; 📞 9847802270 &nbsp;|&nbsp; ✉️ kiran.14r@gmail.com</div>
+  </div>
+  <div style="text-align:right;">
+    <div style="font-size:7pt; font-weight:700; color:#005a9e;">STUDENT FEE RECEIPT</div>
+    <div style="font-size:6pt; color:#777;">ORIGINAL — STUDENT COPY</div>
+    <div><span class="badge">PAID</span></div>
+  </div>
+</div>
+
+<h2>STUDENT FEE RECEIPT</h2>
+
+<div class="info-row">
+  <div class="info-box"><strong>Receipt No</strong>2083-000143</div>
+  <div class="info-box"><strong>Date (BS)</strong>आश्विन 5, 2083</div>
+  <div class="info-box"><strong>Payment Time</strong>09:39 AM</div>
+</div>
+
+<div class="info-row">
+  <div class="info-box"><strong>Student</strong>Kavya Sharma</div>
+  <div class="info-box"><strong>Class</strong>Nursery - A</div>
+  <div class="info-box"><strong>Adm No</strong>DEMO0112022</div>
+  <div class="info-box"><strong>Roll</strong>2</div>
+</div>
+
+<table>
+<thead>
+<tr>
+<th>#</th><th>Fee Head</th><th>Month</th><th>Gross</th><th>Net</th><th>Paid Now</th><th>Due</th>
+</tr>
+</thead>
+<tbody>
+<tr><td>1</td><td>Admission Fee</td><td>Baisakh</td><td class="num">Rs. 55.00</td><td class="num">Rs. 55.00</td><td class="num">Rs. 55.00</td><td class="num">Rs. 0.00</td></tr>
+<tr><td>2</td><td>Computer Lab Fee</td><td>Baisakh</td><td class="num">Rs. 20.00</td><td class="num">Rs. 20.00</td><td class="num">Rs. 20.00</td><td class="num">Rs. 0.00</td></tr>
+<tr><td>3</td><td>Library Fee</td><td>Baisakh</td><td class="num">Rs. 30.00</td><td class="num">Rs. 30.00</td><td class="num">Rs. 30.00</td><td class="num">Rs. 0.00</td></tr>
+<tr><td>4</td><td>Tuition Fee</td><td>Baisakh</td><td class="num">Rs. 16.00</td><td class="num">Rs. 16.00</td><td class="num">Rs. 16.00</td><td class="num">Rs. 0.00</td></tr>
+<tr><td>5</td><td>Computer Lab Fee</td><td>Jestha</td><td class="num">Rs. 20.00</td><td class="num">Rs. 20.00</td><td class="num">Rs. 20.00</td><td class="num">Rs. 0.00</td></tr>
+<tr><td>6</td><td>Library Fee</td><td>Jestha</td><td class="num">Rs. 30.00</td><td class="num">Rs. 30.00</td><td class="num">Rs. 30.00</td><td class="num">Rs. 0.00</td></tr>
+<tr><td>7</td><td>Tuition Fee</td><td>Jestha</td><td class="num">Rs. 16.00</td><td class="num">Rs. 16.00</td><td class="num">Rs. 16.00</td><td class="num">Rs. 0.00</td></tr>
+<tr><td>8</td><td>Computer Lab Fee</td><td>Ashadh</td><td class="num">Rs. 20.00</td><td class="num">Rs. 20.00</td><td class="num">Rs. 20.00</td><td class="num">Rs. 0.00</td></tr>
+<tr><td>9</td><td>Exam Fee</td><td>Ashadh</td><td class="num">Rs. 20.00</td><td class="num">Rs. 20.00</td><td class="num">Rs. 20.00</td><td class="num">Rs. 0.00</td></tr>
+<tr><td>10</td><td>Library Fee</td><td>Ashadh</td><td class="num">Rs. 30.00</td><td class="num">Rs. 30.00</td><td class="num">Rs. 30.00</td><td class="num">Rs. 0.00</td></tr>
+<tr><td>11</td><td>Tuition Fee</td><td>Ashadh</td><td class="num">Rs. 16.00</td><td class="num">Rs. 16.00</td><td class="num">Rs. 16.00</td><td class="num">Rs. 0.00</td></tr>
+<tr><td>12</td><td>Computer Lab Fee</td><td>Shrawan</td><td class="num">Rs. 20.00</td><td class="num">Rs. 20.00</td><td class="num">Rs. 20.00</td><td class="num">Rs. 0.00</td></tr>
+<tr><td>13</td><td>Library Fee</td><td>Shrawan</td><td class="num">Rs. 30.00</td><td class="num">Rs. 30.00</td><td class="num">Rs. 30.00</td><td class="num">Rs. 0.00</td></tr>
+<tr><td>14</td><td>Tuition Fee</td><td>Shrawan</td><td class="num">Rs. 16.00</td><td class="num">Rs. 16.00</td><td class="num">Rs. 16.00</td><td class="num">Rs. 0.00</td></tr>
+<tr><td>15</td><td>Computer Lab Fee</td><td>Bhadra</td><td class="num">Rs. 20.00</td><td class="num">Rs. 20.00</td><td class="num">Rs. 20.00</td><td class="num">Rs. 0.00</td></tr>
+<tr><td>16</td><td>Library Fee</td><td>Bhadra</td><td class="num">Rs. 30.00</td><td class="num">Rs. 30.00</td><td class="num">Rs. 30.00</td><td class="num">Rs. 0.00</td></tr>
+<tr><td>17</td><td>Tuition Fee</td><td>Bhadra</td><td class="num">Rs. 16.00</td><td class="num">Rs. 16.00</td><td class="num">Rs. 16.00</td><td class="num">Rs. 0.00</td></tr>
+<tr><td>18</td><td>Exam Fee</td><td>Ashwin</td><td class="num">Rs. 20.00</td><td class="num">Rs. 20.00</td><td class="num">Rs. 20.00</td><td class="num">Rs. 0.00</td></tr>
+<tr><td>19</td><td>Computer Lab Fee</td><td>Ashwin</td><td class="num">Rs. 20.00</td><td class="num">Rs. 20.00</td><td class="num">Rs. 20.00</td><td class="num">Rs. 0.00</td></tr>
+<tr><td>20</td><td>Library Fee</td><td>Ashwin</td><td class="num">Rs. 30.00</td><td class="num">Rs. 30.00</td><td class="num">Rs. 30.00</td><td class="num">Rs. 0.00</td></tr>
+<tr><td>21</td><td>Tuition Fee</td><td>Ashwin</td><td class="num">Rs. 16.00</td><td class="num">Rs. 16.00</td><td class="num">Rs. 16.00</td><td class="num">Rs. 0.00</td></tr>
+</tbody>
+</table>
+
+<div class="amount-words"><strong>Amount in Words:</strong> NPR Four Hundred and Ninety One Rupees Only</div>
+
+<div class="summary">
+  <div class="summary-box">
+    <div class="row"><span>Total Fee</span><span>Rs. 491.00</span></div>
+    <div class="row"><span>Discount</span><span>- Rs. 0.00</span></div>
+    <div class="row"><span>Fine</span><span>+ Rs. 0.00</span></div>
+    <div class="row total"><span>Total Payable (this bill)</span><span>Rs. 491.00</span></div>
+    <div class="row" style="font-weight:700; color:#005a9e;"><span>Amount Received</span><span>Rs. 491.00</span></div>
+  </div>
+</div>
+
+<div class="footer">
+  Little Angel School — Dang Ghorahi Nepal &nbsp;•&nbsp; Receipt No 2083-000143 &nbsp;•&nbsp; Thank you for your payment
+</div>
+
+</body>
+</html>

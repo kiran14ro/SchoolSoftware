@@ -1,0 +1,371 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  font-family: 'Inter', system-ui, sans-serif;
+  background: #F6FAFF;
+  color: #334155;
+  margin: 0;
+  min-height: 100vh;
+}
+
+/* Shared app canvas - the soft sky wash every page sits on. */
+.app-canvas {
+  background:
+    radial-gradient(60rem 30rem at 8% -8%, rgba(56, 189, 248, 0.14), transparent 60%),
+    radial-gradient(50rem 26rem at 96% 4%, rgba(139, 92, 246, 0.12), transparent 60%),
+    radial-gradient(46rem 24rem at 50% 100%, rgba(45, 212, 191, 0.10), transparent 60%),
+    #F6FAFF;
+  background-attachment: fixed;
+}
+
+.font-heading {
+  font-family: 'Mukta', 'Inter', system-ui, sans-serif;
+}
+
+/* ------------------------------------------------------------------
+   Chalk-pastel surface kit.
+
+   Flat pastel blocks look like plastic on their own, so everything here
+   pairs a matte colour with a dashed edge and a wide, very soft shadow -
+   the look of pastel chalk on a board rather than a filled UI chip.
+   Scoped with a `chalk-` prefix: only the pages that ask for it get it.
+------------------------------------------------------------------- */
+
+/* The cream page wash the payroll grid sits on. */
+.chalk-canvas {
+  position: relative;
+  isolation: isolate;
+  border-radius: 2.25rem;
+  background:
+    radial-gradient(34rem 20rem at 4% -6%, rgba(253, 224, 171, 0.45), transparent 62%),
+    radial-gradient(32rem 19rem at 99% -2%, rgba(221, 214, 254, 0.45), transparent 62%),
+    radial-gradient(28rem 17rem at 52% 105%, rgba(187, 247, 208, 0.38), transparent 62%),
+    linear-gradient(175deg, #fffdf7 0%, #fbf7ff 55%, #f6fbff 100%);
+}
+
+.chalk-canvas::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  opacity: 0.35;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.45'/%3E%3C/svg%3E");
+}
+
+/* A sheet of paper to write a section on. */
+.chalk-card {
+  border-radius: 1.75rem;
+  border: 1px dashed rgba(196, 181, 253, 0.6);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(255, 253, 247, 0.82) 100%);
+  box-shadow: 0 14px 34px -26px rgba(129, 116, 178, 0.85);
+}
+
+/* The tappable chalk square inside the grid. */
+.chalk-cell {
+  border-radius: 0.85rem;
+  border-width: 1px;
+  padding: 0.25rem 0;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.1;
+  width: 100%;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+}
+.chalk-cell:hover {
+  transform: translateY(-1px);
+}
+.chalk-cell:active {
+  transform: scale(0.96);
+}
+
+/* Underline squiggle under a section title. */
+.chalk-underline {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='8' viewBox='0 0 120 8'%3E%3Cpath d='M1 5c10-5 20 4 30 0s20-5 30 0 20 5 30 0 20-4 28 0' fill='none' stroke='%23c4b5fd' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: repeat-x;
+  background-size: 120px 8px;
+}
+
+.card {
+  @apply bg-white/80 backdrop-blur-md rounded-2xl shadow-[0_6px_20px_-8px_rgba(56,189,248,0.35)] border border-white p-5
+         hover:shadow-[0_10px_28px_-10px_rgba(56,189,248,0.45)] transition-all duration-200;
+}
+
+.btn {
+  @apply px-4 py-2 rounded-xl font-semibold text-sm transition-all duration-200
+         inline-flex items-center gap-2 cursor-pointer border-0;
+}
+
+.btn:active {
+  transform: scale(0.97);
+}
+
+.btn-primary {
+  @apply bg-gradient-to-r from-sky-500 to-indigo-500 text-white
+         shadow-md shadow-sky-200/50
+         hover:shadow-xl hover:-translate-y-[1px];
+}
+
+.btn-success {
+  @apply bg-gradient-to-r from-emerald-500 to-teal-500 text-white
+         shadow-md shadow-emerald-200/50
+         hover:shadow-xl hover:-translate-y-[1px];
+}
+
+.btn-danger {
+  @apply bg-gradient-to-r from-rose-500 to-red-500 text-white
+         shadow-md shadow-rose-200/50
+         hover:shadow-xl hover:-translate-y-[1px];
+}
+
+.btn-secondary {
+  @apply bg-sky-50 text-sky-600 border border-sky-100
+         hover:bg-sky-100 hover:text-sky-700;
+}
+
+.btn-sm {
+  @apply text-[11px] px-3 py-1.5 rounded-lg;
+}
+
+.input {
+  @apply w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm
+         bg-white
+         focus:outline-none focus:ring-2 focus:ring-sky-400/40 focus:border-sky-300
+         placeholder:text-slate-300 placeholder:text-xs
+         transition-all duration-200;
+}
+
+.select {
+  @apply w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm bg-white
+         focus:outline-none focus:ring-2 focus:ring-sky-400/40 focus:border-sky-300
+         transition-all duration-200
+         appearance-none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%2364748b'%3E%3Cpath fill-rule='evenodd' d='M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z' clip-rule='evenodd'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  background-size: 1rem;
+}
+
+.label {
+  @apply block text-[13px] font-semibold text-slate-600 mb-1.5;
+}
+
+.badge {
+  @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold tracking-wide;
+}
+
+.badge-success { @apply bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200; }
+.badge-danger { @apply bg-rose-50 text-rose-600 ring-1 ring-rose-200; }
+.badge-warning { @apply bg-amber-50 text-amber-700 ring-1 ring-amber-200; }
+.badge-info { @apply bg-sky-50 text-sky-700 ring-1 ring-sky-200; }
+
+.table-container {
+  @apply bg-white/80 backdrop-blur-md rounded-2xl shadow-[0_6px_20px_-8px_rgba(56,189,248,0.35)] border border-white overflow-hidden;
+}
+
+/* ------------------------------------------------------------------
+   Cute pastel datatable. Rows are separate rounded cards with a little
+   breathing room between them; the header floats above without a heavy
+   divider. Scoped with `.cute-table` so other tables keep their look.
+------------------------------------------------------------------- */
+.cute-table {
+  border-collapse: separate;
+  border-spacing: 0 6px;
+}
+.cute-table th {
+  background: transparent !important;
+  border: 0 !important;
+  padding: 4px 10px 6px !important;
+}
+.cute-table td {
+  background: rgba(255, 255, 255, 0.88);
+  border: 0 !important;
+  padding: 8px 10px !important;
+  transition: background-color 0.18s ease;
+}
+.cute-table tbody tr {
+  transition: transform 0.18s ease;
+  border: 0 !important;
+}
+.cute-table tbody tr:hover {
+  transform: translateY(-1px);
+}
+.cute-table tbody tr:hover td {
+  background: #f0f9ff;
+}
+.cute-table tbody tr td:first-child {
+  border-radius: 16px 0 0 16px;
+  box-shadow: -5px 0 14px -10px rgba(56, 189, 248, 0.5);
+}
+.cute-table tbody tr td:last-child {
+  border-radius: 0 16px 16px 0;
+  box-shadow: 5px 0 14px -10px rgba(139, 92, 246, 0.5);
+}
+.cute-table tbody tr.cute-row-selected td {
+  background: linear-gradient(90deg, #e0f2fe 0%, #eef2ff 100%);
+}
+.cute-table tbody tr.cute-row-selected:hover td {
+  background: linear-gradient(90deg, #d8eefe 0%, #e7ecff 100%);
+}
+
+/* Global sortable headers — applied to every datatable by GlobalTableSort. */
+th {
+  cursor: pointer;
+}
+th:hover {
+  color: #0369a1;
+}
+th.global-sorted {
+  color: #0369a1 !important;
+  background: linear-gradient(90deg, rgba(224, 242, 254, 0.95), rgba(238, 242, 255, 0.95)) !important;
+  border-radius: 10px 10px 0 0;
+}
+.global-sort-indicator {
+  margin-left: 4px;
+  font-size: 9px;
+  color: #0284c7;
+}
+
+table {
+  @apply w-full text-sm;
+}
+
+th {
+  @apply bg-slate-50/80 text-slate-400 font-extrabold text-[11px] uppercase tracking-wider
+         px-3 py-2.5 text-left border-b border-slate-100 whitespace-nowrap;
+}
+
+td {
+  @apply px-3 py-2.5 border-b border-slate-50 text-slate-700;
+}
+
+tr {
+  @apply transition-colors duration-150;
+}
+
+tr:hover td {
+  @apply bg-sky-50/50;
+}
+
+.stat-card {
+  @apply bg-white/80 backdrop-blur-md rounded-2xl border border-white p-3.5
+         shadow-[0_6px_20px_-8px_rgba(56,189,248,0.35)]
+         hover:shadow-[0_10px_28px_-10px_rgba(56,189,248,0.5)]
+         hover:-translate-y-0.5 transition-all duration-200;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  @apply bg-gray-300 rounded-full;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  @apply bg-gray-400;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes slideUp {
+  from { opacity: 0; transform: translateY(20px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes slideDown {
+  from { opacity: 0; transform: translateY(-10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.animate-fadeIn {
+  animation: fadeIn 0.3s ease-out;
+}
+
+.animate-slideUp {
+  animation: slideUp 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-slideDown {
+  animation: slideDown 0.25s ease-out;
+}
+
+@keyframes wobble {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  20% { transform: rotate(-9deg) scale(1.06); }
+  45% { transform: rotate(8deg) scale(1.06); }
+  70% { transform: rotate(-5deg) scale(1.03); }
+}
+@keyframes pop {
+  0% { transform: scale(0.4); opacity: 0; }
+  70% { transform: scale(1.15); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+@keyframes twinkle {
+  0%, 100% { transform: scale(0.6) rotate(0deg); opacity: 0.35; }
+  50% { transform: scale(1.15) rotate(18deg); opacity: 0.9; }
+}
+@keyframes shakeNo {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-4px); }
+  40%, 80% { transform: translateX(4px); }
+}
+
+@keyframes scaleIn {
+  from { opacity: 0; transform: scale(0.9) translateY(10px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.animate-scaleIn {
+  animation: scaleIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.page-title {
+  @apply font-heading text-2xl font-extrabold text-slate-800 tracking-tight;
+}
+
+.modal-backdrop {
+  @apply fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-start justify-center pt-4 overflow-y-auto;
+}
+
+.empty-state {
+  @apply text-center py-12 text-slate-400;
+}
+
+.empty-state-icon {
+  @apply text-5xl mb-3 opacity-50;
+}
+
+.skeleton {
+  @apply bg-gradient-to-r from-gray-200 via-gray-100 to-gray-200 rounded-lg animate-pulse;
+}
+
+@media print {
+  aside, nav, button, .btn, input, select {
+    display: none !important;
+  }
+  body {
+    background: #fff;
+  }
+  .card {
+    box-shadow: none;
+    border: 1px solid #cbd5e1;
+    break-inside: avoid;
+  }
+}

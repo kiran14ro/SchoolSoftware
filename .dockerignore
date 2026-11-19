@@ -1,0 +1,12 @@
+**/node_modules
+**/dist
+**/venv
+**/.venv
+**/__pycache__
+**/.git
+**/*.log
+**/*.log.err
+**/.env
+**/.env.production
+frontend/build*.log
+backend/backups/
