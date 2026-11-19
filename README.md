@@ -141,6 +141,25 @@ DATABASE_URL=postgresql://user:pass@localhost:5432/schoolsoftware
 REDIS_URL=redis://localhost:6379/0
 ```
 
+## Database Backups
+
+- **Manual:** admins have a **Backup Now** button in the top bar. The full
+  Settings → Backup tab can list, download and restore backups.
+- **Automatic:** when a logged-in tab/window is closed, the frontend sends a
+  fire-and-forget `sendBeacon` request (`POST /api/backup/auto/`). A new dump is
+  created only if none was made in the last
+  `AUTO_BACKUP_MIN_INTERVAL_MINUTES` (default: 10) — refreshes and page
+  navigation also close the document, so this cooldown avoids duplicate dumps.
+- Dumps are stored under `BACKUP_ROOT/backups/` (default `backend/db_backups`),
+  outside the publicly served `/media/` tree. `pg_dump` is used when available;
+  otherwise the app falls back to Django `dumpdata` (JSON), and restores via
+  `loaddata`. Set `PG_DUMP_PATH` / `PSQL_PATH` if the PostgreSQL binaries are
+  not on `PATH` (common on Windows).
+
+> The backend server must still be running for the closing-browser beacon to
+> be received. `sendBeacon` is best-effort: a crashed browser or a dropped
+> network connection can still prevent the final dump.
+
 ## Color Theme
 
 Your SchoolSoftware project uses the following color palette:

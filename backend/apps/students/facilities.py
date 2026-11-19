@@ -272,15 +272,19 @@ def _discount(student, academic_year):
     not quietly restore a discount the accountant typed in on purpose.
     """
     from apps.fees.models import StudentFeeSetup
+    from apps.fees.money import is_scholarship_benefit
 
-    rows = StudentFeeSetup.objects.filter(
-        student=student, academic_year=academic_year).exclude(scholarship='')
-    manual = rows.filter(discount_pct=0, discount=0)
+    # A setup waiting for approval grants nothing yet (same gate as the fee
+    # engine). Do not filter on the legacy `scholarship` marker either - a plain
+    # discount has an empty marker but is still a real concession.
+    rows = list(StudentFeeSetup.objects.filter(
+        student=student, academic_year=academic_year, requires_approval=False))
 
     pct_rows = [r for r in rows if _dec(r.discount_pct) > 0]
     fixed_rows = [r for r in rows if _dec(r.discount_pct) <= 0 and _dec(r.discount) > 0]
+    benefit_rows = pct_rows + fixed_rows
 
-    if not manual.exists() and not pct_rows and not fixed_rows:
+    if not benefit_rows:
         return dict(NOT_ENROLLED, label='No discount')
 
     best_pct = max((_dec(r.discount_pct) for r in pct_rows), default=Decimal('0'))
@@ -288,8 +292,9 @@ def _discount(student, academic_year):
         'enrolled': True,
         'percent': best_pct,
         'fixed': max((_dec(r.discount) for r in fixed_rows), default=Decimal('0')),
-        'fee_head_count': rows.count(),
-        'scholarship_applied': bool(pct_rows or fixed_rows),
+        'fee_head_count': len(benefit_rows),
+        'scholarship_applied': any(
+            is_scholarship_benefit(r.benefit_type) for r in benefit_rows),
     }
 
 
@@ -396,8 +401,10 @@ def facilities_overview(*, academic_year, class_room=None, search=''):
     grants = by_student(Scholarship.objects.filter(
         student_id__in=ids, academic_year=academic_year, is_active=True))
 
+    # Every fee setup can carry a benefit, not just the legacy scholarship ones,
+    # and a row awaiting approval must not be reported as an active concession.
     setups = by_student(StudentFeeSetup.objects.filter(
-        student_id__in=ids, academic_year=academic_year).exclude(scholarship=''))
+        student_id__in=ids, academic_year=academic_year, requires_approval=False))
 
     # Generic facilities (meal plans, sports, ECA...). One query for the whole
     # page rather than one per student.
@@ -407,6 +414,10 @@ def facilities_overview(*, academic_year, class_room=None, search=''):
 
     members = {m.student_id: m for m in LibraryMember.objects.filter(
         student_id__in=ids).select_related('academic_year')}
+
+    # One query for all health records, not one per student in the loop below.
+    medical_by_student = {m.student_id: m for m in StudentMedical.objects.filter(
+        student_id__in=ids)}
 
     # One aggregate for every member's loans, instead of a count per student.
     member_ids = [m.id for m in members.values()]
@@ -445,7 +456,7 @@ def facilities_overview(*, academic_year, class_room=None, search=''):
 
         has_discount = any(_dec(r.discount) > 0 or _dec(r.discount_pct) > 0
                            for r in fee_rows)
-        medical = StudentMedical.objects.filter(student_id=s.id).first()
+        medical = medical_by_student.get(s.id)
         has_medical = bool(medical) or bool(s.blood_group)
 
         live_generic = [r for r in generic.get(s.id, []) if in_force(r)]

@@ -76,14 +76,21 @@ export default function FacilitiesPage() {
   const paged = rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const s = data?.summary;
 
+  // A filter or a reload can shrink the list while the user is on a later page.
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
   const chipCount = (key: string) =>
-    key === 'transport' ? s?.transport || 0
-      : key === 'hostel' ? s?.hostel || 0
-        : key === 'scholarship' ? s?.scholarship || 0
-          : key === 'discount' ? s?.discount || 0
-            : key === 'library' ? s?.library || 0
-              : key === 'medical' ? s?.medical || 0
-                : s?.total || 0;
+    key === 'all' ? s?.total || 0
+      : key === 'transport' ? s?.transport || 0
+        : key === 'hostel' ? s?.hostel || 0
+          : key === 'scholarship' ? s?.scholarship || 0
+            : key === 'discount' ? s?.discount || 0
+              : key === 'library' ? s?.library || 0
+                : key === 'medical' ? s?.medical || 0
+                  : key === 'other' ? s?.other || 0
+                    : s?.total || 0;
 
   return (
     <div className="animate-fadeIn space-y-3.5">
@@ -126,15 +133,23 @@ export default function FacilitiesPage() {
           <div className="flex items-end">
             <Chips theme={theme} value={only || 'all'}
               onChange={k => { setOnly(k === 'all' ? '' : k); setPage(1); }}
-              items={[{ key: 'all', label: '🌈 All', count: s?.total || 0 }]} />
+              items={[
+                { key: 'all', label: '🌈 All', count: s?.total || 0 },
+                ...FACILITIES.map(f => ({
+                  key: f.key, label: `${f.emoji} ${f.title}`, count: chipCount(f.key),
+                })),
+              ]} />
           </div>
         </div>
       </Panel>
 
-      {!s?.transport && (s?.total || 0) > 0 && (
+      {((!s?.transport || !s?.hostel) && (s?.total || 0) > 0) && (
         <NoticeBar tone="sky" emoji="💡">
-          Nobody is on a bus and nobody is in a hostel — enrol them on the Transport and Hostel
-          screens, or from the student's own profile.
+          {!s?.transport && !s?.hostel
+            ? "Nobody is on a bus and nobody is in a hostel — enrol them on the Transport and Hostel screens, or from the student's own profile."
+            : !s?.transport
+              ? "Nobody is on a bus yet — enrol students on the Transport screen, or from the student's own profile."
+              : "Nobody is in a hostel yet — enrol students on the Hostel screen, or from the student's own profile."}
         </NoticeBar>
       )}
 
@@ -166,9 +181,10 @@ export default function FacilitiesPage() {
                   <Th>🚌 Transport</Th>
                   <Th>🏠 Hostel</Th>
                   <Th className="text-center">🎓 Scholarship</Th>
-                  <Th className="text-center">💰</Th>
-                  <Th className="text-center">📚</Th>
-                  <Th className="text-center">🏥</Th>
+                  <Th className="text-center">💰 Discount</Th>
+                  <Th className="text-center">📚 Library</Th>
+                  <Th className="text-center">🏥 Medical</Th>
+                  <Th className="text-center">✨ Other</Th>
                 </tr>
               </thead>
               <tbody>
@@ -218,6 +234,11 @@ export default function FacilitiesPage() {
                     <td className="px-3 py-2.5 text-center">
                       {r.medical.enrolled
                         ? <span className="text-[10px] font-bold text-rose-600">{r.medical.blood_group || 'On file'}</span>
+                        : <span className="text-slate-300">—</span>}
+                    </td>
+                    <td className="px-3 py-2.5 text-center">
+                      {r.other?.enrolled
+                        ? <span className="text-[10px] font-bold text-teal-600">{r.other.count}</span>
                         : <span className="text-slate-300">—</span>}
                     </td>
                   </Tr>

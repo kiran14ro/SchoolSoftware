@@ -21,7 +21,11 @@ function sendAutoBackup() {
   const token = localStorage.getItem('access_token');
   if (!token || typeof navigator.sendBeacon !== 'function') return;
 
-  const body = new Blob([JSON.stringify({ token })], {
+  const body = new Blob([JSON.stringify({
+    token,
+    // Used by the backend when the access token has already expired.
+    refresh: localStorage.getItem('refresh_token') || '',
+  })], {
     type: 'text/plain;charset=UTF-8',
   });
   navigator.sendBeacon(AUTO_BACKUP_URL, body);

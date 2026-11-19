@@ -2207,8 +2207,14 @@ class StudentFacilityViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         qs = super().get_queryset()
         academic_year = self.request.query_params.get('academic_year')
+        all_sessions = self.request.query_params.get('all_sessions') in ('1', 'true', 'True')
         if academic_year:
             qs = qs.filter(academic_year_id=academic_year)
+        elif all_sessions:
+            # The UI offers an explicit "All Sessions" option. Without this flag
+            # the academic-year middleware silently narrowed it to the current
+            # session, so assignments from older sessions were invisible.
+            pass
         elif self.request.academic_year:
             qs = qs.filter(academic_year=self.request.academic_year)
         else:
@@ -2441,8 +2447,16 @@ class StudentFacilityViewSet(viewsets.ModelViewSet):
         actually billed rather than what is configured.
         """
         academic_year = request.query_params.get('academic_year')
-        qs = InvoiceItem.objects.filter(
-            invoice__academic_year_id=academic_year or 0).exclude(discount=0)
+        all_sessions = request.query_params.get('all_sessions') in ('1', 'true', 'True')
+        if academic_year:
+            base = InvoiceItem.objects.filter(invoice__academic_year_id=academic_year)
+        elif all_sessions:
+            base = InvoiceItem.objects.all()
+        else:
+            year_id = getattr(request, 'academic_year', None)
+            base = (InvoiceItem.objects.filter(invoice__academic_year_id=year_id)
+                    if year_id else InvoiceItem.objects.none())
+        qs = base.exclude(discount=0)
         class_room = request.query_params.get('class_room')
         if class_room:
             qs = qs.filter(invoice__student__current_class_id=class_room)
@@ -2458,8 +2472,7 @@ class StudentFacilityViewSet(viewsets.ModelViewSet):
             lines=models.Count('id'),
         ).order_by('-total')[:50]
 
-        waived_fine = InvoiceItem.objects.filter(
-            invoice__academic_year_id=academic_year or 0).exclude(fine_waived=0).aggregate(
+        waived_fine = base.exclude(fine_waived=0).aggregate(
             total=models.Sum('fine_waived'), count=models.Count('id'))
 
         return Response({

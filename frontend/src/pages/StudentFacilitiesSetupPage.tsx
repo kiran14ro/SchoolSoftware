@@ -84,7 +84,7 @@ export default function StudentFacilitiesSetupPage() {
     try {
       const res = await facilityApi.enrollments({
         page_size: 500,
-        ...(session ? { academic_year: session } : {}),
+        ...(session ? { academic_year: session } : { all_sessions: true }),
         ...(statusFilter ? { status: statusFilter } : {}),
       });
       setRows(res.data?.results || []);
@@ -161,6 +161,17 @@ export default function StudentFacilitiesSetupPage() {
     } catch (e: any) {
       const d = e?.response?.data;
       toast.error(typeof d === 'string' ? d : String(Object.values(d || {}).flat()[0] || 'Could not save'));
+    }
+  };
+
+  const toggleMaster = async (m: Facility) => {
+    try {
+      await facilityApi.master.update(m.id, { is_active: !m.is_active });
+      const res = await facilityApi.listMaster({ page_size: 500 });
+      setMasters(res.data?.results || []);
+      toast.success(m.is_active ? 'Facility type deactivated' : 'Facility type activated');
+    } catch {
+      toast.error('Could not update the facility type');
     }
   };
 
@@ -421,6 +432,16 @@ export default function StudentFacilitiesSetupPage() {
                     {m.requires_approval && <Badge tone="amber">🔐 Approval</Badge>}
                   </div>
                   {m.description && <p className="text-[9px] text-slate-400 mt-1.5">{m.description}</p>}
+                  <div className="mt-2 flex justify-end">
+                    <button onClick={() => toggleMaster(m)}
+                      className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition ${
+                        m.is_active
+                          ? 'text-slate-600 bg-white border-slate-200 hover:bg-slate-50'
+                          : 'text-emerald-700 bg-emerald-50 border-emerald-200 hover:bg-emerald-100'
+                      }`}>
+                      {m.is_active ? '⏸️ Deactivate' : '🟢 Activate'}
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -646,7 +667,7 @@ function ReportsTab({ session, years }: { session: number | ''; years: any[] }) 
   const load = async () => {
     setLoading(true);
     try {
-      const params = session ? { academic_year: session } : {};
+      const params = session ? { academic_year: session } : { all_sessions: true };
       const [f, b] = await Promise.allSettled([
         facilityApi.report(params),
         facilityApi.benefitReport(params),

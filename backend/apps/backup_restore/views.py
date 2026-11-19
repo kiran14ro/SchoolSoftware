@@ -82,31 +82,42 @@ class AutoBackupView(APIView):
 
     def post(self, request):
         token_str = ''
+        refresh_str = ''
         raw = request.body.decode('utf-8', errors='ignore').strip()
         if raw:
             try:
                 payload = json.loads(raw)
-                token_str = payload.get('token', '') if isinstance(payload, dict) else ''
+                if isinstance(payload, dict):
+                    token_str = payload.get('token', '')
+                    refresh_str = payload.get('refresh', '')
             except ValueError:
                 token_str = raw
-        # Never accept the token from the query string: URLs leak into nginx
+        # Never accept tokens from the query string: URLs leak into nginx
         # access logs, browser history and Referer headers. Body only.
 
-        if not token_str:
+        if not (token_str or refresh_str):
             return Response(
                 {'detail': 'Access token is required.'},
                 status=status.HTTP_401_UNAUTHORIZED,
             )
 
-        try:
-            # Accept an expired access token as long as the matching refresh
-            # token is still valid - the browser may have been open for hours.
+        # Accept an expired access token as long as the refresh token is still
+        # valid - the browser may have been open for hours.
+        user = None
+        for candidate in (token_str, refresh_str):
+            if not candidate:
+                continue
             try:
-                token = AccessToken(token_str)
+                try:
+                    token = AccessToken(candidate)
+                except Exception:
+                    token = RefreshToken(candidate)
+                user = get_user_model().objects.get(pk=token['user_id'], is_active=True)
+                break
             except Exception:
-                token = RefreshToken(token_str)
-            user = get_user_model().objects.get(pk=token['user_id'], is_active=True)
-        except Exception:
+                continue
+
+        if user is None:
             return Response(
                 {'detail': 'Invalid or expired token.'},
                 status=status.HTTP_401_UNAUTHORIZED,
