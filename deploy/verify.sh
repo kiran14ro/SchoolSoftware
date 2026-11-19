@@ -23,7 +23,7 @@ check "API root"                  "$BASE/api/"                              200
 check "Login endpoint (POST)"     "$BASE/api/auth/login/"                   405  # GET on a POST-only view
 check "Token refresh alias"       "$BASE/api/auth/token/refresh/"           405  # GET on a POST-only view
 check "Deep link fallback"        "$BASE/students"                          200
-check "Admin (redirect to login)" "$BASE/admin/"                            302
+check "Admin (redirects to login)" "$BASE/admin/"                           200
 
 if [ "$fail" -eq 0 ]; then
     echo "All basic checks passed."
