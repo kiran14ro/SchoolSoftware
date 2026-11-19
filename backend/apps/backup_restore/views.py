@@ -12,7 +12,7 @@ from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny, IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from rest_framework_simplejwt.tokens import AccessToken
+from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
 from .models import DatabaseBackup
 from .serializers import DatabaseBackupSerializer
@@ -99,8 +99,13 @@ class AutoBackupView(APIView):
             )
 
         try:
-            access = AccessToken(token_str)
-            user = get_user_model().objects.get(pk=access['user_id'], is_active=True)
+            # Accept an expired access token as long as the matching refresh
+            # token is still valid - the browser may have been open for hours.
+            try:
+                token = AccessToken(token_str)
+            except Exception:
+                token = RefreshToken(token_str)
+            user = get_user_model().objects.get(pk=token['user_id'], is_active=True)
         except Exception:
             return Response(
                 {'detail': 'Invalid or expired token.'},
