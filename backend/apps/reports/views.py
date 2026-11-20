@@ -26,11 +26,16 @@ class OutstandingReportView(APIView):
         class_room_id = request.query_params.get('class_room')
         student_id = request.query_params.get('student_id')
         section = request.query_params.get('section')
+        all_sessions = request.query_params.get('all_sessions') in ('1', 'true', 'True')
 
         invoice_qs = Invoice.objects.select_related('student', 'student__current_class')
 
         if academic_year_id:
             invoice_qs = invoice_qs.filter(academic_year_id=academic_year_id)
+        elif all_sessions:
+            # "All Sessions" in the due-list filter must not be silently
+            # narrowed to the current academic year by the middleware.
+            pass
         elif request.academic_year:
             invoice_qs = invoice_qs.filter(academic_year=request.academic_year)
         else:
@@ -81,6 +86,7 @@ class OutstandingReportView(APIView):
             sec_name = student.section.name if student.section else ''
             result.append({
                 'student_id': student.id,
+                'class_room_id': student.current_class_id,
                 'admission_no': student.admission_no,
                 'student_name': student.full_name,
                 'class_name': cls_name,

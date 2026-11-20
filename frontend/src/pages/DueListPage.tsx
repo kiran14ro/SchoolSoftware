@@ -9,7 +9,8 @@ import {
 } from '../components/CuteUI';
 
 interface DueRow {
-  student_id: number; admission_no: string; student_name: string; class_name: string;
+  student_id: number; class_room_id?: number | null;
+  admission_no: string; student_name: string; class_name: string;
   section_name: string;
   total_invoice: number; total_paid: number; discount: number; fine: number;
   outstanding: number; credit: number;
@@ -37,7 +38,7 @@ export default function DueListPage() {
 
   const [yearList, setYearList] = useState<AcademicYear[]>([]);
   const [sectionList, setSectionList] = useState<string[]>([]);
-  const [classList, setClassList] = useState<string[]>([]);
+  const [classList, setClassList] = useState<{ id: number; name: string }[]>([]);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [filterYear, setFilterYear] = useState<string>(currentYear ? String(currentYear.id) : '');
@@ -57,7 +58,14 @@ export default function DueListPage() {
         ]);
         if (yrRes.status === 'fulfilled') setYearList(yrRes.value.data.results || []);
         if (secRes.status === 'fulfilled') setSectionList([...new Set(secRes.value.data.results?.map((s: any) => s.name).filter(Boolean) || [])].sort());
-        if (clsRes.status === 'fulfilled') setClassList([...new Set(clsRes.value.data.results?.map((c: any) => c.name).filter(Boolean) || [])].sort(classSort));
+        if (clsRes.status === 'fulfilled') {
+          const seen = new Set<string>();
+          const classes = (clsRes.value.data.results || [])
+            .filter((c: any) => c?.id && c?.name && !seen.has(String(c.name)) && seen.add(String(c.name)))
+            .map((c: any) => ({ id: c.id, name: c.name }))
+            .sort((a: any, b: any) => classSort(a.name, b.name));
+          setClassList(classes);
+        }
       } catch (e) {}
     };
     loadRef();
@@ -77,7 +85,9 @@ export default function DueListPage() {
     try {
       const params = new URLSearchParams();
       if (filterYear) params.set('academic_year', filterYear);
-      if (filterClass) params.set('class_room', filterClass);
+      else params.set('all_sessions', 'true');
+      // The backend filters by class_room ID, not by class name.
+      if (filterClass && /^\d+$/.test(filterClass)) params.set('class_room', filterClass);
       if (filterSection) params.set('section', filterSection);
       params.set('page_size', '500');
 
@@ -96,7 +106,11 @@ export default function DueListPage() {
 
   const filtered = useMemo(() => {
     let list = rows.filter(r => (Number(r.outstanding) || 0) > 0);
-    if (filterClass) list = list.filter(r => r.class_name === filterClass);
+    if (filterClass) {
+      list = list.filter(r =>
+        r.class_room_id ? String(r.class_room_id) === filterClass : r.class_name === filterClass,
+      );
+    }
     if (filterSection) list = list.filter(r => r.section_name === filterSection);
     if (searchQuery) {
       const q = searchQuery.toLowerCase();
@@ -111,8 +125,10 @@ export default function DueListPage() {
     return list;
   }, [rows, filterClass, filterSection, searchQuery, sortField, sortDir]);
 
-  // Use classList from state (loaded from API) instead of uniqueClasses from rows
-  const uniqueClasses = classList.length > 0 ? classList : [...new Set(rows.map(r => r.class_name).filter(Boolean))].sort(classSort);
+  // Use classList from the API; fall back to names present in the report rows.
+  const uniqueClasses: { id: number | string; name: string }[] = classList.length > 0
+    ? classList
+    : [...new Set(rows.map(r => r.class_name).filter(Boolean) as string[])].sort(classSort).map(n => ({ id: n, name: n }));
 
   const totalDue = filtered.reduce((s, r) => s + (Number(r.outstanding) || 0), 0);
   const totalPaid = filtered.reduce((s, r) => s + (Number(r.total_paid) || 0), 0);
@@ -148,7 +164,7 @@ export default function DueListPage() {
     <div className="animate-fadeIn space-y-3.5">
       <PageHeader dense theme={THEMES.sky} emoji="📋" title={school?.name || 'School Name'}
         subtitle={`Due List — students with outstanding fee balances${yearName ? ` · ${yearName}` : ''} 💙`}
-        badge={{ emoji: '👤', value: user?.full_name || '—', label: 'Accountant' }} />
+        badge={{ emoji: '👤', value: user?.full_name || '—', label: user?.role || 'User' }} />
 
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
         <StatCard dense theme={THEMES.sky} emoji="🙋" label="Students with Dues" value={filtered.length} tint="bg-rose-400" />
@@ -173,7 +189,7 @@ export default function DueListPage() {
             <select value={filterClass} onChange={e => setFilterClass(e.target.value)}
               className={themeInputCls(THEMES.sky)}>
               <option value="">All Classes</option>
-              {uniqueClasses.map(c => <option key={c} value={c}>{c}</option>)}
+              {uniqueClasses.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
             <select value={filterSection} onChange={e => setFilterSection(e.target.value)}
               className={themeInputCls(THEMES.sky)}>

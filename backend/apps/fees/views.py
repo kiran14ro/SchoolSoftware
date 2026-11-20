@@ -8,6 +8,7 @@ from rest_framework.response import Response
 from rest_framework.exceptions import ValidationError, PermissionDenied
 from django.db import transaction, models
 from django.db.models import Q
+from django.db.models.functions import Coalesce
 from .models import FeeHead, FeeStructure, Invoice, InvoiceItem, Refund, Expense, FeeCategory, Discount, Fine, CarryForwardDue, NEPAL_MONTHS, StudentFeeSetup, AdvancePayment, AdvanceUsage, AdvancePaymentItem, Facility, StudentFacility
 from .services import get_exam_months_for_academic_year
 from apps.payments.models import Payment
@@ -1924,7 +1925,7 @@ class ExpenseViewSet(viewsets.ModelViewSet):
         qs = self.filter_queryset(self.get_queryset())
         rows = (qs.values('category')
                   .annotate(count=models.Count('id'),
-                            total=models.Coalesce(models.Sum('amount'), Decimal('0.00')))
+                            total=Coalesce(models.Sum('amount'), Decimal('0.00')))
                   .order_by('category'))
         return Response([
             {'id': i + 1, 'name': r['category'] or '', 'description': '',
@@ -2328,6 +2329,95 @@ class StudentFacilityViewSet(viewsets.ModelViewSet):
                            description=f'{row.student} enrolled in '
                                        f'"{row.facility.name}"',
                            request=self.request)
+
+    @action(detail=False, methods=['post'], url_path='assign-class')
+    def assign_class(self, request):
+        """Give one facility to every student in a class, for one session.
+
+        A class-wide meal plan or sports team is one decision, not forty trips to
+        the single-student form. Every row still goes through StudentFacilitySerializer
+        - so approval, date and duplicate rules cannot be bypassed - and a student
+        who already has an open assignment is reported as skipped instead of
+        blocking the rest of the class. Rows are written in one transaction: a
+        server error leaves no half-assigned class behind.
+        """
+        from apps.students.models import AcademicYear, ClassRoom, Student
+
+        class_room_id = request.data.get('class_room')
+        facility_id = request.data.get('facility')
+        year_id = request.data.get('academic_year') or getattr(request, 'academic_year', None)
+        if not class_room_id or not facility_id or not year_id:
+            return Response(
+                {'detail': 'class_room, facility and academic_year are required.'},
+                status=status.HTTP_400_BAD_REQUEST)
+
+        class_room = ClassRoom.objects.filter(id=class_room_id).first()
+        facility = Facility.objects.filter(id=facility_id).first()
+        year = AcademicYear.objects.filter(id=year_id).first()
+        if class_room is None or facility is None or year is None:
+            return Response({'detail': 'Unknown class, facility or session.'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if not facility.is_active:
+            return Response(
+                {'detail': f'{facility.name} is inactive and cannot be assigned.'},
+                status=status.HTTP_400_BAD_REQUEST)
+
+        students = list(Student.objects.filter(
+            academic_year=year, current_class=class_room
+        ).order_by('roll_no', 'first_name', 'last_name'))
+        if not students:
+            return Response({
+                'detail': f'No students in {class_room.name} for {year.name}.',
+                'class_room': class_room.name, 'facility': facility.name,
+                'session': year.name, 'total': 0, 'count': 0,
+                'created': [], 'skipped': [],
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        common = {
+            'facility': facility.pk,
+            'academic_year': year.pk,
+            'start_date': request.data.get('start_date') or None,
+            'end_date': request.data.get('end_date') or None,
+            'detail': (request.data.get('detail') or '')[:120],
+        }
+        new_status = 'pending' if facility.requires_approval else 'active'
+        created, skipped = [], []
+
+        with transaction.atomic():
+            for student in students:
+                serializer = StudentFacilitySerializer(
+                    data=dict(common, student=student.pk))
+                try:
+                    serializer.is_valid(raise_exception=True)
+                except ValidationError as exc:
+                    skipped.append({'student_id': student.pk,
+                                    'student': str(student),
+                                    'reason': str(exc.detail)})
+                    continue
+                row = serializer.save(status=new_status,
+                                      created_by=request.user,
+                                      updated_by=request.user)
+                created.append(StudentFacilitySerializer(row).data)
+                _audit_best_effort(
+                    user=request.user, action='CREATE', module='FINANCE',
+                    model_name='StudentFacility', object_id=row.id,
+                    object_repr=_facility_repr(row),
+                    after_data={'facility': facility.name, 'session': year.name,
+                                'status': row.status, 'detail': row.detail,
+                                'source': f'class {class_room.name}'},
+                    description=f'{student} enrolled in "{facility.name}" '
+                                f'by class {class_room.name}',
+                    request=request)
+
+        return Response({
+            'class_room': class_room.name,
+            'facility': facility.name,
+            'session': year.name,
+            'total': len(students),
+            'count': len(created),
+            'created': created,
+            'skipped': skipped,
+        }, status=status.HTTP_201_CREATED)
 
     def perform_update(self, serializer):
         before = {k: getattr(serializer.instance, k, None) for k in

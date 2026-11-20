@@ -37,6 +37,7 @@ const LazyFeeCollectionPage = React.lazy(() => import('./FeeCollectionPage'));
 const LazyOtherIncomePage = React.lazy(() => import('./OtherIncomePage'));
 const LazyIncomePage = React.lazy(() => import('./IncomePage'));
 const LazyDonationPage = React.lazy(() => import('./DonationPage'));
+const LazyAdmissionIncomePage = React.lazy(() => import('./AdmissionIncomePage'));
 const LazyExpenseCategoriesPage = React.lazy(() => import('./ExpenseCategoriesPage'));
 
 const lazyPageMap: Record<string, React.LazyExoticComponent<() => JSX.Element>> = {
@@ -69,6 +70,9 @@ const lazyPageMap: Record<string, React.LazyExoticComponent<() => JSX.Element>> 
   '/finance/other-income': LazyOtherIncomePage,
   '/finance/income': LazyIncomePage,
   '/finance/donation': LazyDonationPage,
+  // Admission receipts are mixed with other fee heads, so the generic
+  // income-transaction list cannot show them. Use the dedicated report.
+  '/finance/admission-income': LazyAdmissionIncomePage,
   '/finance/expense-category': LazyExpenseCategoriesPage,
 };
 

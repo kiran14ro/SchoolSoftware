@@ -297,7 +297,7 @@ class ExpenseSerializer(serializers.ModelSerializer):
     def validate_date(self, value):
         # A BS year (2081+) written into the Gregorian date field is the most
         # common way this ledger gets dates 57 years in the future.
-        if value and value.year > 2100:
+        if value and value.year > 2050:
             raise serializers.ValidationError('Use the Gregorian (AD) date here — set date_bs for the BS date.')
         return value
 

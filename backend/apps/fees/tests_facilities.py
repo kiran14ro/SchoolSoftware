@@ -261,6 +261,68 @@ class FacilityApiTests(TestCase):
         resp = self.client.get('/api/fees/student-facilities/summary/')
         self.assertEqual(resp.status_code, 200)
 
+    # --- class-wide assignment ---------------------------------------------
+
+    def _assign_class(self, facility, **extra):
+        payload = {
+            'class_room': self.room.id,
+            'facility': facility.id,
+            'academic_year': self.year.id,
+        }
+        payload.update(extra)
+        return self.client.post('/api/fees/student-facilities/assign-class/',
+                                payload, format='json')
+
+    def test_assign_class_creates_one_row_per_student(self):
+        other = Student.objects.create(
+            admission_no='FAC2', first_name='Hari', last_name='Thapa',
+            current_class=self.room, academic_year=self.year)
+        facility = Facility.objects.create(code='MEAL', name='Meal Plan')
+        resp = self._assign_class(facility, detail='Vegetarian')
+        self.assertEqual(resp.status_code, 201, resp.data)
+        self.assertEqual(resp.data['count'], 2)
+        self.assertEqual(StudentFacility.objects.filter(
+            facility=facility, academic_year=self.year).count(), 2)
+        row = StudentFacility.objects.get(student=other, facility=facility)
+        self.assertEqual(row.status, 'active')
+        self.assertEqual(row.detail, 'Vegetarian')
+        self.assertEqual(row.created_by_id, self.user.id)
+
+    def test_assign_class_skips_students_who_already_have_an_open_row(self):
+        facility = Facility.objects.create(code='SPORTS', name='Sports')
+        StudentFacility.objects.create(
+            student=self.student, facility=facility,
+            academic_year=self.year, status='active')
+        resp = self._assign_class(facility)
+        self.assertEqual(resp.status_code, 201, resp.data)
+        self.assertEqual(resp.data['count'], 0)
+        self.assertEqual(len(resp.data['skipped']), 1)
+        self.assertEqual(StudentFacility.objects.filter(facility=facility).count(), 1)
+
+    def test_assign_class_honours_approval_rule(self):
+        facility = Facility.objects.create(code='UNIFORM', name='Uniform',
+                                           requires_approval=True)
+        resp = self._assign_class(facility)
+        self.assertEqual(resp.status_code, 201, resp.data)
+        row = StudentFacility.objects.get(student=self.student, facility=facility)
+        self.assertEqual(row.status, 'pending')
+
+    def test_assign_class_rejects_missing_inputs(self):
+        facility = Facility.objects.create(code='MEAL', name='Meal Plan')
+        resp = self.client.post('/api/fees/student-facilities/assign-class/',
+                                {'facility': facility.id}, format='json')
+        self.assertEqual(resp.status_code, 400)
+
+    def test_assign_class_with_no_students_is_reported(self):
+        empty_room = ClassRoom.objects.create(name='FAC-EMPTY', order=9)
+        facility = Facility.objects.create(code='MEAL', name='Meal Plan')
+        resp = self.client.post('/api/fees/student-facilities/assign-class/', {
+            'class_room': empty_room.id, 'facility': facility.id,
+            'academic_year': self.year.id,
+        }, format='json')
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn('No students', resp.data['detail'])
+
     # --- audit trail -------------------------------------------------------
 
     def test_changes_are_audited(self):

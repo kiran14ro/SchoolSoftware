@@ -947,6 +947,19 @@ export const facilityApi = {
     api.get<PaginatedResponse<StudentFacility>>('/fees/student-facilities/', { params }),
   enroll: (data: Partial<StudentFacility>) =>
     api.post<StudentFacility>('/fees/student-facilities/', data),
+  /** One facility for every student in a class, for one session. */
+  assignClass: (data: {
+    class_room: number;
+    facility: number;
+    academic_year: number;
+    start_date?: string;
+    end_date?: string;
+    detail?: string;
+  }) => api.post<{
+    class_room: string; facility: string; session: string;
+    total: number; count: number; created: StudentFacility[];
+    skipped: { student_id: number; student: string; reason: string }[];
+  }>('/fees/student-facilities/assign-class/', data),
   updateEnrollment: (id: number, data: Partial<StudentFacility>) =>
     api.patch<StudentFacility>(`/fees/student-facilities/${id}/`, data),
   /** Ends the assignment rather than deleting it, so the history survives. */

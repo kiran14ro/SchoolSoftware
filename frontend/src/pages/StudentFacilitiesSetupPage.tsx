@@ -4,7 +4,7 @@ import {
   THEMES, PageHeader, StatCard, Panel, SectionTitle, Th, Tr,
   LoadingState, EmptyState, Badge, SearchInput, themeInputCls,
 } from '../components/CuteUI';
-import { facilityApi, academicYears, students, feeHeads } from '../api';
+import { facilityApi, academicYears, students, feeHeads, classrooms } from '../api';
 import type { Facility, StudentFacility } from '../types';
 import { BENEFIT_TYPES } from '../types';
 
@@ -36,6 +36,7 @@ export default function StudentFacilitiesSetupPage() {
 
   const [years, setYears] = useState<any[]>([]);
   const [studentList, setStudentList] = useState<any[]>([]);
+  const [classList, setClassList] = useState<any[]>([]);
   const [headList, setHeadList] = useState<any[]>([]);
   const [masters, setMasters] = useState<Facility[]>([]);
   const [rows, setRows] = useState<StudentFacility[]>([]);
@@ -46,13 +47,16 @@ export default function StudentFacilitiesSetupPage() {
   const [search, setSearch] = useState('');
 
   const [showEnroll, setShowEnroll] = useState(false);
+  const [assignMode, setAssignMode] = useState<'student' | 'class'>('student');
   const [showMaster, setShowMaster] = useState(false);
   const [rejecting, setRejecting] = useState<StudentFacility | null>(null);
   const [rejectReason, setRejectReason] = useState('');
   const [historyFor, setHistoryFor] = useState<number | null>(null);
   const [historyRows, setHistoryRows] = useState<StudentFacility[]>([]);
 
-  const [form, setForm] = useState<any>({ student: '', facility: '', start_date: '', end_date: '', detail: '' });
+  const [form, setForm] = useState<any>({
+    student: '', class_room: '', facility: '', start_date: '', end_date: '', detail: '',
+  });
   const [masterForm, setMasterForm] = useState<any>({
     name: '', code: '', category: 'other', fee_head: '',
     is_fee_applicable: true, requires_approval: false, is_active: true,
@@ -61,9 +65,10 @@ export default function StudentFacilitiesSetupPage() {
 
   useEffect(() => {
     (async () => {
-      const [y, s, h, m] = await Promise.allSettled([
+      const [y, s, c, h, m] = await Promise.allSettled([
         academicYears.list(),
         students.list({ page_size: 500 }),
+        classrooms.list({ page_size: 500 }),
         feeHeads.list({ page_size: 500 }),
         facilityApi.listMaster({ page_size: 500 }),
       ]);
@@ -74,6 +79,7 @@ export default function StudentFacilitiesSetupPage() {
         if (cur) setSession(cur.id);
       }
       if (s.status === 'fulfilled') setStudentList(s.value.data.results || []);
+      if (c.status === 'fulfilled') setClassList(c.value.data.results || []);
       if (h.status === 'fulfilled') setHeadList(h.value.data.results || []);
       if (m.status === 'fulfilled') setMasters(m.value.data.results || []);
     })();
@@ -119,22 +125,47 @@ export default function StudentFacilitiesSetupPage() {
 
   const submitEnroll = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.student || !form.facility) {
+    if (!form.facility) {
+      toast.error('Choose a facility');
+      return;
+    }
+    if (assignMode === 'student' && !form.student) {
       toast.error('Choose a student and a facility');
       return;
     }
+    if (assignMode === 'class' && (!form.class_room || !session)) {
+      toast.error('Choose a class, a session and a facility');
+      return;
+    }
+    const common = {
+      facility: Number(form.facility),
+      ...(session ? { academic_year: session } : {}),
+      ...(form.start_date ? { start_date: form.start_date } : {}),
+      ...(form.end_date ? { end_date: form.end_date } : {}),
+      ...(form.detail ? { detail: form.detail } : {}),
+    };
     try {
-      await facilityApi.enroll({
-        student: Number(form.student),
-        facility: Number(form.facility),
-        ...(session ? { academic_year: session } : {}),
-        ...(form.start_date ? { start_date: form.start_date } : {}),
-        ...(form.end_date ? { end_date: form.end_date } : {}),
-        ...(form.detail ? { detail: form.detail } : {}),
-      });
-      toast.success('Assigned');
+      if (assignMode === 'class') {
+        const res = await facilityApi.assignClass({
+          ...common,
+          academic_year: session as number,
+          class_room: Number(form.class_room),
+        });
+        const d = res.data;
+        if (d.count > 0) {
+          toast.success(`Assigned to ${d.count} student${d.count === 1 ? '' : 's'} in ${d.class_room}`);
+        } else {
+          toast.error('No new assignments were made');
+        }
+        if (d.skipped?.length) {
+          toast(`${d.skipped.length} already assigned — skipped`, { icon: '⚠️' });
+        }
+      } else {
+        await facilityApi.enroll({ ...common, student: Number(form.student) });
+        toast.success('Assigned');
+      }
       setShowEnroll(false);
-      setForm({ student: '', facility: '', start_date: '', end_date: '', detail: '' });
+      setForm({ student: '', class_room: '', facility: '', start_date: '', end_date: '', detail: '' });
       load();
     } catch (e: any) {
       const d = e?.response?.data;
@@ -458,19 +489,57 @@ export default function StudentFacilitiesSetupPage() {
           <form onSubmit={submitEnroll}
             className="w-full max-w-lg bg-white rounded-3xl shadow-2xl p-5 space-y-3 animate-fadeIn">
             <h3 className="text-sm font-bold text-slate-800">Assign a Facility</h3>
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-[10px] font-bold text-slate-500">Assign to</span>
+              <div className="inline-flex rounded-2xl bg-slate-100 p-0.5">
+                <button type="button" onClick={() => setAssignMode('student')}
+                  className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition ${
+                    assignMode === 'student'
+                      ? 'bg-white text-sky-700 shadow-sm'
+                      : 'text-slate-500 hover:text-slate-700'
+                  }`}>
+                  👤 One student
+                </button>
+                <button type="button" onClick={() => setAssignMode('class')}
+                  className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition ${
+                    assignMode === 'class'
+                      ? 'bg-white text-sky-700 shadow-sm'
+                      : 'text-slate-500 hover:text-slate-700'
+                  }`}>
+                  🏫 Whole class
+                </button>
+              </div>
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label className="block sm:col-span-2">
-                <span className="text-[10px] font-bold text-slate-500">Student *</span>
-                <select value={form.student} onChange={e => setForm({ ...form, student: e.target.value })}
-                  className={themeInputCls(THEMES.sky)} required>
-                  <option value="">Select student…</option>
-                  {studentList.map((s: any) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name || `${s.first_name || ''} ${s.last_name || ''}`} · {s.admission_no}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              {assignMode === 'student' ? (
+                <label className="block sm:col-span-2">
+                  <span className="text-[10px] font-bold text-slate-500">Student *</span>
+                  <select value={form.student} onChange={e => setForm({ ...form, student: e.target.value })}
+                    className={themeInputCls(THEMES.sky)} required>
+                    <option value="">Select student…</option>
+                    {studentList.map((s: any) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name || `${s.first_name || ''} ${s.last_name || ''}`} · {s.admission_no}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                <label className="block sm:col-span-2">
+                  <span className="text-[10px] font-bold text-slate-500">Class *</span>
+                  <select value={form.class_room} onChange={e => setForm({ ...form, class_room: e.target.value })}
+                    className={themeInputCls(THEMES.sky)} required>
+                    <option value="">Select class…</option>
+                    {classList.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  </select>
+                  {form.class_room && (
+                    <p className="mt-1 text-[9px] text-slate-400">
+                      {studentList.filter((s: any) => String(s.current_class) === String(form.class_room)).length}
+                      {' '}student(s) listed in this class · session {years.find(y => y.id === session)?.name || '—'}
+                    </p>
+                  )}
+                </label>
+              )}
               <label className="block sm:col-span-2">
                 <span className="text-[10px] font-bold text-slate-500">Facility *</span>
                 <select value={form.facility} onChange={e => setForm({ ...form, facility: e.target.value })}
@@ -507,7 +576,7 @@ export default function StudentFacilitiesSetupPage() {
               </button>
               <button type="submit"
                 className="px-3.5 py-2 rounded-2xl text-[11px] font-bold text-white bg-sky-600 hover:bg-sky-700">
-                Assign
+                {assignMode === 'class' ? 'Assign to class' : 'Assign'}
               </button>
             </div>
           </form>
