@@ -90,7 +90,7 @@ class IncomeCategoryViewSet(viewsets.ModelViewSet):
     queryset = IncomeCategory.objects.select_related('parent', 'income_account').all()
     serializer_class = IncomeCategorySerializer
     permission_classes = [IsAuthenticated, IncomePermission]
-    filterset_fields = ['is_active', 'parent', 'income_account']
+    filterset_fields = ['is_active', 'parent', 'income_account', 'code']
     search_fields = ['name', 'code']
     ordering_fields = ['sort_order', 'name']
 
@@ -117,7 +117,7 @@ class IncomeTransactionViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated, IncomePermission]
     filterset_fields = [
         'category', 'subcategory', 'status', 'payment_method', 'fiscal_year',
-        'academic_year', 'source', 'student', 'bank_account',
+        'academic_year', 'source', 'source_type', 'student', 'bank_account',
         'is_system_generated', 'cheque_status',
     ]
     search_fields = [

@@ -7,6 +7,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.exceptions import ValidationError, PermissionDenied
 from django.db import transaction, models
+from django.db.models import Q
 from .models import FeeHead, FeeStructure, Invoice, InvoiceItem, Refund, Expense, FeeCategory, Discount, Fine, CarryForwardDue, NEPAL_MONTHS, StudentFeeSetup, AdvancePayment, AdvanceUsage, AdvancePaymentItem, Facility, StudentFacility
 from .services import get_exam_months_for_academic_year
 from apps.payments.models import Payment
@@ -745,13 +746,42 @@ class InvoiceViewSet(viewsets.ModelViewSet):
             )
             refund_map = {r['invoice__student']: r['total'] for r in refund_agg}
 
+            # Actual money still owed on invoices already raised. The projection
+            # above (`total_due_all_months`) includes future months and is right
+            # for the cashier, but a refund screen must not show a student as
+            # "partial" when every invoice they hold is fully settled.
+            # Alias: a later block in this method rebinds `InvoiceItem` locally.
+            from .models import InvoiceItem as _Item
+            item_totals = {
+                r['invoice__student']: r
+                for r in _Item.objects.filter(
+                    invoice__academic_year=year).values('invoice__student').annotate(
+                        gross=models.Sum('amount'),
+                        disc=models.Sum('discount'),
+                        fine=models.Sum('fine'),
+                        waived=models.Sum('fine_waived'),
+                    )
+            }
+            paid_totals = {
+                r['student']: r['paid']
+                for r in Invoice.objects.filter(academic_year=year).values(
+                    'student').annotate(paid=models.Sum('amount_paid'))
+            }
+            invoice_balance_map = {}
+            for sid, items in item_totals.items():
+                net = ((items['gross'] or Decimal('0.00'))
+                       - (items['disc'] or Decimal('0.00'))
+                       + (items['fine'] or Decimal('0.00'))
+                       - (items['waived'] or Decimal('0.00')))
+                invoice_balance_map[sid] = max(
+                    net - (paid_totals.get(sid) or Decimal('0.00')), Decimal('0.00'))
+
             # How much each student has actually been let off this session, split
             # out from their total discount. Two queries for the whole roll rather
             # than one per student: the (student, fee_head) pairs that carry a
             # scholarship, and the discount already booked against every line. Imported
             # here because a later block in this method rebinds InvoiceItem as a
             # local name, which would shadow the module-level import here.
-            from .models import InvoiceItem as _Item
             # values_list, not values: values() hands back dicts, and unpacking one
             # yields its field NAMES - the lookup keys would be 'student_id'.
             # A scholarship is defined by the percentage on the student's fee
@@ -820,6 +850,7 @@ class InvoiceViewSet(viewsets.ModelViewSet):
                     'total_due': total_due,
                     'fully_paid': fully_paid,
                     'total_refunded': refund_map.get(student.id, 0),
+                    'invoice_balance': invoice_balance_map.get(student.id, Decimal('0.00')),
                     'status': status,
                     'total_discount': calc['summary']['total_discount'],
                     'is_scholarship': has_scholarship,
@@ -1861,18 +1892,60 @@ class ExpenseViewSet(viewsets.ModelViewSet):
     search_fields = ['title', 'paid_to', 'bill_no']
     ordering_fields = ['date', 'amount', 'created_at']
 
+    def _require_finance_role(self):
+        if getattr(self.request.user, 'role', None) not in ('ADMIN', 'ACCOUNTANT'):
+            raise PermissionDenied('Only admins/accountants can manage expenses.')
+
     def get_queryset(self):
         qs = super().get_queryset()
-        if not self.request.query_params.get('academic_year'):
+        all_years = self.request.query_params.get('all_years') == 'true'
+        if not all_years and not self.request.query_params.get('academic_year'):
             if self.request.academic_year:
-                qs = qs.filter(academic_year=self.request.academic_year)
+                # Older demo expenses have no session — keep them visible
+                # alongside this year's instead of hiding them entirely.
+                qs = qs.filter(Q(academic_year=self.request.academic_year) | Q(academic_year__isnull=True))
+        date_from = self.request.query_params.get('date_from')
+        date_to = self.request.query_params.get('date_to')
+        if date_from:
+            qs = qs.filter(date__gte=date_from)
+        if date_to:
+            qs = qs.filter(date__lte=date_to)
+        month = self.request.query_params.get('month')
+        if month:
+            if str(month).isdigit():
+                qs = qs.filter(date__month=int(month))
+            else:
+                qs = qs.filter(date_bs__icontains=month)
         return qs
 
+    @action(detail=False, methods=['get'], url_path='categories')
+    def categories(self, request):
+        """Per-category count and spend, aggregated in SQL over the full ledger."""
+        qs = self.filter_queryset(self.get_queryset())
+        rows = (qs.values('category')
+                  .annotate(count=models.Count('id'),
+                            total=models.Coalesce(models.Sum('amount'), Decimal('0.00')))
+                  .order_by('category'))
+        return Response([
+            {'id': i + 1, 'name': r['category'] or '', 'description': '',
+             'is_active': True, 'count': r['count'], 'total': r['total']}
+            for i, r in enumerate(rows)
+        ])
+
     def perform_create(self, serializer):
-        serializer.save(academic_year=self.request.academic_year)
+        self._require_finance_role()
+        serializer.save(academic_year=self.request.academic_year,
+                        created_by=self.request.user)
 
     def perform_update(self, serializer):
-        serializer.save(academic_year=self.request.academic_year or serializer.instance.academic_year)
+        self._require_finance_role()
+        # Keep the original session — editing an old expense must not silently
+        # move it into the currently active year.
+        serializer.save(created_by=serializer.instance.created_by or self.request.user)
+
+    def perform_destroy(self, instance):
+        self._require_finance_role()
+        instance.delete()
 
 
 class FeeCategoryViewSet(viewsets.ModelViewSet):

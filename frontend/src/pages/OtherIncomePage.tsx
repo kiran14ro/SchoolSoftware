@@ -128,7 +128,14 @@ export default function OtherIncomePage() {
     });
   }, [data, search, catFilter, statusFilter, methodFilter]);
 
-  const filteredTotal = filtered.reduce((s, d) => s + Number(d.total_amount || 0), 0);
+  // Cancelled/reversed receipts are not real income - keep the table footer
+  // consistent with the summary cards above it.
+  const validFiltered = filtered.filter(
+    d => d.status !== 'Cancelled' && d.status !== 'Reversed',
+  );
+  const filteredTotal = validFiltered.reduce(
+    (s, d) => s + Number(d.total_amount || 0), 0,
+  );
 
   const openAdd = () => { setEditing(null); setForm({ payment_method: 'Cash', source_type: 'Other' }); setShowForm(true); };
   const openEdit = (row: Income) => { setEditing(row); setForm({ ...row }); setShowForm(true); };
@@ -357,7 +364,7 @@ export default function OtherIncomePage() {
                   <td colSpan={10} className="px-3 py-2.5">
                     <div className="flex items-center justify-end gap-3">
                       <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                        Total ({filtered.length})
+                        Net total ({validFiltered.length} of {filtered.length})
                       </span>
                       <Money value={filteredTotal} tone="emerald" strong />
                     </div>

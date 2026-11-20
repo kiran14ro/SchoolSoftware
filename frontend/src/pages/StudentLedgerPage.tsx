@@ -106,8 +106,14 @@ export default function StudentLedgerPage() {
           if (!sid) continue;
           const total = Number((inv as any).total_amount || 0);
           const paid = Number((inv as any).amount_paid || 0);
+          // `balance` is the invoice's authoritative due after discount, fine
+          // and refunds. total - paid would report a fake dues for a paid
+          // invoice that had a concession or a late fine.
+          const due = (inv as any).balance !== undefined && (inv as any).balance !== null
+            ? Math.max(Number((inv as any).balance), 0)
+            : Math.max(total - paid, 0);
           const cur = map[sid] || { count: 0, total: 0, paid: 0, due: 0 };
-          cur.count += 1; cur.total += total; cur.paid += paid; cur.due += Math.max(total - paid, 0);
+          cur.count += 1; cur.total += total; cur.paid += paid; cur.due += due;
           map[sid] = cur;
         }
         setInvStats(map);

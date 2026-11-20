@@ -32,6 +32,8 @@ const STATUS_OPTIONS = [
   { label: 'Pending', value: 'Pending' },
   { label: 'Approved', value: 'Approved' },
   { label: 'Posted', value: 'Posted' },
+  { label: 'Cancelled', value: 'Cancelled' },
+  { label: 'Reversed', value: 'Reversed' },
 ];
 
 const STATUS_BADGES: Record<string, string> = {

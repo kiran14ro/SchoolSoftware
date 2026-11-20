@@ -299,6 +299,10 @@ export const payments = {
 export const expenses = {
   list: (params?: Record<string, any>) =>
     api.get<PaginatedResponse<Expense>>('/fees/expenses/', { params }),
+  /** Backend SQL aggregation — accurate beyond the first page of expenses. */
+  categories: (params?: Record<string, any>) =>
+    api.get<Array<{ id: number; name: string; count: number; total: number }>>(
+      '/fees/expenses/categories/', { params }),
   create: (data: Partial<Expense>) => api.post<Expense>('/fees/expenses/', data),
   update: (id: number, data: Partial<Expense>) => api.patch<Expense>(`/fees/expenses/${id}/`, data),
   delete: (id: number) => api.delete(`/fees/expenses/${id}/`),

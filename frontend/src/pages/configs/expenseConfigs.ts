@@ -1,29 +1,42 @@
 import type { PageConfig } from '../../components/GenericCRUDPage';
 
+// Must match backend apps/fees/models.py Expense.CATEGORY_CHOICES exactly —
+// lowercase or invented values are rejected by DRF with a 400.
 const EXPENSE_CATEGORIES = [
-  { label: 'Salary', value: 'salary' },
-  { label: 'Electricity', value: 'electricity' },
-  { label: 'Water', value: 'water' },
-  { label: 'Internet', value: 'internet' },
-  { label: 'Maintenance', value: 'maintenance' },
-  { label: 'Stationery', value: 'stationery' },
-  { label: 'Transport', value: 'transport' },
-  { label: 'Food', value: 'food' },
-  { label: 'Other', value: 'other' },
+  { label: 'Salary', value: 'Salary' },
+  { label: 'Stationery', value: 'Stationery' },
+  { label: 'Maintenance', value: 'Maintenance' },
+  { label: 'Electricity', value: 'Electricity' },
+  { label: 'Transport', value: 'Transport' },
+  { label: 'Event', value: 'Event' },
+  { label: 'Furniture', value: 'Furniture' },
+  { label: 'Other', value: 'Other' },
 ];
 
+// Same as backend PAYMENT_MODES — "Card" is NOT a valid choice.
+const PAYMENT_MODES = [
+  'Cash', 'Cheque', 'Bank', 'eSewa', 'Khalti', 'IME Pay',
+  'ConnectIPS', 'FonePay', 'PrabhuPay',
+].map(v => ({ label: v, value: v }));
+
+// Expense categories are backend enum values, not editable records. This page
+// is reporting-only; /finance/expense-category is routed to the dedicated
+// ExpenseCategoriesPage which aggregates count/total from real expenses.
 export const expenseCategoryConfig: PageConfig = {
   title: 'Expense Categories',
-  subtitle: 'Manage expense categories',
+  subtitle: 'Spending by category (read-only)',
   endpoint: '/fees/expenses/',
+  readOnly: true,
   fields: [
-    { name: 'category', label: 'Category Name', type: 'text', required: true },
-    { name: 'description', label: 'Description', type: 'textarea' },
+    { name: 'category', label: 'Category', type: 'text' },
+    { name: 'title', label: 'Description', type: 'text' },
+    { name: 'amount', label: 'Amount', type: 'number' },
   ],
   columns: [
-    { key: 'category', label: 'Category' },
-    { key: 'count', label: 'Transactions', align: 'right' },
-    { key: 'total', label: 'Total Spent', type: 'currency', align: 'right' },
+    { key: 'category', label: 'Category', type: 'badge' },
+    { key: 'title', label: 'Description' },
+    { key: 'amount', label: 'Amount', type: 'currency', align: 'right' },
+    { key: 'date_bs', label: 'Date (BS)' },
   ],
 };
 
@@ -31,18 +44,28 @@ function makeExpenseConfig(type: string, title: string, subtitle: string): PageC
   return {
     title, subtitle,
     endpoint: '/fees/expenses/',
+    // Each derived page lists only its own category (Add Expense shows all).
+    defaultParams: type ? { category: type } : undefined,
     fields: [
-      { name: 'date', label: 'Date', type: 'nepali-date', required: true },
+      // NepaliDateField writes BS into `date_bs` and AD into `date` via adField.
+      // Previously BS went into the AD `date` field → every save failed.
+      { name: 'date_bs', label: 'Date (BS)', type: 'nepali-date', required: true, adField: 'date' },
       { name: 'category', label: 'Category', type: 'dropdown', required: true, options: EXPENSE_CATEGORIES, defaultValue: type },
       { name: 'title', label: 'Description', type: 'text', required: true },
       { name: 'amount', label: 'Amount (Rs.)', type: 'number', required: true, min: 0, prefix: 'Rs.' },
-      { name: 'payment_mode', label: 'Payment Method', type: 'dropdown', required: true, options: [{ label: 'Cash', value: 'Cash' }, { label: 'Bank', value: 'Bank' }, { label: 'Card', value: 'Card' }] },
+      { name: 'payment_mode', label: 'Payment Method', type: 'dropdown', required: true, options: PAYMENT_MODES, defaultValue: 'Cash' },
+      { name: 'paid_to', label: 'Paid To / Vendor', type: 'text' },
       { name: 'bill_no', label: 'Reference / Bill No', type: 'text' },
       { name: 'remarks', label: 'Remarks', type: 'textarea' },
     ],
     columns: [
-      { key: 'date', label: 'Date', type: 'date' },
-      { key: 'category', label: 'Category', type: 'badge', badgeColors: { salary: 'bg-blue-100 text-blue-700', electricity: 'bg-amber-100 text-amber-700', water: 'bg-cyan-100 text-cyan-700', maintenance: 'bg-rose-100 text-rose-700', stationery: 'bg-purple-100 text-purple-700', transport: 'bg-green-100 text-green-700', food: 'bg-orange-100 text-orange-700', other: 'bg-gray-100 text-gray-700' } },
+      { key: 'date_bs', label: 'Date (BS)' },
+      { key: 'category', label: 'Category', type: 'badge', badgeColors: {
+        Salary: 'bg-blue-100 text-blue-700', Electricity: 'bg-amber-100 text-amber-700',
+        Stationery: 'bg-purple-100 text-purple-700', Maintenance: 'bg-rose-100 text-rose-700',
+        Transport: 'bg-green-100 text-green-700', Event: 'bg-orange-100 text-orange-700',
+        Furniture: 'bg-cyan-100 text-cyan-700', Other: 'bg-slate-100 text-slate-700',
+      } },
       { key: 'title', label: 'Description' },
       { key: 'amount', label: 'Amount', type: 'currency', align: 'right' },
       { key: 'payment_mode', label: 'Payment' },
@@ -53,9 +76,9 @@ function makeExpenseConfig(type: string, title: string, subtitle: string): PageC
 }
 
 export const addExpenseConfig = makeExpenseConfig('', 'Add Expense', 'Record a new expense');
-export const recurringExpenseConfig = makeExpenseConfig('maintenance', 'Recurring Expenses', 'Manage recurring expense entries');
-export const vendorPaymentConfigExpense = makeExpenseConfig('other', 'Vendor Payment', 'Record vendor payments');
-export const utilityBillsConfig = makeExpenseConfig('electricity', 'Utility Bills', 'Record utility bill payments');
-export const purchasePaymentConfig = makeExpenseConfig('stationery', 'Purchase Payment', 'Record purchase payments');
-export const maintenanceConfig = makeExpenseConfig('maintenance', 'Maintenance Expenses', 'Track maintenance costs');
-export const pettyCashConfig = makeExpenseConfig('other', 'Petty Cash', 'Manage petty cash expenses');
+export const recurringExpenseConfig = makeExpenseConfig('Maintenance', 'Recurring Expenses', 'Manage recurring expense entries');
+export const vendorPaymentConfigExpense = makeExpenseConfig('Other', 'Vendor Payment', 'Record vendor payments');
+export const utilityBillsConfig = makeExpenseConfig('Electricity', 'Utility Bills', 'Record utility bill payments');
+export const purchasePaymentConfig = makeExpenseConfig('Stationery', 'Purchase Payment', 'Record purchase payments');
+export const maintenanceConfig = makeExpenseConfig('Maintenance', 'Maintenance Expenses', 'Track maintenance costs');
+export const pettyCashConfig = makeExpenseConfig('Other', 'Petty Cash', 'Manage petty cash expenses');

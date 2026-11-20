@@ -37,6 +37,7 @@ const LazyFeeCollectionPage = React.lazy(() => import('./FeeCollectionPage'));
 const LazyOtherIncomePage = React.lazy(() => import('./OtherIncomePage'));
 const LazyIncomePage = React.lazy(() => import('./IncomePage'));
 const LazyDonationPage = React.lazy(() => import('./DonationPage'));
+const LazyExpenseCategoriesPage = React.lazy(() => import('./ExpenseCategoriesPage'));
 
 const lazyPageMap: Record<string, React.LazyExoticComponent<() => JSX.Element>> = {
   '/finance/fee-invoice': LazyFeeInvoicePage,
@@ -68,6 +69,7 @@ const lazyPageMap: Record<string, React.LazyExoticComponent<() => JSX.Element>> 
   '/finance/other-income': LazyOtherIncomePage,
   '/finance/income': LazyIncomePage,
   '/finance/donation': LazyDonationPage,
+  '/finance/expense-category': LazyExpenseCategoriesPage,
 };
 
 const configModules: Record<string, () => Promise<any>> = {

@@ -4,6 +4,7 @@ import SearchableSelect from './SearchableSelect';
 import NepaliDateField from './NepaliDateField';
 import DeleteConfirmModal from './DeleteConfirmModal';
 import api from '../api/client';
+import { adToBs } from '../utils/nepaliDate';
 import {
   THEMES, type Theme, PageHeader, StatCard, Panel, SectionTitle, Th, Tr,
   SearchInput, EmptyState, LoadingState, Badge, AddButton, RowActions, Field,
@@ -66,6 +67,8 @@ export default function GenericCRUDPage({ config }: { config: PageConfig }) {
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<any>(null);
   const [deleteId, setDeleteId] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [search, setSearch] = useState('');
   const [form, setForm] = useState<Record<string, any>>({});
   const [filterValues, setFilterValues] = useState<Record<string, any>>({});
@@ -75,7 +78,7 @@ export default function GenericCRUDPage({ config }: { config: PageConfig }) {
 
   useEffect(() => {
     let cancelled = false;
-    const params: Record<string, any> = { ...(config.defaultParams || {}) };
+    const params: Record<string, any> = { page_size: 1000, ...(config.defaultParams || {}) };
     Object.entries(filterValues).forEach(([k, v]) => { if (v) params[k] = v; });
     setLoading(true);
     api.get(config.endpoint, { params })
@@ -86,7 +89,7 @@ export default function GenericCRUDPage({ config }: { config: PageConfig }) {
   }, [filterValues, config.defaultParams, config.endpoint]);
 
   const fetchData = async () => {
-    const params: Record<string, any> = { ...(config.defaultParams || {}) };
+    const params: Record<string, any> = { page_size: 1000, ...(config.defaultParams || {}) };
     Object.entries(filterValues).forEach(([k, v]) => { if (v) params[k] = v; });
     setLoading(true);
     try {
@@ -120,19 +123,36 @@ export default function GenericCRUDPage({ config }: { config: PageConfig }) {
   };
 
   const openAdd = () => { initForm(); setEditing(null); setShowForm(true); };
-  const openEdit = (row: any) => { setForm({ ...row }); setEditing(row); setShowForm(true); };
+  const openEdit = (row: any) => {
+    const next: Record<string, any> = { ...row };
+    // NepaliDateField expects a BS string. Rows carry AD in `date`; hydrate
+    // the BS field from `date_bs` (or convert) so editing doesn't submit a BS
+    // year into the AD column.
+    config.fields.filter(f => f.type === 'nepali-date' && f.adField).forEach(f => {
+      const stored = row[f.name];
+      next[f.name] = stored && String(stored).match(/^1[0-9]{3}-/)
+        ? adToBs(String(stored))
+        : (stored || '');
+    });
+    setForm(next); setEditing(row); setShowForm(true);
+  };
 
   const handleSubmit = async () => {
+    if (saving) return;
     const required = config.fields.filter(f => f.required);
     for (const f of required) {
-      if (!form[f.name] && form[f.name] !== 0) { toast.error(`${f.label} is required`); return; }
+      if (form[f.name] === '' || form[f.name] === undefined || form[f.name] === null) {
+        toast.error(`${f.label} is required`); return;
+      }
     }
+    setSaving(true);
     try {
+      const payload: Record<string, any> = { ...form };
       if (editing) {
-        await api.patch(`${config.endpoint}${editing.id}/`, form);
+        await api.patch(`${config.endpoint}${editing.id}/`, payload);
         toast.success('Updated successfully');
       } else {
-        await api.post(config.endpoint, form);
+        await api.post(config.endpoint, payload);
         toast.success('Created successfully');
       }
       setShowForm(false);
@@ -140,13 +160,15 @@ export default function GenericCRUDPage({ config }: { config: PageConfig }) {
     } catch (err: any) {
       const msg = err?.response?.data?.detail || (err?.response?.data ? Object.values(err.response.data).flat().join(', ') : 'Operation failed');
       toast.error(msg);
-    }
+    } finally { setSaving(false); }
   };
 
   const handleDelete = async () => {
-    if (!deleteId) return;
+    if (!deleteId || deleting) return;
+    setDeleting(true);
     try { await api.delete(`${config.endpoint}${deleteId}/`); toast.success('Deleted'); setDeleteId(null); fetchData(); }
     catch (err: any) { toast.error(err?.response?.data?.detail || 'Delete failed'); }
+    finally { setDeleting(false); }
   };
 
   const filtered = data.filter(row => {
@@ -226,7 +248,7 @@ export default function GenericCRUDPage({ config }: { config: PageConfig }) {
       )}
 
       {/* ==================== TOOLBAR ==================== */}
-      <SectionTitle emoji="📄" title={config.title.replace(/s$/, '')}
+      <SectionTitle emoji="📄" title={config.title}
         sub={`Showing ${filtered.length} of ${data.length} record${data.length === 1 ? '' : 's'}`}
         right={
           <div className="flex items-center gap-2 flex-wrap">
@@ -271,7 +293,7 @@ export default function GenericCRUDPage({ config }: { config: PageConfig }) {
                       const val = row[col.key];
                       if (col.render) return <td key={col.key} className="px-3 py-2.5">{col.render(val, row)}</td>;
 
-                      if (ci === 0) {
+                      if (ci === 0 && !col.type) {
                         return (
                           <td key={col.key} className="px-3 py-2.5">
                             <div className="flex items-center gap-2.5">
@@ -286,17 +308,21 @@ export default function GenericCRUDPage({ config }: { config: PageConfig }) {
                         );
                       }
                       if (col.type === 'currency') {
-                        return <td key={col.key} className="px-3 py-2.5 text-right font-mono font-bold text-emerald-600">Rs. {Number(val || 0).toLocaleString()}</td>;
+                        return <td key={col.key} className="px-3 py-2.5 text-right font-mono font-bold text-emerald-600">Rs. {Number(val || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>;
                       }
                       if (col.type === 'badge') {
+                        const custom = col.badgeColors?.[String(val)];
                         return (
                           <td key={col.key} className="px-3 py-2.5">
-                            <Badge tone={badgeTone(String(val))}>{val || '—'}</Badge>
+                            {custom
+                              ? <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold ${custom}`}>{val || '—'}</span>
+                              : <Badge tone={badgeTone(String(val))}>{val || '—'}</Badge>}
                           </td>
                         );
                       }
-                      if (col.type === 'date') {
-                        return <td key={col.key} className="px-3 py-2.5 text-xs text-slate-500 whitespace-nowrap">{val ? new Date(val).toLocaleDateString() : '—'}</td>;
+                      if (col.type === 'date' || col.key === 'date_bs') {
+                        const bs = col.key === 'date_bs' ? val : (row.date_bs || (val ? adToBs(String(val).slice(0, 10)) : ''));
+                        return <td key={col.key} className="px-3 py-2.5 text-xs text-slate-500 whitespace-nowrap">{bs || (val ? new Date(val).toLocaleDateString() : '—')}</td>;
                       }
                       if (col.type === 'status') {
                         const isActive = val === 'active' || val === true;
@@ -332,11 +358,11 @@ export default function GenericCRUDPage({ config }: { config: PageConfig }) {
       {/* ==================== FORM MODAL ==================== */}
       {showForm && !readOnly && (
         <Modal wide theme={theme} emoji={editing ? '✏️' : '✨'}
-          title={editing ? `Edit ${config.title.replace(/s$/, '')}` : `Add ${config.title.replace(/s$/, '')}`}
+          title={editing ? `Edit ${config.title}` : `Add ${config.title}`}
           subtitle={config.subtitle}
           onClose={() => setShowForm(false)}
           footer={<ModalFooter theme={theme} onCancel={() => setShowForm(false)} onSubmit={handleSubmit}
-            submitLabel={editing ? '💾 Update' : '✅ Create'} />}>
+            saving={saving} submitLabel={editing ? '💾 Update' : '✅ Create'} />}>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             {config.fields.map(field => (
               <div key={field.name} className={field.cols === 2 || field.type === 'textarea' || field.type === 'checkbox' ? 'sm:col-span-2' : ''}>
@@ -359,7 +385,7 @@ export default function GenericCRUDPage({ config }: { config: PageConfig }) {
                         )}
                         <input type="number" value={form[field.name] || ''} readOnly={field.readOnly}
                           min={field.min} max={field.max} step={field.step}
-                          onChange={e => setForm(p => ({ ...p, [field.name]: parseFloat(e.target.value) || 0 }))}
+                          onChange={e => setForm(p => ({ ...p, [field.name]: e.target.value === '' ? '' : (parseFloat(e.target.value) || 0) }))}
                           className={`${inp} ${field.prefix ? 'rounded-l-none' : ''}`} placeholder={field.placeholder} />
                         {field.suffix && (
                           <span className="px-3 py-2.5 rounded-r-xl text-xs font-bold bg-sky-50 border border-l-0 border-slate-200 text-sky-600 flex items-center">
@@ -401,9 +427,9 @@ export default function GenericCRUDPage({ config }: { config: PageConfig }) {
 
       {/* ==================== DELETE CONFIRM ==================== */}
       {deleteId && (
-        <DeleteConfirmModal open={true}
-          name={data.find((d: any) => d.id === deleteId)?.[firstCol?.key] || 'this item'}
-          label={config.title.replace(/s$/, '')}
+        <DeleteConfirmModal open={true} deleting={deleting}
+          name={(() => { const r: any = data.find((d: any) => d.id === deleteId); return r?.title || r?.[firstCol?.key] || 'this item'; })()}
+          label={config.title}
           onConfirm={handleDelete} onCancel={() => setDeleteId(null)} />
       )}
     </div>

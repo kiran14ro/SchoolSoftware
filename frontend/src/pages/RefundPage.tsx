@@ -126,14 +126,29 @@ export default function RefundPage() {
     return m;
   }, [allYears]);
 
+  // The invoice balance is what a refund is actually against. `total_due` from
+  // the stats endpoint is a full-session projection and would mark every not-yet
+  // invoiced student as "partial" even when all their invoices are settled.
+  function invoiceDue(fee: any): number {
+    if (!fee) return 0;
+    return fee.invoice_balance !== undefined && fee.invoice_balance !== null
+      ? Number(fee.invoice_balance)
+      : Number(fee.total_due || 0);
+  }
+  function refundStatus(fee: any): string {
+    if (!fee) return 'unpaid';
+    const paid = Number(fee.total_paid || 0);
+    if (invoiceDue(fee) > 0) return paid > 0 ? 'partial' : 'unpaid';
+    return paid > 0 ? 'paid' : 'unpaid';
+  }
+
   const filteredStudents = useMemo(() => {
     return allStudents.filter((s: any) => {
       if (filterClass && String(s.current_class) !== filterClass) return false;
       if (filterSection && s.section_name !== filterSection) return false;
       if (filterStatus) {
         const fee = studentFeeMap[String(s.id)];
-        const st = fee?.status || (fee && (fee.total_paid || 0) > 0 ? 'paid' : 'unpaid');
-        if (st !== filterStatus) return false;
+        if (refundStatus(fee) !== filterStatus) return false;
       }
       if (searchQuery) {
         const q = searchQuery.toLowerCase();
@@ -419,7 +434,8 @@ export default function RefundPage() {
                   <div className="space-y-2">
                     {pagedStudents.map((s: any) => {
                       const fee = studentFeeMap[String(s.id)];
-                      const stStatus = fee?.status || (fee && (fee.total_paid || 0) > 0 ? 'paid' : 'unpaid');
+                      const stStatus = refundStatus(fee);
+                      const due = invoiceDue(fee);
                       return (
                         <button key={s.id} onClick={() => selectStudent(s)}
                           className="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl border border-slate-100 bg-white/80 hover:border-sky-200 hover:bg-sky-50/40 transition text-left group">
@@ -443,8 +459,8 @@ export default function RefundPage() {
                                 <Money value={fee.total_paid} tone="emerald" strong />
                               )}
                             </div>
-                            {fee && (fee.total_due || 0) > 0 && (
-                              <p className="text-[9px] text-rose-500 font-bold mt-0.5">Due Rs. {Number(fee.total_due).toLocaleString()}</p>
+                            {due > 0 && (
+                              <p className="text-[9px] text-rose-500 font-bold mt-0.5">Due Rs. {due.toLocaleString()}</p>
                             )}
                           </div>
                           <span className="text-[10px] text-sky-500 font-bold opacity-0 group-hover:opacity-100 transition shrink-0">Refund →</span>

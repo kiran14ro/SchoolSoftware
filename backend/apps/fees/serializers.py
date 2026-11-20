@@ -289,6 +289,18 @@ class ExpenseSerializer(serializers.ModelSerializer):
                   'created_by', 'created_at']
         read_only_fields = ['created_at', 'created_by']
 
+    def validate_amount(self, value):
+        if value is not None and value <= 0:
+            raise serializers.ValidationError('Amount must be greater than zero.')
+        return value
+
+    def validate_date(self, value):
+        # A BS year (2081+) written into the Gregorian date field is the most
+        # common way this ledger gets dates 57 years in the future.
+        if value and value.year > 2100:
+            raise serializers.ValidationError('Use the Gregorian (AD) date here — set date_bs for the BS date.')
+        return value
+
 
 class FeeCategorySerializer(serializers.ModelSerializer):
     class Meta:

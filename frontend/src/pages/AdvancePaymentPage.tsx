@@ -6,7 +6,8 @@ const config: CuteConfig = {
   subtitle: 'View advance fee payments from students',
   emoji: '⏩',
   gradient: 'from-emerald-500 to-teal-600',
-  endpoint: '/api/fees/advance-payments/',
+  // CutePage's api client already has `/api` as its baseURL.
+  endpoint: '/fees/advance-payments/',
   columns: [
     { key: 'id', label: 'ID', emoji: '#️⃣' },
     { key: 'student_name', label: 'Student', emoji: '👤' },

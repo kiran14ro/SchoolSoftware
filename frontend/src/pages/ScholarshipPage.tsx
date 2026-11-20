@@ -68,24 +68,29 @@ export default function ScholarshipPage() {
     loadBase();
   }, []);
 
-  const load = async () => {
+  const load = async (year: number | '') => {
     setLoading(true);
     try {
-      const res = await scholarshipApi.list({
-        academic_year: filterSession ? String(filterSession) : 'all',
-        page_size: 500,
-      });
+      // The API has no `academic_year=all` value - omitting the filter means
+      // "all sessions". Sending 'all' used to return a 500.
+      const params: Record<string, any> = { page_size: 500 };
+      if (year) params.academic_year = String(year);
+      const res = await scholarshipApi.list(params);
+      // Ignore a response for a session the user already changed away from.
+      if (year !== filterSession) return;
       setRows(res.data?.results || []);
     } catch (err: any) {
-      setRows([]);
-      console.error('Failed to load scholarships:', err);
+      if (year === filterSession) {
+        setRows([]);
+        console.error('Failed to load scholarships:', err);
+      }
     } finally {
-      setLoading(false);
+      if (year === filterSession) setLoading(false);
     }
     setTablePage(1);
   };
 
-  useEffect(() => { load(); }, [filterSession]);
+  useEffect(() => { load(filterSession); }, [filterSession]);
 
   const yearNameMap = useMemo(() => {
     const m: Record<string, string> = {};
@@ -176,7 +181,7 @@ export default function ScholarshipPage() {
         toast.success('Scholarship awarded');
       }
       setShow(false);
-      load();
+      load(filterSession);
     } catch (err: any) {
       toast.error(err?.response?.data?.detail || err?.response?.data?.student?.[0] || 'Save failed');
     } finally {
@@ -193,7 +198,7 @@ export default function ScholarshipPage() {
     try {
       await scholarshipApi.delete(id);
       toast.success('Scholarship removed');
-      load();
+      load(filterSession);
       setShowDeleteConfirm(false);
     } catch (err: any) {
       toast.error(err?.response?.data?.detail || 'Delete failed');

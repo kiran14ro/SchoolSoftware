@@ -23,7 +23,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (token) {
       auth.profile()
         .then(res => setUser(res.data))
-        .catch(() => localStorage.removeItem('access_token'))
+        // The axios interceptor has already tried a refresh at this point.
+        // If it still failed, drop BOTH tokens so a stale refresh token cannot
+        // leave the app in a half-logged-in state on the next reload.
+        .catch(() => {
+          localStorage.removeItem('access_token');
+          localStorage.removeItem('refresh_token');
+          setUser(null);
+        })
         .finally(() => setLoading(false));
     } else {
       setLoading(false);

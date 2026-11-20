@@ -2,12 +2,11 @@ import { useEffect, useState } from 'react';
 import { expenses } from '../api';
 import toast from 'react-hot-toast';
 import {
-  THEMES, type Theme, themeInputCls, PageHeader, StatCard, Panel, SectionTitle,
-  LoadingState, EmptyState, Money, AddButton, Field, Modal, ModalFooter,
+  THEMES, type Theme, PageHeader, StatCard, Panel, SectionTitle,
+  LoadingState, EmptyState, Money,
 } from '../components/CuteUI';
 
 const theme: Theme = THEMES.sky;
-const inp = themeInputCls(theme);
 
 interface ExpenseCategory {
   id: number;
@@ -28,53 +27,18 @@ const CATEGORY_EMOJI = ['🧾', '⚡', '💧', '🌐', '🔧', '✏️', '🚌',
 export default function ExpenseCategoriesPage() {
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [showModal, setShowModal] = useState(false);
-  const [editing, setEditing] = useState<any>(null);
-  const [form, setForm] = useState<any>({});
-  const [saving, setSaving] = useState(false);
 
   const fetchData = () => {
     setLoading(true);
-    expenses.list()
-      .then(res => {
-        const cats = [...new Set((res.data.results || []).map((e: any) => e.category))].filter(Boolean);
-        setData(cats.map((name, i) => ({
-          id: i + 1,
-          name,
-          description: '',
-          is_active: true,
-          count: (res.data.results || []).filter((e: any) => e.category === name).length,
-          total: (res.data.results || []).filter((e: any) => e.category === name).reduce((s: number, e: any) => s + Number(e.amount), 0),
-        })));
-      })
+    // Backend aggregates the WHOLE ledger in SQL — the old client-side version
+    // only saw the first 50 expenses and its Add/Edit/Delete never persisted.
+    expenses.categories({ all_years: true })
+      .then(res => setData(res.data || []))
+      .catch(() => toast.error('Failed to load expense categories'))
       .finally(() => setLoading(false));
   };
 
   useEffect(() => { fetchData(); }, []);
-
-  const openCreate = () => { setEditing(null); setForm({ name: '', description: '' }); setShowModal(true); };
-  const openEdit = (c: any) => { setEditing(c); setForm({ ...c }); setShowModal(true); };
-
-  const handleSubmit = async () => {
-    if (!form.name) { toast.error('Category name is required'); return; }
-    setSaving(true);
-    try {
-      if (editing) {
-        const idx = data.findIndex(c => c.id === editing.id);
-        if (idx >= 0) {
-          const updated = [...data];
-          updated[idx] = { ...updated[idx], name: form.name, description: form.description };
-          setData(updated);
-        }
-        toast.success('Category updated');
-      } else {
-        setData([...data, { id: data.length + 1, name: form.name, description: form.description, is_active: true, count: 0, total: 0 }]);
-        toast.success('Category added');
-      }
-      setShowModal(false);
-    } catch (err: any) { toast.error(err?.response?.data?.detail || 'Failed'); }
-    finally { setSaving(false); }
-  };
 
   const totalSpend = data.reduce((s, c) => s + Number(c.total || 0), 0);
   const topCategory = data.reduce((best, c) => (Number(c.total || 0) > Number(best?.total || 0) ? c : best), data[0] as any);
@@ -82,7 +46,7 @@ export default function ExpenseCategoriesPage() {
   return (
     <div className="animate-fadeIn space-y-3.5">
       <PageHeader dense theme={theme} emoji="🏷️" title="Expense Categories"
-        subtitle="Manage expense categories and budgets — tidy spending, happy school 💙"
+        subtitle="Spending by category — backend-aggregated summary from every expense 💙"
         decor={['🗂️', '✨', '💫']}
         badge={{ emoji: '🏷️', value: loading ? '—' : data.length, label: 'Categories' }} />
 
@@ -94,16 +58,14 @@ export default function ExpenseCategoriesPage() {
 
       <div className="space-y-2.5">
         <SectionTitle emoji="🗂️" title="Category Breakdown"
-          sub={`${data.length} categor${data.length === 1 ? 'y' : 'ies'} organizing every expense`}
-          right={<AddButton theme={theme} onClick={openCreate} label="Add Category" />} />
+          sub={`${data.length} categor${data.length === 1 ? 'y' : 'ies'} with expenses · read-only summary`} />
 
         <Panel>
           {loading ? (
             <LoadingState theme={theme} label="Gathering categories…" />
           ) : data.length === 0 ? (
             <EmptyState theme={theme} emoji="🏷️" title="No categories found"
-              hint="Add your first expense category to organize spending."
-              actionLabel="Add Category" onAction={openCreate} />
+              hint="Record an expense from Add Expense to see category totals here." />
           ) : (
             <div className="p-3 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
               {data.map((cat, i) => (
@@ -123,12 +85,7 @@ export default function ExpenseCategoriesPage() {
                       <span className="text-[11px] text-slate-400 font-semibold uppercase tracking-wider">Total Spent</span>
                       <Money value={cat.total || 0} tone="rose" strong />
                     </div>
-                    <div className="flex items-center gap-2">
-                      <button onClick={() => openEdit(cat)}
-                        className="flex-1 text-[11px] px-3 py-1.5 bg-sky-50 text-sky-600 rounded-xl hover:bg-sky-100 font-bold transition-colors">✏️ Edit</button>
-                      <button onClick={() => { setData(data.filter(c => c.id !== cat.id)); toast.success('Category deleted'); }}
-                        className="flex-1 text-[11px] px-3 py-1.5 bg-rose-50 text-rose-600 rounded-xl hover:bg-rose-100 font-bold transition-colors">🗑️ Delete</button>
-                    </div>
+                    <p className="text-[10px] text-slate-400">Defined by the finance ledger — add expenses from the Add Expense page.</p>
                   </div>
                 </div>
               ))}
@@ -137,26 +94,6 @@ export default function ExpenseCategoriesPage() {
         </Panel>
       </div>
 
-      {showModal && (
-        <Modal theme={theme} emoji="🏷️" title={editing ? 'Edit Category' : 'Add Category'}
-          subtitle="A tidy home for every rupee"
-          onClose={() => setShowModal(false)}
-          footer={
-            <ModalFooter theme={theme} saving={saving} onCancel={() => setShowModal(false)} onSubmit={handleSubmit}
-              submitLabel={`✅ ${editing ? 'Update Category' : 'Add Category'}`} />
-          }>
-          <div className="space-y-4">
-            <Field label="Category Name" required>
-              <input type="text" value={form.name || ''} onChange={e => setForm({ ...form, name: e.target.value })}
-                className={inp} placeholder="e.g. Utility Bills" />
-            </Field>
-            <Field label="Description">
-              <textarea value={form.description || ''} onChange={e => setForm({ ...form, description: e.target.value })}
-                className={`${inp} resize-none`} rows={2} placeholder="Optional description" />
-            </Field>
-          </div>
-        </Modal>
-      )}
     </div>
   );
 }

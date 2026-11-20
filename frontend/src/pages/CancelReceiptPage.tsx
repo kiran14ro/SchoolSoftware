@@ -10,7 +10,7 @@ import SignatureBlock from '../components/SignatureBlock';
 import type { SchoolProfile } from '../types';
 import {
   THEMES, PageHeader, StatCard, Panel, SectionTitle, Th, Tr,
-  LoadingState, EmptyState, NoticeBar, SearchInput, Badge, Money, RowActions,
+  LoadingState, EmptyState, NoticeBar, SearchInput, Badge, Money,
   Field, Modal, ModalFooter, themeInputCls,
 } from '../components/CuteUI';
 
@@ -251,11 +251,18 @@ export default function CancelReceiptPage() {
                         : <Badge tone="emerald">Active</Badge>}
                     </td>
                     <td className="px-3 py-2.5">
-                      <RowActions
-                        onEdit={() => setPreviewPayment(p)}
-                        onDelete={p.status !== 'Reversed' && !p.is_reversed
-                          ? () => { setCancelTarget(p); setReason(''); }
-                          : undefined} />
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button onClick={() => setPreviewPayment(p)}
+                          className="px-2.5 py-1.5 rounded-lg text-xs font-bold text-sky-600 bg-white border border-sky-100 hover:bg-sky-50">
+                          View
+                        </button>
+                        {!isReversedPayment(p) && (
+                          <button onClick={() => { setCancelTarget(p); setReason(''); }}
+                            className="px-2.5 py-1.5 rounded-lg text-xs font-bold text-rose-600 bg-white border border-rose-100 hover:bg-rose-50">
+                            Cancel Receipt
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </Tr>
                 ))}
