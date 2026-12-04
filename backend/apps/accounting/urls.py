@@ -12,6 +12,8 @@ from .views import (
     TrialBalanceView,
     IncomeStatementView,
     BalanceSheetView,
+    CashBookView,
+    BankBookView,
 )
 
 router = DefaultRouter()
@@ -35,4 +37,6 @@ urlpatterns = [
     path('reports/trial-balance/', TrialBalanceView.as_view(), name='trial-balance'),
     path('reports/income-statement/', IncomeStatementView.as_view(), name='income-statement'),
     path('reports/balance-sheet/', BalanceSheetView.as_view(), name='balance-sheet'),
+    path('reports/cash-book/', CashBookView.as_view(), name='cash-book'),
+    path('reports/bank-book/', BankBookView.as_view(), name='bank-book'),
 ]

@@ -3,6 +3,7 @@ import toast from 'react-hot-toast';
 import { hrApi } from '../../api';
 import type { Department } from '../../types';
 import DeleteConfirmModal from '../../components/DeleteConfirmModal';
+import CuteDataTable, { type CuteColumn } from '../../components/CuteDataTable';
 import {
   THEMES, PageHeader, Panel, SearchInput, SectionTitle, AddButton, RowActions,
   Field, ToggleRow, Modal, ModalFooter, StatusPill, Badge, LoadingState, EmptyState,
@@ -20,7 +21,6 @@ export default function DepartmentSetupPage() {
   const inp = themeInputCls(THEMES.sky);
   const [items, setItems] = useState<Department[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
   const [modal, setModal] = useState(false);
   const [editing, setEditing] = useState<number | null>(null);
   const [form, setForm] = useState<Partial<Department>>(emptyForm());
@@ -37,13 +37,6 @@ export default function DepartmentSetupPage() {
   }, []);
 
   useEffect(() => { load(); }, [load]);
-
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return items;
-    return items.filter(i =>
-      [i.name, i.code, i.description].filter(Boolean).some(v => String(v).toLowerCase().includes(q)));
-  }, [items, search]);
 
   const openModal = (item?: Department) => {
     setEditing(item?.id ?? null);
@@ -88,78 +81,34 @@ export default function DepartmentSetupPage() {
     } finally { setDeleting(false); }
   };
 
+  const columns: CuteColumn[] = [
+    { key: 'name', label: 'Name', emoji: '🏢' },
+    { key: 'code', label: 'Code', type: 'code' },
+    { key: 'employee_count', label: 'Staff', type: 'number' },
+    { key: 'description', label: 'Description' },
+    { key: 'is_active', label: 'Status', type: 'status' },
+  ];
+
   return (
     <div className="animate-fadeIn space-y-2.5">
       <PageHeader dense theme={THEMES.sky} emoji="🏢" title="Departments"
         subtitle="Organise staff into academic and administrative departments 🏫"
         badge={{ emoji: '🏢', value: items.length, label: 'Departments' }} />
 
-      <div className="flex items-center justify-between gap-3 flex-wrap">
-        <SectionTitle emoji="🏢" title="Departments"
-          sub={`${items.length} department${items.length === 1 ? '' : 's'} configured`} />
-        <div className="flex items-center gap-2 flex-wrap">
-          <SearchInput value={search} onChange={setSearch} placeholder="Search departments…" />
-          <AddButton theme={THEMES.sky} onClick={() => openModal()} label="Add Department" />
-        </div>
-      </div>
-
-      <Panel>
-        {loading ? (
-          <LoadingState theme={THEMES.sky} label="Loading departments…" />
-        ) : filtered.length === 0 ? (
-          <EmptyState theme={THEMES.sky} emoji={items.length ? '🔍' : '🏢'}
-            title={items.length ? 'No matching departments' : 'No departments yet'}
-            hint={items.length
-              ? 'Try a different search term.'
-              : 'Create departments like Science, Administration, Accountancy…'}
-            actionLabel={items.length ? undefined : 'Add Department'}
-            onAction={items.length ? undefined : () => openModal()} />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs">
-              <thead className="border-b border-slate-100 bg-slate-50/60">
-                <tr>
-                  <Th dense className="w-12">#</Th>
-                  <Th dense>Name</Th>
-                  <Th dense>Code</Th>
-                  <Th dense align="right">Staff</Th>
-                  <Th dense className="hidden md:table-cell">Description</Th>
-                  <Th dense>Status</Th>
-                  <Th dense align="right" />
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((d, idx) => (
-                  <Tr key={d.id} theme={THEMES.sky}>
-                    <td className="px-2.5 py-1.5">
-                      <span className={`w-8 h-8 rounded-xl flex items-center justify-center text-[11px] font-extrabold ${d.is_active ? 'bg-gradient-to-br from-sky-500 to-indigo-500 text-white shadow-md' : 'bg-slate-100 text-slate-400'}`}>
-                        {String(idx + 1).padStart(2, '0')}
-                      </span>
-                    </td>
-                    <td className="px-2.5 py-1.5">
-                      <div className="flex items-center gap-2">
-                        <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-sky-100 to-indigo-100 flex items-center justify-center text-sm shrink-0">🏢</span>
-                        <span className="font-bold text-slate-700 truncate">{d.name}</span>
-                      </div>
-                    </td>
-                    <td className="px-2.5 py-1.5"><Badge tone="indigo">{d.code || '—'}</Badge></td>
-                    <td className="px-2.5 py-1.5 text-right">
-                      <span className="font-mono text-xs font-bold text-slate-600">{d.employee_count ?? 0}</span>
-                    </td>
-                    <td className="px-2.5 py-1.5 hidden md:table-cell text-xs text-slate-500 max-w-[260px] truncate">
-                      {d.description || '—'}
-                    </td>
-                    <td className="px-2.5 py-1.5"><StatusPill active={!!d.is_active} /></td>
-                    <td className="px-2.5 py-1.5">
-                      <RowActions onEdit={() => openModal(d)} onDelete={() => setDeleteTarget(d)} />
-                    </td>
-                  </Tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Panel>
+      <CuteDataTable
+        title="Departments"
+        icon="🏢"
+        theme={THEMES.sky}
+        rows={items}
+        loading={loading}
+        columns={columns}
+        searchKeys={['name', 'code', 'description']}
+        addLabel="Add New"
+        onAdd={() => openModal()}
+        onEdit={(row: any) => openModal(row)}
+        onDelete={(row: any) => setDeleteTarget(row)}
+        emptyHint="Create departments like Science, Administration, Accountancy…"
+      />
 
       {modal && (
         <Modal theme={THEMES.sky} wide emoji={editing ? '✏️' : '🏢'}

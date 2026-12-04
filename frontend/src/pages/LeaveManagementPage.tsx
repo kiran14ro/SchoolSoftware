@@ -334,7 +334,7 @@ function RequestsTab({ leaves, types, employees, loading, reload }: {
               hint="Submit a leave request for your staff, then approve or reject it right here."
               actionLabel="Request Leave" onAction={openCreate} />
             : <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Leave Management</caption>
                 <thead><tr className="border-b border-slate-100 bg-slate-50/60">
                   <Th>Staff</Th><Th>Type</Th><Th>Dates</Th><Th>Days</Th><Th>Reason</Th><Th>Status</Th><Th align="right">Actions</Th>
                 </tr></thead>

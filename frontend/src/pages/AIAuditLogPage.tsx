@@ -71,7 +71,8 @@ export default function AIAuditLogPage() {
 
   const loadStats = useCallback(async () => {
     try {
-      const data = await apiCall('/dashboard_stats/');
+      // Backend route is `dashboard-stats/` (hyphen); the underscore URL 404s.
+      const data = await apiCall('/dashboard-stats/');
       setStats(data);
     } catch (e) { console.error(e); }
   }, []);
@@ -191,7 +192,7 @@ export default function AIAuditLogPage() {
                 hint="When the AI agent runs a tool, it will show up right here." />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 AI Activity & Audit Log</caption>
                   <thead className="border-b border-slate-100 bg-slate-50/60">
                     <tr>
                       <Th className="w-12">S.N.</Th>
@@ -240,7 +241,7 @@ export default function AIAuditLogPage() {
                 hint="Token consumption appears here after the AI agent answers a question." />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 AI Activity & Audit Log</caption>
                   <thead className="border-b border-slate-100 bg-slate-50/60">
                     <tr>
                       <Th className="w-12">S.N.</Th>

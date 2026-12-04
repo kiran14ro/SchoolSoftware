@@ -1,6 +1,6 @@
-import { printCompactReceipt } from "../utils/printCompactReceipt";
+import { printCompactReceipt, type PrintReceiptData } from "../utils/printCompactReceipt";
 import toast from 'react-hot-toast';
-import { Fragment, useEffect, useState, useMemo } from 'react';
+import { Fragment, useEffect, useRef, useState, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuth } from '../context/AuthContext';
 import { useActiveAcademicYear } from '../context/AcademicYearContext';
@@ -32,9 +32,87 @@ const MODE_TONES: Record<string, { emoji: string; tone: 'emerald' | 'sky' | 'amb
   default: { emoji: '💳', tone: 'slate' },
 };
 
-export default function ReprintReceiptPage() {
+/** Use the authoritative receipt snapshot for printing, so preview and paper match. */
+function receiptToPrintData(payment: any, school: SchoolProfile | null, receipt: any | null): PrintReceiptData {
+  const s = receipt?.summary || {};
+  const stu = receipt?.student || {};
+  const cashReceived = Number(s.cash_received ?? payment?.amount ?? 0) || 0;
+
+  const items: any[] = [];
+  for (const r of receipt?.previous_dues || []) {
+    items.push({
+      fee_head: r.from_session ? `${r.fee_head || 'Fee'} (${r.from_session})` : (r.fee_head || 'Fee'),
+      month: r.month || '-',
+      gross: Number(r.due_before || 0),
+      net: Number(r.due_before || 0),
+      paid_now: Number(r.paid_now || 0),
+      due: Number(r.due_after || 0),
+    });
+  }
+  for (const r of receipt?.current_items || []) {
+    items.push({
+      fee_head: r.fee_head || 'Fee',
+      month: r.month || '-',
+      gross: Number(r.gross || 0),
+      net: Number(r.net ?? r.gross ?? 0),
+      discount: Number(r.discount || 0),
+      discount_type: r.discount_type || 'fixed',
+      discount_value: Number(r.discount_value || 0),
+      benefit_type: r.benefit_type || 'plain',
+      benefit_label: r.benefit_label || '',
+      counter_discount: Number(r.discount_applied_this_payment || 0),
+      fine: Number(r.fine || 0),
+      fine_waived: Number(r.fine_waived || 0),
+      fine_covered_this_payment: Number(r.fine_covered_this_payment || 0),
+      paid_now: Number(r.paid_now || 0),
+      due: Number(r.due_after || 0),
+    });
+  }
+
+  return {
+    school_name: school?.name || undefined,
+    school_address: school?.address || undefined,
+    school_phone: school?.phone || undefined,
+    school_email: school?.email || undefined,
+    receipt_no: receipt?.receipt_no || payment?.receipt_no || payment?.payment_no,
+    payment_no: payment?.payment_no,
+    date_bs: receipt?.date_bs || payment?.date_bs || adToBs(payment?.date) || '',
+    payment_time: receipt?.payment_time || payment?.created_at_time || '',
+    payment_mode: receipt?.payment_mode_display || MODE_LABELS[receipt?.payment_mode || payment?.payment_mode] || payment?.payment_mode || 'Cash',
+    student_name: stu.name || payment?.student_name || '-',
+    class_name: stu.class_name || payment?.class_name || '-',
+    section_name: stu.section_name || payment?.section_name || '',
+    admission_no: stu.admission_no || payment?.student_admission || '',
+    roll_no: stu.roll_no || '',
+    items,
+    total_fee: Number(s.total_payable ?? payment?.amount ?? 0),
+    discount: Number(s.discount ?? payment?.discount ?? 0),
+    fine: Number(s.fine ?? payment?.fine ?? 0),
+    fine_waived: Number(s.fine_waived ?? 0),
+    benefit_lines: s.discount_by_benefit || receipt?.benefit_lines || [],
+    total_payable: Number(s.total_payable ?? payment?.amount ?? 0),
+    received: cashReceived,
+    amount: cashReceived,
+    amount_in_words: amountInWords(cashReceived),
+    bill_remaining_due: Number(s.remaining_due ?? 0),
+    received_by_name: receipt?.received_by || payment?.received_by_name || 'admin',
+    remarks: receipt?.remarks || payment?.remarks || '',
+    status: receipt?.status || payment?.status || 'Active',
+    receipt_footer: school?.receipt_footer || undefined,
+  };
+}
+
+type ReprintReceiptPageProps = {
+  title?: string;
+  subtitle?: string;
+};
+
+export default function ReprintReceiptPage({
+  title = 'Reprint Receipt',
+  subtitle = 'Reprint Receipt — find and reprint payment receipts 💙',
+}: ReprintReceiptPageProps) {
   const { user } = useAuth();
-  const { currentYear } = useActiveAcademicYear();
+  const { currentYear, loading: yearLoading } = useActiveAcademicYear();
   const [school, setSchool] = useState<SchoolProfile | null>(null);
   const [allPayments, setAllPayments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -55,53 +133,56 @@ export default function ReprintReceiptPage() {
     return () => { alive = false; };
   }, [previewPayment?.id]);
 
-  useEffect(() => { loadData(); }, []);
-
-  const loadData = async () => {
-    setLoading(true);
-    try {
-      const yrRes = await fetch(`${API}/students/academic-years/`, { headers: h() }).then(r => r.json());
-      setYearList(yrRes.results || []);
-    } catch (err: any) {}
-
-    const currentYearId = currentYear?.id;
-    const params = new URLSearchParams({ page_size: '500' });
-    if (currentYearId) params.set('academic_year', String(currentYearId));
-
-    const [s, p] = await Promise.allSettled([
-      fetch(`${API}/school/school-profile/1/`, { headers: h() }).then(r => r.json()),
-      fetch(`${API}/payments/?${params}`, { headers: h() }).then(r => r.json()),
-    ]);
-    if (s.status === 'fulfilled') setSchool(s.value);
-    if (p.status === 'fulfilled') setAllPayments(p.value.results || []);
-    if (currentYearId) setFilterAcademicYear(String(currentYearId));
-    setLoading(false);
-  };
-
-  const handleFilter = async () => {
-    setLoading(true);
-    const params = new URLSearchParams({ page_size: '500' });
-    if (filterAcademicYear) params.set('academic_year', filterAcademicYear);
-    if (filterMode) params.set('payment_mode', filterMode);
-    if (searchQuery) params.set('search', searchQuery);
-    try {
-      const res = await fetch(`${API}/payments/?${params}`, { headers: h() }).then(r => r.json());
-      setAllPayments(res.results || []);
-    } catch (err: any) {}
-    setLoading(false);
-  };
+  const initialYearApplied = useRef(false);
+  const reqId = useRef(0);
 
   useEffect(() => {
-    const timer = setTimeout(() => handleFilter(), 300);
+    let alive = true;
+    (async () => {
+      const [yrRes, schoolRes] = await Promise.allSettled([
+        fetch(`${API}/students/academic-years/`, { headers: h() }).then(r => r.json()),
+        fetch(`${API}/school/school-profile/1/`, { headers: h() }).then(r => r.json()),
+      ]);
+      if (!alive) return;
+      if (yrRes.status === 'fulfilled') setYearList(yrRes.value.results || yrRes.value || []);
+      if (schoolRes.status === 'fulfilled') setSchool(schoolRes.value);
+    })();
+    return () => { alive = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!initialYearApplied.current && currentYear?.id) {
+      initialYearApplied.current = true;
+      setFilterAcademicYear(String(currentYear.id));
+    }
+  }, [currentYear?.id]);
+
+  useEffect(() => {
+    const timer = setTimeout(async () => {
+      const myReq = ++reqId.current;
+      setLoading(true);
+      const params = new URLSearchParams({ page_size: '500' });
+      if (filterAcademicYear) params.set('academic_year', filterAcademicYear);
+      if (filterMode) params.set('payment_mode', filterMode);
+      if (searchQuery) params.set('search', searchQuery);
+      try {
+        const res = await fetch(`${API}/payments/?${params}`, { headers: h() }).then(r => r.json());
+        if (myReq === reqId.current) setAllPayments(res.results || []);
+      } catch (err: any) {
+        if (myReq === reqId.current) setAllPayments([]);
+      } finally {
+        if (myReq === reqId.current) setLoading(false);
+      }
+    }, 300);
     return () => clearTimeout(timer);
   }, [filterAcademicYear, filterMode, searchQuery]);
 
   const filtered = allPayments.filter((p: any) => !isReversedPayment(p));
 
-  const handlePrint = (p: any) => {
-    if (!p || isReversedPayment(p)) return;
-    setPreviewPayment(p);
-    if (!printCompactReceipt(p, school)) {
+  const handlePrint = () => {
+    if (!previewPayment || isReversedPayment(previewPayment)) return;
+    const data = receiptToPrintData(previewPayment, school, previewReceipt);
+    if (!printCompactReceipt(data, school)) {
       toast.error('Allow popups to print the receipt 👀');
     }
   };
@@ -109,8 +190,8 @@ export default function ReprintReceiptPage() {
   if (loading) {
     return (
       <div className="animate-fadeIn space-y-3.5">
-        <PageHeader dense theme={THEMES.sky} emoji="🖨️" title="Reprint Receipt"
-          subtitle="Find and reprint payment receipts — loading…" />
+        <PageHeader dense theme={THEMES.sky} emoji="🖨️" title={title}
+          subtitle="Find and print payment receipts — loading…" />
         <Panel><LoadingState theme={THEMES.sky} label="Loading..." /></Panel>
       </div>
     );
@@ -121,7 +202,7 @@ export default function ReprintReceiptPage() {
   return (
     <div className="animate-fadeIn space-y-3.5">
       <PageHeader dense theme={THEMES.sky} emoji="🖨️" title={school?.name || 'School Name'}
-        subtitle="Reprint Receipt — find and reprint payment receipts 💙"
+        subtitle={subtitle}
         badge={{ emoji: '👤', value: user?.full_name || '—', label: 'Accountant' }} />
 
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
@@ -165,7 +246,7 @@ export default function ReprintReceiptPage() {
             hint="Try clearing the search or changing the filters." />
         ) : (
           <div className="overflow-x-auto max-h-[500px] overflow-y-auto">
-            <table className="w-full text-xs">
+            <table className="cute-table w-full text-xs"><caption className="cute-caption">📋 Reprint Receipt</caption>
               <thead className="sticky top-0 z-10 border-b border-slate-100 bg-slate-50/95 backdrop-blur">
                 <tr>
                   <Th className="w-10">#</Th>
@@ -220,9 +301,9 @@ export default function ReprintReceiptPage() {
                           </div>
                         ) : (
                           <div className="flex justify-end">
-                            <button onClick={(e) => { e.stopPropagation(); handlePrint(p); }}
+                            <button onClick={(e) => { e.stopPropagation(); setPreviewPayment(p); }}
                               className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-500 text-white text-[10px] font-bold transition shadow-md shadow-sky-200/50 hover:shadow-lg">
-                              🖨️ Print
+                              👁️ Preview
                             </button>
                           </div>
                         )}
@@ -251,10 +332,6 @@ export default function ReprintReceiptPage() {
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  {!isReversedPayment(previewPayment) && (
-                    <button onClick={() => printCompactReceipt(previewPayment, school)}
-                      className="px-3 py-1.5 bg-white/20 hover:bg-white/30 text-white rounded-xl text-[11px] font-bold transition flex items-center gap-1">🖨️ Print</button>
-                  )}
                   <button onClick={() => setPreviewPayment(null)} className="text-white/70 hover:text-white hover:bg-white/10 text-2xl leading-none w-8 h-8 rounded-xl transition-colors">&times;</button>
                 </div>
               </div>
@@ -266,25 +343,12 @@ export default function ReprintReceiptPage() {
               {isReversedPayment(previewPayment) ? (
                 <div className="flex-1 py-2.5 bg-rose-50 text-rose-600 text-[10px] font-bold rounded-2xl border border-rose-200 flex items-center justify-center gap-2 min-h-[40px]">⛔ This receipt was reversed (void) and cannot be reprinted.</div>
               ) : (
-                <button onClick={() => printCompactReceipt(previewPayment, school)}
+                <button onClick={handlePrint}
                   className="flex-1 py-2.5 bg-gradient-to-r from-sky-500 to-indigo-500 text-white text-xs font-bold rounded-2xl shadow-lg shadow-sky-200/50 hover:shadow-xl transition-all flex items-center justify-center gap-2 min-h-[40px]">🖨️ Print Receipt</button>
               )}
               <button onClick={() => setPreviewPayment(null)}
                 className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-2xl transition-all min-h-[40px]">Close</button>
             </div>
-          </div>
-        </div>,
-        document.body
-      )}
-
-      {/* PRINT PORTAL */}
-      {previewPayment && !isReversedPayment(previewPayment) && createPortal(
-        <div id="receipt-print">
-          <div className="rcp-page">
-            <ReprintReceiptContent payment={previewPayment} school={school} receipt={previewReceipt} copyLabel="ORIGINAL - Student Copy" forPrint />
-          </div>
-          <div className="rcp-page">
-            <ReprintReceiptContent payment={previewPayment} school={school} receipt={previewReceipt} copyLabel="DUPLICATE - Office Copy" forPrint />
           </div>
         </div>,
         document.body
@@ -552,7 +616,7 @@ function ReprintReceiptContent({ payment, school, copyLabel, forPrint, receipt }
         {prevRows.length > 0 && (
           <>
             <div className="rcp-section-title" style={{ background: '#fef2f2', color: '#b91c1c', borderLeft: '4px solid #dc2626', padding: '4px 8px', fontWeight: 800, fontSize: 10, letterSpacing: '0.5px', marginTop: 6 }}>1. PREVIOUS OUTSTANDING DUES</div>
-            <table className="rcp-table">
+            <table className="cute-table rcp-table"><caption className="cute-caption">📋 Reprint Receipt</caption>
               <thead>
                 <tr>
                   <th className="rcp-th-center" style={{ width: 24 }}>#</th>
@@ -578,7 +642,7 @@ function ReprintReceiptContent({ payment, school, copyLabel, forPrint, receipt }
           </>
         )}
         <div className="rcp-section-title" style={{ background: '#eff6ff', color: '#1d4ed8', borderLeft: '4px solid #2563eb', padding: '4px 8px', fontWeight: 800, fontSize: 10, letterSpacing: '0.5px', marginTop: 6 }}>2. CURRENT MONTH FEES</div>
-        <table className="rcp-table">
+        <table className="cute-table rcp-table"><caption className="cute-caption">📋 Reprint Receipt</caption>
           <thead>
             <tr>
               <th className="rcp-th-center" style={{ width: 24 }}>#</th>

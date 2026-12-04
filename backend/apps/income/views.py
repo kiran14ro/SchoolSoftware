@@ -1,3 +1,7 @@
+import logging
+
+logger = logging.getLogger(__name__)
+
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -83,7 +87,7 @@ def _audit_action(request, action, tx, description=''):
             object_repr=tx.income_no, description=description, request=request,
         )
     except Exception:
-        pass
+        logger.exception("Audit record write failed")
 
 
 class IncomeCategoryViewSet(viewsets.ModelViewSet):
@@ -116,7 +120,7 @@ class IncomeTransactionViewSet(viewsets.ModelViewSet):
     ).prefetch_related('attachments')
     permission_classes = [IsAuthenticated, IncomePermission]
     filterset_fields = [
-        'category', 'subcategory', 'status', 'payment_method', 'fiscal_year',
+        'category', 'category__code', 'subcategory', 'status', 'payment_method', 'fiscal_year',
         'academic_year', 'source', 'source_type', 'student', 'bank_account',
         'is_system_generated', 'cheque_status',
     ]
@@ -529,4 +533,4 @@ def _audit_export(request, description):
             model_name='IncomeReport', description=description, request=request,
         )
     except Exception:
-        pass
+        logger.exception("Audit record write failed")

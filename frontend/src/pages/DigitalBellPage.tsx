@@ -408,7 +408,7 @@ export default function DigitalBellPage() {
   const historyCounts = (fn: (h: BellExecutionLog) => boolean) => history.filter(fn).length;
 
   return (
-    <div className="animate-fadeIn space-y-3.5">
+    <div className="animate-fadeIn space-y-3.5 setup-cute-page">
       <PageHeader dense theme={theme} emoji="🔔" title={`Digital Bell — ${schoolName}`}
         subtitle="Schedule once — the system rings automatically on server time (Asia/Kathmandu) 🕒"
         badge={{ emoji: '🔔', value: schedules.length, label: 'Bell Schedules' }} />
@@ -507,7 +507,7 @@ export default function DigitalBellPage() {
                 actionLabel={canManage ? 'Go to Schedules' : undefined} onAction={canManage ? () => setTab('schedule') : undefined} />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 आजका घण्टाहरू · Today's Bells</caption>
                   <thead className="border-b border-slate-100 bg-slate-50/60">
                     <tr>
                       <Th>Time</Th><Th>Bell</Th><Th>Type</Th>
@@ -603,7 +603,7 @@ export default function DigitalBellPage() {
                 actionLabel={canManage ? 'New Bell' : undefined} onAction={canManage ? openCreate : undefined} />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 आजका घण्टाहरू · Today's Bells</caption>
                   <thead className="border-b border-slate-100 bg-slate-50/60">
                     <tr>
                       {canManage && <Th className="w-8" />}
@@ -706,7 +706,7 @@ export default function DigitalBellPage() {
                 hint="Upload an audio file, or keep the built-in synthesised tones — they always work." />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 आजका घण्टाहरू · Today's Bells</caption>
                   <thead className="border-b border-slate-100 bg-slate-50/60">
                     <tr>
                       <Th>Name</Th><Th>Type</Th><Th className="hidden md:table-cell">File</Th>
@@ -814,7 +814,7 @@ export default function DigitalBellPage() {
                 hint="Setup → Routine मा बनाउनुहोस्, then generate bells in one click." />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 आजका घण्टाहरू · Today's Bells</caption>
                   <thead className="border-b border-slate-100 bg-slate-50/60">
                     <tr>
                       <Th>Day</Th><Th>Slot</Th><Th>Class</Th><Th>Subject</Th>
@@ -1094,7 +1094,7 @@ export default function DigitalBellPage() {
                 hint="Bell executions are logged here as they ring — automatic, manual, test or emergency." />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 आजका घण्टाहरू · Today's Bells</caption>
                   <thead className="border-b border-slate-100 bg-slate-50/60">
                     <tr>
                       <Th>Bell</Th><Th>Scheduled</Th><Th className="hidden md:table-cell">Triggered</Th>
@@ -1178,7 +1178,7 @@ export default function DigitalBellPage() {
 
               <Panel>
                 <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
+                  <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 आजका घण्टाहरू · Today's Bells</caption>
                     <thead className="border-b border-slate-100 bg-slate-50/60">
                       <tr><Th>Date</Th><Th align="right">Rings</Th></tr>
                     </thead>
@@ -1239,7 +1239,7 @@ export default function DigitalBellPage() {
                   hint="Open this page on a PC to register it as a bell device." />
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
+                  <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 आजका घण्टाहरू · Today's Bells</caption>
                     <thead className="border-b border-slate-100 bg-slate-50/60">
                       <tr>
                         <Th>Device</Th><Th className="hidden sm:table-cell">Location</Th>

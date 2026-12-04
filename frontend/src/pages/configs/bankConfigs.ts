@@ -33,20 +33,37 @@ export const cashTransferConfig: PageConfig = {
   title: 'Cash Transfer',
   subtitle: 'Transfer cash to bank accounts',
   endpoint: '/accounting/vouchers/',
+  defaultParams: { voucher_type: 'Contra' },
+  noEdit: true,
+  noDelete: true,
   fields: [
-    { name: 'date', label: 'Date', type: 'nepali-date', required: true },
-    { name: 'from_account', label: 'From (Cash)', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/accounting/accounts/', labelField: 'name', valueField: 'id' } },
-    { name: 'to_account', label: 'To (Bank)', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/accounting/bank-accounts/', labelField: 'bank_name', valueField: 'id' } },
-    { name: 'amount', label: 'Amount', type: 'number', required: true, min: 0, prefix: 'Rs.' },
-    { name: 'reference', label: 'Reference', type: 'text', placeholder: 'Cheque #, Transaction ID' },
+    { name: 'date', adField: 'date', label: 'Date', type: 'nepali-date', required: true },
+    { name: 'debit_account', label: 'From (Cash)', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/accounting/accounts/', labelField: 'name', valueField: 'id' } },
+    { name: 'credit_account', label: 'To (Bank)', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/accounting/accounts/', labelField: 'name', valueField: 'id' } },
+    { name: 'amount', label: 'Amount', type: 'number', required: true, min: 0.01, prefix: 'Rs.' },
+    { name: 'ref_no', label: 'Reference', type: 'text' },
     { name: 'description', label: 'Description', type: 'textarea' },
   ],
+  buildPayload: (f) => {
+    if (!f.debit_account || !f.credit_account) throw new Error('Select both accounts');
+    if (String(f.debit_account) === String(f.credit_account)) throw new Error('Accounts must be different');
+    const amount = Number(f.amount);
+    if (!Number.isFinite(amount) || amount <= 0) throw new Error('Enter an amount greater than zero');
+    return {
+      date: f.date, date_bs: f.date_bs || '', voucher_type: 'Contra',
+      ref_no: f.ref_no || '', description: f.description || '',
+      items: [
+        { account: Number(f.debit_account), debit: amount, credit: 0 },
+        { account: Number(f.credit_account), debit: 0, credit: amount },
+      ],
+    };
+  },
   columns: [
-    { key: 'date', label: 'Date', type: 'date' },
-    { key: 'from_account_name', label: 'From' },
-    { key: 'to_account_name', label: 'To' },
-    { key: 'amount', label: 'Amount', type: 'currency', align: 'right' },
-    { key: 'reference_no', label: 'Reference' },
+    { key: 'voucher_no', label: 'Voucher #' },
+    { key: 'date', label: 'Date', type: 'nepali-date' },
+    { key: 'description', label: 'Description' },
+    { key: 'total_amount', label: 'Amount', type: 'currency', align: 'right' },
+    { key: 'ref_no', label: 'Reference' },
   ],
 };
 
@@ -54,18 +71,37 @@ export const bankDepositConfig: PageConfig = {
   title: 'Bank Deposit',
   subtitle: 'Deposit cash into bank accounts',
   endpoint: '/accounting/vouchers/',
+  defaultParams: { voucher_type: 'Contra' },
+  noEdit: true,
+  noDelete: true,
   fields: [
-    { name: 'date', label: 'Date', type: 'nepali-date', required: true },
-    { name: 'bank_account', label: 'Bank Account', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/accounting/bank-accounts/', labelField: 'bank_name', valueField: 'id' } },
-    { name: 'amount', label: 'Deposit Amount', type: 'number', required: true, min: 0, prefix: 'Rs.' },
-    { name: 'reference', label: 'Deposit Slip #', type: 'text' },
+    { name: 'date', adField: 'date', label: 'Date', type: 'nepali-date', required: true },
+    { name: 'debit_account', label: 'Bank Account (Dr)', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/accounting/accounts/', labelField: 'name', valueField: 'id' } },
+    { name: 'credit_account', label: 'Cash Account (Cr)', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/accounting/accounts/', labelField: 'name', valueField: 'id' } },
+    { name: 'amount', label: 'Amount', type: 'number', required: true, min: 0.01, prefix: 'Rs.' },
+    { name: 'ref_no', label: 'Reference', type: 'text' },
     { name: 'description', label: 'Description', type: 'textarea' },
   ],
+  buildPayload: (f) => {
+    if (!f.debit_account || !f.credit_account) throw new Error('Select both accounts');
+    if (String(f.debit_account) === String(f.credit_account)) throw new Error('Accounts must be different');
+    const amount = Number(f.amount);
+    if (!Number.isFinite(amount) || amount <= 0) throw new Error('Enter an amount greater than zero');
+    return {
+      date: f.date, date_bs: f.date_bs || '', voucher_type: 'Contra',
+      ref_no: f.ref_no || '', description: f.description || '',
+      items: [
+        { account: Number(f.debit_account), debit: amount, credit: 0 },
+        { account: Number(f.credit_account), debit: 0, credit: amount },
+      ],
+    };
+  },
   columns: [
-    { key: 'date', label: 'Date', type: 'date' },
-    { key: 'bank_account_name', label: 'Bank Account' },
-    { key: 'amount', label: 'Amount', type: 'currency', align: 'right' },
-    { key: 'reference_no', label: 'Slip #' },
+    { key: 'voucher_no', label: 'Voucher #' },
+    { key: 'date', label: 'Date', type: 'nepali-date' },
+    { key: 'description', label: 'Description' },
+    { key: 'total_amount', label: 'Amount', type: 'currency', align: 'right' },
+    { key: 'ref_no', label: 'Reference' },
   ],
 };
 
@@ -73,18 +109,37 @@ export const withdrawConfig: PageConfig = {
   title: 'Withdraw',
   subtitle: 'Withdraw cash from bank accounts',
   endpoint: '/accounting/vouchers/',
+  defaultParams: { voucher_type: 'Contra' },
+  noEdit: true,
+  noDelete: true,
   fields: [
-    { name: 'date', label: 'Date', type: 'nepali-date', required: true },
-    { name: 'bank_account', label: 'Bank Account', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/accounting/bank-accounts/', labelField: 'bank_name', valueField: 'id' } },
-    { name: 'amount', label: 'Withdrawal Amount', type: 'number', required: true, min: 0, prefix: 'Rs.' },
-    { name: 'reference', label: 'Cheque #', type: 'text' },
+    { name: 'date', adField: 'date', label: 'Date', type: 'nepali-date', required: true },
+    { name: 'debit_account', label: 'Cash Account (Dr)', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/accounting/accounts/', labelField: 'name', valueField: 'id' } },
+    { name: 'credit_account', label: 'Bank Account (Cr)', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/accounting/accounts/', labelField: 'name', valueField: 'id' } },
+    { name: 'amount', label: 'Amount', type: 'number', required: true, min: 0.01, prefix: 'Rs.' },
+    { name: 'ref_no', label: 'Reference', type: 'text' },
     { name: 'description', label: 'Description', type: 'textarea' },
   ],
+  buildPayload: (f) => {
+    if (!f.debit_account || !f.credit_account) throw new Error('Select both accounts');
+    if (String(f.debit_account) === String(f.credit_account)) throw new Error('Accounts must be different');
+    const amount = Number(f.amount);
+    if (!Number.isFinite(amount) || amount <= 0) throw new Error('Enter an amount greater than zero');
+    return {
+      date: f.date, date_bs: f.date_bs || '', voucher_type: 'Contra',
+      ref_no: f.ref_no || '', description: f.description || '',
+      items: [
+        { account: Number(f.debit_account), debit: amount, credit: 0 },
+        { account: Number(f.credit_account), debit: 0, credit: amount },
+      ],
+    };
+  },
   columns: [
-    { key: 'date', label: 'Date', type: 'date' },
-    { key: 'bank_account_name', label: 'Bank Account' },
-    { key: 'amount', label: 'Amount', type: 'currency', align: 'right' },
-    { key: 'reference_no', label: 'Cheque #' },
+    { key: 'voucher_no', label: 'Voucher #' },
+    { key: 'date', label: 'Date', type: 'nepali-date' },
+    { key: 'description', label: 'Description' },
+    { key: 'total_amount', label: 'Amount', type: 'currency', align: 'right' },
+    { key: 'ref_no', label: 'Reference' },
   ],
 };
 
@@ -92,38 +147,56 @@ export const chequeEntryConfig: PageConfig = {
   title: 'Cheque Entry',
   subtitle: 'Record cheque transactions',
   endpoint: '/accounting/vouchers/',
+  defaultParams: { voucher_type: 'Payment' },
+  noEdit: true,
+  noDelete: true,
   fields: [
-    { name: 'date', label: 'Date', type: 'nepali-date', required: true },
-    { name: 'cheque_no', label: 'Cheque Number', type: 'text', required: true },
-    { name: 'bank_account', label: 'Bank Account', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/accounting/bank-accounts/', labelField: 'bank_name', valueField: 'id' } },
-    { name: 'payee', label: 'Payee', type: 'text' },
-    { name: 'amount', label: 'Amount', type: 'number', required: true, min: 0, prefix: 'Rs.' },
+    { name: 'date', adField: 'date', label: 'Date', type: 'nepali-date', required: true },
+    { name: 'debit_account', label: 'Bank Account (Dr)', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/accounting/accounts/', labelField: 'name', valueField: 'id' } },
+    { name: 'credit_account', label: 'Payee Account (Cr)', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/accounting/accounts/', labelField: 'name', valueField: 'id' } },
+    { name: 'amount', label: 'Amount', type: 'number', required: true, min: 0.01, prefix: 'Rs.' },
+    { name: 'ref_no', label: 'Reference', type: 'text' },
     { name: 'description', label: 'Description', type: 'textarea' },
+    { name: 'cheque_no', label: 'Cheque Number', type: 'text', required: true },
+    { name: 'payee', label: 'Payee', type: 'text' },
   ],
+  buildPayload: (f) => {
+    if (!f.debit_account || !f.credit_account) throw new Error('Select both accounts');
+    if (String(f.debit_account) === String(f.credit_account)) throw new Error('Accounts must be different');
+    const amount = Number(f.amount);
+    if (!Number.isFinite(amount) || amount <= 0) throw new Error('Enter an amount greater than zero');
+    return {
+      date: f.date, date_bs: f.date_bs || '', voucher_type: 'Payment',
+      items: [
+        { account: Number(f.debit_account), debit: amount, credit: 0 },
+        { account: Number(f.credit_account), debit: 0, credit: amount },
+      ],
+      ref_no: f.cheque_no || f.ref_no || '',
+      description: f.payee ? `${f.description || ''} — ${f.payee}` : (f.description || ''),
+    };
+  },
   columns: [
-    { key: 'date', label: 'Date', type: 'date' },
-    { key: 'cheque_no', label: 'Cheque #' },
-    { key: 'bank_account_name', label: 'Bank' },
-    { key: 'payee', label: 'Payee' },
-    { key: 'amount', label: 'Amount', type: 'currency', align: 'right' },
-    { key: 'status', label: 'Status', type: 'badge', badgeColors: { pending: 'bg-amber-100 text-amber-700', cleared: 'bg-green-100 text-green-700', bounced: 'bg-red-100 text-red-700' } },
+    { key: 'voucher_no', label: 'Voucher #' },
+    { key: 'date', label: 'Date', type: 'nepali-date' },
+    { key: 'description', label: 'Description' },
+    { key: 'total_amount', label: 'Amount', type: 'currency', align: 'right' },
+    { key: 'ref_no', label: 'Reference' },
   ],
 };
 
 export const chequeClearanceConfig: PageConfig = {
   title: 'Cheque Clearance',
-  subtitle: 'Mark cheques as cleared',
+  subtitle: 'View cheque-related vouchers (clearing is done by posting a voucher)',
   endpoint: '/accounting/vouchers/',
-  fields: [
-    { name: 'cheque_no', label: 'Cheque Number', type: 'text', required: true },
-    { name: 'clearance_date', label: 'Clearance Date', type: 'nepali-date', required: true },
-    { name: 'remarks', label: 'Remarks', type: 'text' },
-  ],
+  readOnly: true,
+  fields: [],
   columns: [
-    { key: 'cheque_no', label: 'Cheque #' },
-    { key: 'bank_account_name', label: 'Bank' },
-    { key: 'amount', label: 'Amount', type: 'currency', align: 'right' },
-    { key: 'status', label: 'Status', type: 'badge', badgeColors: { pending: 'bg-amber-100 text-amber-700', cleared: 'bg-green-100 text-green-700' } },
+    { key: 'voucher_no', label: 'Voucher #' },
+    { key: 'ref_no', label: 'Cheque #' },
+    { key: 'date', label: 'Date', type: 'nepali-date' },
+    { key: 'description', label: 'Description' },
+    { key: 'total_amount', label: 'Amount', type: 'currency', align: 'right' },
+    { key: 'status', label: 'Status', type: 'badge' },
   ],
 };
 
@@ -133,14 +206,14 @@ export const bankReconciliationConfig: PageConfig = {
   endpoint: '/accounting/bank-reconciliation/',
   fields: [
     { name: 'account', label: 'Bank Account', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/accounting/accounts/', labelField: 'name', valueField: 'id' } },
-    { name: 'statement_date', label: 'Statement Date', type: 'nepali-date', required: true },
+    { name: 'statement_date', adField: 'statement_date', label: 'Statement Date', type: 'nepali-date', required: true },
     { name: 'bank_balance', label: 'Bank Balance', type: 'number', required: true, prefix: 'Rs.' },
     { name: 'book_balance', label: 'Book Balance', type: 'number', required: true, prefix: 'Rs.' },
     { name: 'notes', label: 'Notes', type: 'textarea' },
   ],
   columns: [
     { key: 'account_name', label: 'Account' },
-    { key: 'statement_date', label: 'Date', type: 'date' },
+    { key: 'statement_date', label: 'Date', type: 'nepali-date' },
     { key: 'bank_balance', label: 'Bank Balance', type: 'currency', align: 'right' },
     { key: 'book_balance', label: 'Book Balance', type: 'currency', align: 'right' },
     { key: 'difference', label: 'Difference', type: 'currency', align: 'right' },

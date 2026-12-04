@@ -1,3 +1,4 @@
+import { apiError } from '../utils/apiError';
 import { useEffect, useState } from 'react';
 import api from '../api/client';
 import { transportApi } from '../api';
@@ -31,12 +32,27 @@ const SUB_TABS = [
   { key: 'fuel', label: 'Fuel Logs', desc: 'Vehicle fuel & spend records', emoji: '⛽' },
 ] as const;
 
-const TRIP_STATUS: Record<string, { cls: string; emoji: string }> = {
-  scheduled: { cls: 'bg-sky-50 text-sky-700', emoji: '🗓️' },
-  in_progress: { cls: 'bg-amber-50 text-amber-700', emoji: '🚦' },
-  completed: { cls: 'bg-emerald-50 text-emerald-700', emoji: '✅' },
-  cancelled: { cls: 'bg-rose-50 text-rose-600', emoji: '🚫' },
+// The model stores Scheduled / InProgress / Completed / Cancelled. Older rows
+// were written in snake_case, so lookups are case- and separator-insensitive
+// while writes always use the canonical values the API accepts.
+const TRIP_STATUS: Record<string, { cls: string; emoji: string; label: string }> = {
+  scheduled: { cls: 'bg-sky-50 text-sky-700', emoji: '🗓️', label: 'Scheduled' },
+  inprogress: { cls: 'bg-amber-50 text-amber-700', emoji: '🚦', label: 'In Progress' },
+  completed: { cls: 'bg-emerald-50 text-emerald-700', emoji: '✅', label: 'Completed' },
+  cancelled: { cls: 'bg-rose-50 text-rose-600', emoji: '🚫', label: 'Cancelled' },
 };
+const tripKey = (status?: string) =>
+  (status || 'Scheduled').toLowerCase().replace(/[\s_-]/g, '');
+const TRIP_STATUS_OPTIONS = [
+  { value: 'Scheduled', label: '🗓️ Scheduled' },
+  { value: 'InProgress', label: '🚦 In Progress' },
+  { value: 'Completed', label: '✅ Completed' },
+  { value: 'Cancelled', label: '🚫 Cancelled' },
+];
+
+/** Everything in this page is a small master list — read it all so client-side
+ *  search and pagination never silently drop rows past the API's default 50. */
+const LIST = { page_size: 1000 };
 
 /** Rows per table page. Ten keeps a transport table readable without scrolling
  *  and matches the short lists these tabs normally hold. */
@@ -85,12 +101,16 @@ const Pagination = ({ page, total, count, onChange }: {
   );
 };
 
-const EMPTY_VEHICLE = { vehicle_no: '', model: '', capacity: 0, vehicle_type: '', color: '', engine_no: '', chassis_no: '', insurance_expiry: '', fitness_expiry: '', tax_token_expiry: '', is_active: true, remarks: '' };
+const VEHICLE_TYPES = ['Bus', 'Van', 'MiniBus', 'Car', 'Other'];
+const EMPTY_VEHICLE = { vehicle_no: '', model: '', capacity: 0, vehicle_type: 'Bus', color: '', engine_no: '', chassis_no: '', insurance_expiry: '', fitness_expiry: '', tax_token_expiry: '', is_active: true, remarks: '' };
 const EMPTY_DRIVER = { name: '', license_no: '', phone: '', alternate_phone: '', address: '', license_expiry: '', joining_date: '', salary: 0, is_active: true };
 const EMPTY_ROUTE = { name: '', start_point: '', end_point: '', distance_km: 0, fare_amount: 0, duration_minutes: 0, is_active: true };
-const EMPTY_STOP = { route: 0, name: '', order: 0, arrival_time: '', fare_from_start: 0 };
-const EMPTY_TRIP = { route: 0, vehicle: 0, driver: 0, trip_date: '', departure_time: '', arrival_time: '', status: 'scheduled', notes: '' };
-const EMPTY_FUEL = { vehicle: 0, date: '', quantity_liters: 0, rate_per_liter: 0, fuel_type: 'Diesel', station: '', odometer_reading: 0, remarks: '' };
+// distance_km is what distance-based fare slabs match against, so it has to be
+// enterable on the stop itself rather than only on the route.
+const EMPTY_STOP = { route: 0, name: '', order: 0, arrival_time: '', fare_from_start: 0, distance_km: 0 };
+const EMPTY_TRIP = { route: 0, vehicle: 0, driver: 0, trip_date: '', departure_time: '', arrival_time: '', status: 'Scheduled', notes: '' };
+// total_amount is a required model field; it is derived from litres × rate.
+const EMPTY_FUEL = { vehicle: 0, date: '', quantity_liters: 0, rate_per_liter: 0, total_amount: 0, fuel_type: 'Diesel', station: '', odometer_reading: 0, remarks: '' };
 
 export default function TransportPage() {
   const [tab, setTab] = useState<Tab>('vehicles');
@@ -130,13 +150,13 @@ export default function TransportPage() {
   };
 
   const fetchAll = () => Promise.all([
-    transportApi.vehicles.list().then(r => setVehicles(r.data.results || [])),
-    transportApi.drivers.list().then(r => setDrivers(r.data.results || [])),
-    transportApi.routes.list().then(r => setRoutes(r.data.results || [])),
-    transportApi.stops.list().then(r => setStops(r.data.results || [])),
-    transportApi.trips.list().then(r => setTrips(r.data.results || [])),
-    transportApi.fuelLogs.list().then(r => setFuelLogs(r.data.results || [])),
-  ].map(p => p.catch(() => {})));
+    transportApi.vehicles.list(LIST).then(r => setVehicles(r.data.results || [])),
+    transportApi.drivers.list(LIST).then(r => setDrivers(r.data.results || [])),
+    transportApi.routes.list(LIST).then(r => setRoutes(r.data.results || [])),
+    transportApi.stops.list(LIST).then(r => setStops(r.data.results || [])),
+    transportApi.trips.list(LIST).then(r => setTrips(r.data.results || [])),
+    transportApi.fuelLogs.list(LIST).then(r => setFuelLogs(r.data.results || [])),
+  ].map(p => p.catch(() => toast.error('Could not load part of the transport data — check the API.'))));
 
   useEffect(() => {
     setLoading(true);
@@ -195,7 +215,7 @@ export default function TransportPage() {
     else if (tab === 'drivers') setForm({ ...item });
     else if (tab === 'routesStops') {
       if (type === 'stop') {
-        setForm({ route: item.route, name: item.name, order: item.order, arrival_time: item.arrival_time || '', fare_from_start: item.fare_from_start });
+        setForm({ route: item.route, name: item.name, order: item.order, arrival_time: item.arrival_time || '', fare_from_start: item.fare_from_start, distance_km: item.distance_km || 0 });
         setModalType('stop');
       } else {
         setForm({ name: item.name, start_point: item.start_point, end_point: item.end_point, distance_km: item.distance_km, fare_amount: item.fare_amount, duration_minutes: item.duration_minutes, is_active: item.is_active });
@@ -210,12 +230,17 @@ export default function TransportPage() {
   const handleSubmit = async () => {
     if (tab === 'vehicles') {
       if (!form.vehicle_no?.trim()) { toast.error('Vehicle number is required'); return; }
+      if (!form.vehicle_type) { toast.error('Vehicle type is required'); return; }
+      if (!Number(form.capacity) || Number(form.capacity) <= 0) { toast.error('Capacity must be greater than 0'); return; }
     } else if (tab === 'drivers') {
       if (!form.name?.trim()) { toast.error('Name is required'); return; }
+      if (!form.license_no?.trim()) { toast.error('License number is required'); return; }
       if (!form.phone?.trim()) { toast.error('Phone is required'); return; }
     } else if (tab === 'routesStops') {
       if (modalType === 'route') {
         if (!form.name?.trim()) { toast.error('Name is required'); return; }
+        if (!form.start_point?.trim()) { toast.error('Start point is required'); return; }
+        if (!form.end_point?.trim()) { toast.error('End point is required'); return; }
       } else {
         if (!form.name?.trim()) { toast.error('Name is required'); return; }
         if (!form.route) { toast.error('Route is required'); return; }
@@ -224,51 +249,61 @@ export default function TransportPage() {
       if (subTab === 'trips') {
         if (!form.route) { toast.error('Route is required'); return; }
         if (!form.vehicle) { toast.error('Vehicle is required'); return; }
+        if (!form.trip_date) { toast.error('Trip date is required'); return; }
+        if (!form.departure_time) { toast.error('Departure time is required'); return; }
       } else {
         if (!form.vehicle) { toast.error('Vehicle is required'); return; }
+        if (!form.date) { toast.error('Date is required'); return; }
         if (!form.quantity_liters || form.quantity_liters <= 0) { toast.error('Quantity must be greater than 0'); return; }
         if (!form.rate_per_liter || form.rate_per_liter <= 0) { toast.error('Rate must be greater than 0'); return; }
       }
     }
+    // total_amount is required by the model and must agree with the litres and
+    // rate entered on this form — never let a stale or zero value through.
+    const payload = tab === 'tripsFuel' && subTab === 'fuel'
+      ? { ...form, total_amount: Number(form.quantity_liters) * Number(form.rate_per_liter) }
+      : tab === 'tripsFuel' && subTab === 'trips'
+        ? { ...form, status: TRIP_STATUS_OPTIONS.find(o => tripKey(o.value) === tripKey(form.status))?.value || 'Scheduled' }
+        : form;
     try {
       if (tab === 'vehicles') {
         if (editing) await transportApi.vehicles.update(editing.id, form);
         else await transportApi.vehicles.create(form);
-        await transportApi.vehicles.list().then(r => setVehicles(r.data.results || []));
+        await transportApi.vehicles.list(LIST).then(r => setVehicles(r.data.results || []));
         showToast(`Vehicle ${editing ? 'updated' : 'created' }!`);
       } else if (tab === 'drivers') {
         if (editing) await transportApi.drivers.update(editing.id, form);
         else await transportApi.drivers.create(form);
-        await transportApi.drivers.list().then(r => setDrivers(r.data.results || []));
+        await transportApi.drivers.list(LIST).then(r => setDrivers(r.data.results || []));
         showToast(`Driver ${editing ? 'updated' : 'created' }!`);
       } else if (tab === 'routesStops') {
         if (modalType === 'route') {
           if (editing) await transportApi.routes.update(editing.id, form);
           else await transportApi.routes.create(form);
-          await transportApi.routes.list().then(r => setRoutes(r.data.results || []));
+          await transportApi.routes.list(LIST).then(r => setRoutes(r.data.results || []));
           showToast(`Route ${editing ? 'updated' : 'created' }!`);
         } else {
           if (editing) await transportApi.stops.update(editing.id, form);
           else await transportApi.stops.create(form);
-          await transportApi.stops.list().then(r => setStops(r.data.results || []));
+          await transportApi.stops.list(LIST).then(r => setStops(r.data.results || []));
           showToast(`Stop ${editing ? 'updated' : 'created' }!`);
         }
       } else {
         if (subTab === 'trips') {
-          if (editing) await transportApi.trips.update(editing.id, form);
-          else await transportApi.trips.create(form);
-          await transportApi.trips.list().then(r => setTrips(r.data.results || []));
+          if (editing) await transportApi.trips.update(editing.id, payload);
+          else await transportApi.trips.create(payload);
+          await transportApi.trips.list(LIST).then(r => setTrips(r.data.results || []));
           showToast(`Trip ${editing ? 'updated' : 'created' }!`);
         } else {
-          if (editing) await transportApi.fuelLogs.update(editing.id, form);
-          else await transportApi.fuelLogs.create(form);
-          await transportApi.fuelLogs.list().then(r => setFuelLogs(r.data.results || []));
+          if (editing) await transportApi.fuelLogs.update(editing.id, payload);
+          else await transportApi.fuelLogs.create(payload);
+          await transportApi.fuelLogs.list(LIST).then(r => setFuelLogs(r.data.results || []));
           showToast(`Fuel log ${editing ? 'updated' : 'created' }!`);
         }
       }
       setShowModal(false);
     } catch (err: any) {
-      showToast(err?.response?.data ? Object.values(err.response.data).flat().join(', ') : 'Error saving', 'error');
+      showToast(apiError(err, 'Error saving'), 'error');
     }
   };
 
@@ -276,12 +311,12 @@ export default function TransportPage() {
     if (!confirmDelete) return;
     try {
       const { id, type } = confirmDelete;
-      if (type === 'vehicle') { await transportApi.vehicles.delete(id); await transportApi.vehicles.list().then(r => setVehicles(r.data.results || [])); }
-      else if (type === 'driver') { await transportApi.drivers.delete(id); await transportApi.drivers.list().then(r => setDrivers(r.data.results || [])); }
-      else if (type === 'route') { await transportApi.routes.delete(id); await transportApi.routes.list().then(r => setRoutes(r.data.results || [])); }
-      else if (type === 'stop') { await transportApi.stops.delete(id); await transportApi.stops.list().then(r => setStops(r.data.results || [])); }
-      else if (type === 'trip') { await transportApi.trips.delete(id); await transportApi.trips.list().then(r => setTrips(r.data.results || [])); }
-            else if (type === 'fuel') { await transportApi.fuelLogs.delete(id); await transportApi.fuelLogs.list().then(r => setFuelLogs(r.data.results || [])); }
+      if (type === 'vehicle') { await transportApi.vehicles.delete(id); await transportApi.vehicles.list(LIST).then(r => setVehicles(r.data.results || [])); }
+      else if (type === 'driver') { await transportApi.drivers.delete(id); await transportApi.drivers.list(LIST).then(r => setDrivers(r.data.results || [])); }
+      else if (type === 'route') { await transportApi.routes.delete(id); await transportApi.routes.list(LIST).then(r => setRoutes(r.data.results || [])); }
+      else if (type === 'stop') { await transportApi.stops.delete(id); await transportApi.stops.list(LIST).then(r => setStops(r.data.results || [])); }
+      else if (type === 'trip') { await transportApi.trips.delete(id); await transportApi.trips.list(LIST).then(r => setTrips(r.data.results || [])); }
+            else if (type === 'fuel') { await transportApi.fuelLogs.delete(id); await transportApi.fuelLogs.list(LIST).then(r => setFuelLogs(r.data.results || [])); }
       showToast('Deleted!');
     } catch (err: any) { showToast(err?.response?.data?.detail || 'Error deleting', 'error'); }
     setConfirmDelete(null);
@@ -290,6 +325,12 @@ export default function TransportPage() {
   const setField = (key: string, val: any) => setForm((f: any) => ({ ...f, [key]: val }));
 
   const q = search.trim().toLowerCase();
+
+  // Display fallbacks keep the tables readable even if the API has not yet
+  // been restarted with the computed-name serializer fields.
+  const routeName = (id: any) => routes.find(r => r.id === id)?.name || '';
+  const vehicleNo = (id: any) => vehicles.find(v => v.id === id)?.vehicle_no || '';
+  const driverName = (id: any) => drivers.find(d => d.id === id)?.name || '';
 
   const statusChips = (countActive: number, countInactive: number) => ([
     { key: 'all', label: '🌈 All', count: countActive + countInactive },
@@ -328,7 +369,7 @@ export default function TransportPage() {
               : !rows.length ? <EmptyState theme={theme} emoji="🔍" title="No matching vehicles"
                   hint="Try another search term or switch back to all vehicles." />
                 : <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
+                  <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Fleet Vehicles</caption>
                     <thead className="border-b border-slate-100 bg-slate-50/60">
                       <tr>
                         <Th>Vehicle</Th><Th>Model</Th><Th>Type</Th><Th>Capacity</Th>
@@ -400,7 +441,7 @@ export default function TransportPage() {
               : !rows.length ? <EmptyState theme={theme} emoji="🔍" title="No matching drivers"
                   hint="Try another search term or switch back to all drivers." />
                 : <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
+                  <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Fleet Vehicles</caption>
                     <thead className="border-b border-slate-100 bg-slate-50/60">
                       <tr>
                         <Th>Driver</Th><Th>License</Th><Th>Phone</Th>
@@ -451,7 +492,7 @@ export default function TransportPage() {
     const stopRows = stops.filter(s => {
       if (routeFilter !== 'all' && String(s.route) !== routeFilter) return false;
       if (!q) return true;
-      return `${s.name} ${s.route_name || ''} ${s.arrival_time || ''}`.toLowerCase().includes(q);
+      return `${s.name} ${s.route_name || routeName(s.route)} ${s.arrival_time || ''}`.toLowerCase().includes(q);
     });
     const active = routes.filter(r => r.is_active).length;
     const routePage = paginate('routes', routeRows);
@@ -476,7 +517,7 @@ export default function TransportPage() {
               : !routeRows.length ? <EmptyState theme={theme} emoji="🔍" title="No matching routes"
                   hint="Try another search term or switch back to all routes." />
                 : <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
+                  <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Fleet Vehicles</caption>
                     <thead className="border-b border-slate-100 bg-slate-50/60">
                       <tr>
                         <Th>Route</Th><Th>Start → End</Th><Th>Distance</Th><Th>Fare</Th>
@@ -537,7 +578,7 @@ export default function TransportPage() {
                   : !stopRows.length ? <EmptyState theme={theme} emoji="🔍" title="No matching stops"
                       hint="Try another search term or pick a different route." />
                     : <div className="overflow-x-auto">
-                      <table className="w-full text-sm">
+                      <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Fleet Vehicles</caption>
                         <thead className="border-b border-slate-100 bg-slate-50/60">
                           <tr>
                             <Th>Route</Th><Th>Stop</Th>
@@ -548,7 +589,7 @@ export default function TransportPage() {
                         <tbody>
                           {stopPage.view.map(s => (
                             <Tr key={s.id} theme={theme}>
-                              <td className="px-3 py-2.5"><Badge tone="violet">{s.route_name || `#${s.route}`}</Badge></td>
+                              <td className="px-3 py-2.5"><Badge tone="violet">{s.route_name || routeName(s.route) || `#${s.route}`}</Badge></td>
                               <td className="px-3 py-2.5">
                                 <div className="flex items-center gap-2">
                                   <span className="text-sm">📍</span>
@@ -579,14 +620,14 @@ export default function TransportPage() {
 
   const tripsFuelSection = () => {
     const tripRows = trips.filter(t => {
-      if (statusFilter !== 'all' && (t.status || 'scheduled') !== statusFilter) return false;
+      if (statusFilter !== 'all' && tripKey(t.status) !== tripKey(statusFilter)) return false;
       if (!q) return true;
-      return `${t.route_name || ''} ${t.vehicle_no || ''} ${t.driver_name || ''} ${t.trip_date || ''}`.toLowerCase().includes(q);
+      return `${t.route_name || routeName(t.route)} ${t.vehicle_no || vehicleNo(t.vehicle)} ${t.driver_name || driverName(t.driver)} ${t.trip_date || ''}`.toLowerCase().includes(q);
     });
     const fuelRows = fuelLogs.filter(f => {
       if (fuelFilter !== 'all' && f.fuel_type !== fuelFilter) return false;
       if (!q) return true;
-      return `${f.vehicle_no || ''} ${f.fuel_type} ${f.station || ''}`.toLowerCase().includes(q);
+      return `${f.vehicle_no || vehicleNo(f.vehicle)} ${f.fuel_type} ${f.station || ''}`.toLowerCase().includes(q);
     });
     const fuelTypes = Array.from(new Set(fuelLogs.map(f => f.fuel_type).filter(Boolean)));
     const tripPage = paginate('trips', tripRows);
@@ -610,10 +651,10 @@ export default function TransportPage() {
               <SearchInput value={search} onChange={setSearch} placeholder="Search route, vehicle, driver…" />
               <Chips theme={theme} value={statusFilter} onChange={setStatusFilter} items={[
                 { key: 'all', label: '🌈 All', count: trips.length },
-                { key: 'scheduled', label: '🗓️ Scheduled', count: trips.filter(t => (t.status || 'scheduled') === 'scheduled').length },
-                { key: 'in_progress', label: '🚦 In Progress', count: trips.filter(t => t.status === 'in_progress').length },
-                { key: 'completed', label: '✅ Completed', count: trips.filter(t => t.status === 'completed').length },
-                { key: 'cancelled', label: '🚫 Cancelled', count: trips.filter(t => t.status === 'cancelled').length },
+                ...TRIP_STATUS_OPTIONS.map(o => ({
+                  key: o.value, label: o.label,
+                  count: trips.filter(t => tripKey(t.status) === tripKey(o.value)).length,
+                })),
               ]} />
             </div>
 
@@ -625,7 +666,7 @@ export default function TransportPage() {
                   : !tripRows.length ? <EmptyState theme={theme} emoji="🔍" title="No matching trips"
                       hint="Try another search term or pick a different status." />
                     : <div className="overflow-x-auto">
-                      <table className="w-full text-sm">
+                      <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Fleet Vehicles</caption>
                         <thead className="border-b border-slate-100 bg-slate-50/60">
                           <tr>
                             <Th>Date</Th><Th>Route</Th><Th>Vehicle</Th><Th>Driver</Th>
@@ -636,18 +677,18 @@ export default function TransportPage() {
                         </thead>
                         <tbody>
                           {tripPage.view.map(t => {
-                            const st = TRIP_STATUS[(t.status || 'scheduled').toLowerCase()] || TRIP_STATUS.scheduled;
+                            const st = TRIP_STATUS[tripKey(t.status)] || TRIP_STATUS.scheduled;
                             return (
                               <Tr key={t.id} theme={theme}>
                                 <td className="px-3 py-2.5 text-xs font-bold text-slate-600 whitespace-nowrap">📅 {t.trip_date?.slice(0, 10) || '—'}</td>
-                                <td className="px-3 py-2.5 font-bold text-slate-700 truncate max-w-[180px]">{t.route_name || '—'}</td>
-                                <td className="px-3 py-2.5 text-xs text-slate-600">🚌 {t.vehicle_no || '—'}</td>
-                                <td className="px-3 py-2.5 text-xs text-slate-600">🧑‍✈️ {t.driver_name || '—'}</td>
+                                <td className="px-3 py-2.5 font-bold text-slate-700 truncate max-w-[180px]">{t.route_name || routeName(t.route) || '—'}</td>
+                                <td className="px-3 py-2.5 text-xs text-slate-600">🚌 {t.vehicle_no || vehicleNo(t.vehicle) || '—'}</td>
+                                <td className="px-3 py-2.5 text-xs text-slate-600">🧑‍✈️ {t.driver_name || driverName(t.driver) || '—'}</td>
                                 <td className="px-3 py-2.5 text-xs text-slate-500 hidden xl:table-cell">🕒 {t.departure_time?.slice(0, 5) || '—'}</td>
                                 <td className="px-3 py-2.5 text-xs text-slate-500 hidden xl:table-cell">🕓 {t.arrival_time?.slice(0, 5) || '—'}</td>
                                 <td className="px-3 py-2.5">
                                   <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${st.cls}`}>
-                                    <span>{st.emoji}</span>{(t.status || 'scheduled').toLowerCase()}
+                                    <span>{st.emoji}</span>{st.label}
                                   </span>
                                 </td>
                                 <td className="px-3 py-2.5">
@@ -686,7 +727,7 @@ export default function TransportPage() {
                   : !fuelRows.length ? <EmptyState theme={theme} emoji="🔍" title="No matching fuel logs"
                       hint="Try another search term or pick a different fuel type." />
                     : <div className="overflow-x-auto">
-                      <table className="w-full text-sm">
+                      <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Fleet Vehicles</caption>
                         <thead className="border-b border-slate-100 bg-slate-50/60">
                           <tr>
                             <Th>Date</Th><Th>Vehicle</Th><Th>Qty (L)</Th><Th>Rate</Th><Th>Total</Th><Th>Fuel Type</Th>
@@ -698,7 +739,7 @@ export default function TransportPage() {
                           {fuelPage.view.map(f => (
                             <Tr key={f.id} theme={theme}>
                               <td className="px-3 py-2.5 text-xs font-bold text-slate-600 whitespace-nowrap">📅 {f.date?.slice(0, 10) || '—'}</td>
-                              <td className="px-3 py-2.5 font-bold text-slate-700">🚌 {f.vehicle_no || '—'}</td>
+                              <td className="px-3 py-2.5 font-bold text-slate-700">🚌 {f.vehicle_no || vehicleNo(f.vehicle) || '—'}</td>
                               <td className="px-3 py-2.5 text-xs text-slate-600">{f.quantity_liters ?? 0} L</td>
                               <td className="px-3 py-2.5"><Money value={f.rate_per_liter} /></td>
                               <td className="px-3 py-2.5"><Money value={f.total_amount} tone="amber" strong /></td>
@@ -706,7 +747,7 @@ export default function TransportPage() {
                               <td className="px-3 py-2.5 text-xs text-slate-500 truncate max-w-[150px] hidden xl:table-cell">{f.station || '—'}</td>
                               <td className="px-3 py-2.5">
                                 <RowActions onEdit={() => openEdit(f)}
-                                  onDelete={() => setConfirmDelete({ id: f.id, name: `${f.vehicle_no || '#' + f.id} - ${f.date?.slice(0, 10) || ''}`, type: 'fuel' })} />
+                                  onDelete={() => setConfirmDelete({ id: f.id, name: `${f.vehicle_no || vehicleNo(f.vehicle) || '#' + f.id} - ${f.date?.slice(0, 10) || ''}`, type: 'fuel' })} />
                               </td>
                             </Tr>
                           ))}
@@ -763,7 +804,11 @@ export default function TransportPage() {
           <Field label="Vehicle No" required hint="e.g. Ba 2 Kha 1234"><input className={inp} value={form.vehicle_no || ''} onChange={e => setField('vehicle_no', e.target.value)} /></Field>
           <Field label="Model"><input className={inp} value={form.model || ''} placeholder="e.g. Tata LP 709" onChange={e => setField('model', e.target.value)} /></Field>
           <Field label="Capacity" hint="Total seats"><input type="number" className={inp} value={form.capacity || 0} onChange={e => setField('capacity', Number(e.target.value))} /></Field>
-          <Field label="Vehicle Type"><input className={inp} value={form.vehicle_type || ''} placeholder="e.g. Bus" onChange={e => setField('vehicle_type', e.target.value)} /></Field>
+          <Field label="Vehicle Type" required>
+            <SearchableSelect className={inp} value={form.vehicle_type || 'Bus'}
+              onChange={v => setField('vehicle_type', v)}
+              options={VEHICLE_TYPES.map(t => ({ value: t, label: t }))} />
+          </Field>
           <Field label="Color"><input className={inp} value={form.color || ''} placeholder="e.g. Blue" onChange={e => setField('color', e.target.value)} /></Field>
           <Field label="Engine No"><input className={inp} value={form.engine_no || ''} onChange={e => setField('engine_no', e.target.value)} /></Field>
           <Field label="Chassis No"><input className={inp} value={form.chassis_no || ''} onChange={e => setField('chassis_no', e.target.value)} /></Field>
@@ -813,6 +858,9 @@ export default function TransportPage() {
             <Field label="Order" hint="Sequence on the route"><input type="number" className={inp} value={form.order || 0} onChange={e => setField('order', Number(e.target.value))} /></Field>
             <Field label="Arrival Time"><input type="time" className={inp} value={form.arrival_time || ''} onChange={e => setField('arrival_time', e.target.value)} /></Field>
             <Field label="Fare From Start"><input type="number" className={inp} value={form.fare_from_start || 0} onChange={e => setField('fare_from_start', Number(e.target.value))} /></Field>
+            <Field label="Distance From Start (km)" hint="Used by distance-based fare slabs">
+              <input type="number" step="0.01" className={inp} value={form.distance_km || 0} onChange={e => setField('distance_km', Number(e.target.value))} />
+            </Field>
           </div>
         </div>
       );
@@ -849,7 +897,8 @@ export default function TransportPage() {
           <Field label="Departure Time"><input type="time" className={inp} value={form.departure_time || ''} onChange={e => setField('departure_time', e.target.value)} /></Field>
           <Field label="Arrival Time"><input type="time" className={inp} value={form.arrival_time || ''} onChange={e => setField('arrival_time', e.target.value)} /></Field>
           <Field label="Status">
-            <SearchableSelect className={inp} value={form.status || 'scheduled' } onChange={(val) => setField('status', val)} options={[{ value: 'scheduled', label: '🗓️ Scheduled' }, { value: 'in_progress', label: '🚦 In Progress' }, { value: 'completed', label: '✅ Completed' }, { value: 'cancelled', label: '🚫 Cancelled' }]} />
+            <SearchableSelect className={inp} value={form.status || 'Scheduled'}
+              onChange={val => setField('status', val)} options={TRIP_STATUS_OPTIONS} />
           </Field>
           <Field label="Notes"><input className={inp} value={form.notes || ''} onChange={e => setField('notes', e.target.value)} /></Field>
         </div>
@@ -866,6 +915,10 @@ export default function TransportPage() {
           <NepaliDateField label="Date" value={form.date || ''} onChange={v => setField('date', v)} />
           <Field label="Quantity (Liters)" required><input type="number" className={inp} value={form.quantity_liters || 0} onChange={e => setField('quantity_liters', Number(e.target.value))} /></Field>
           <Field label="Rate Per Liter" required><input type="number" className={inp} value={form.rate_per_liter || 0} onChange={e => setField('rate_per_liter', Number(e.target.value))} /></Field>
+          <Field label="Total Amount" hint="Litres × rate, saved with the record">
+            <input className={`${inp} bg-slate-50 font-bold`} readOnly
+              value={`Rs. ${(Number(form.quantity_liters || 0) * Number(form.rate_per_liter || 0)).toLocaleString()}`} />
+          </Field>
           <Field label="Fuel Type">
             <SearchableSelect className={inp} value={form.fuel_type || 'Diesel' } onChange={(val) => setField('fuel_type', val)} options={[{ value: 'Diesel', label: '⛽ Diesel' }, { value: 'Petrol', label: '⛽ Petrol' }, { value: 'CNG', label: '⛽ CNG' }, { value: 'Electric', label: '⚡ Electric' }]} />
           </Field>

@@ -273,7 +273,7 @@ export default function LibraryClearancePage() {
                 <SectionTitle emoji="📚" title={`Currently Borrowed Books (${clearanceData.currentIssues.length})`}
                   sub="Everything still out with the member" />
                 <div className="mt-3 overflow-x-auto">
-                  <table className="w-full text-sm">
+                  <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Library Clearance</caption>
                     <thead className="border-b border-slate-100 bg-slate-50/60">
                       <tr>
                         <Th>Book Title</Th>
@@ -310,7 +310,7 @@ export default function LibraryClearancePage() {
                 <SectionTitle emoji="💰" title={`Pending Fines (${clearanceData.pendingFines.length})`}
                   sub="Amounts to settle before clearing" />
                 <div className="mt-3 overflow-x-auto">
-                  <table className="w-full text-sm">
+                  <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Library Clearance</caption>
                     <thead className="border-b border-slate-100 bg-slate-50/60">
                       <tr>
                         <Th>Reason</Th>
@@ -342,7 +342,7 @@ export default function LibraryClearancePage() {
                 <SectionTitle emoji="🔖" title={`Active Reservations (${clearanceData.activeReservations.length})`}
                   sub="Holds waiting to be picked up" />
                 <div className="mt-3 overflow-x-auto">
-                  <table className="w-full text-sm">
+                  <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Library Clearance</caption>
                     <thead className="border-b border-slate-100 bg-slate-50/60">
                       <tr>
                         <Th>Book</Th>

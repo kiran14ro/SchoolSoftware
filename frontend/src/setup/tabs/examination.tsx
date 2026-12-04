@@ -3,9 +3,9 @@ import { examApi } from '../../api';
 import toast from 'react-hot-toast';
 import {
   THEMES, type Theme, themeInputCls, Panel, SectionTitle, GroupLabel, NoticeBar,
-  Chips, Badge, Field, ToggleRow, RowActions,
-  EmptyState, LoadingState, AddButton,
+  Chips, Badge, Field, ToggleRow, AddButton,
 } from '../../components/CuteUI';
+import CuteDataTable, { type CuteColumn } from '../../components/CuteDataTable';
 
 const theme: Theme = THEMES.sky;
 const inp = themeInputCls(theme);
@@ -17,8 +17,16 @@ const SAVE_BTN =
 const CANCEL_BTN =
   'px-4 py-2.5 text-sm font-semibold text-slate-500 hover:text-slate-700 rounded-xl hover:bg-slate-100 transition-colors';
 
+type Division = {
+  id: number;
+  name: string;
+  min_percentage: number;
+  max_percentage: number;
+  description: string;
+};
+
 export function DivisionConfig() {
-  const [items, setItems] = useState<{ id: number; name: string; min_percentage: number; max_percentage: number; description: string }[]>([]);
+  const [items, setItems] = useState<Division[]>([]);
   const [loading, setLoading] = useState(true);
   const [editId, setEditId] = useState<number | null>(null);
   const [form, setForm] = useState({ name: '', min_percentage: 0, max_percentage: 100, description: '' });
@@ -75,6 +83,37 @@ export function DivisionConfig() {
     }
   };
 
+  // Keep the per-division colour band and percentage bar visible as columns —
+  // the old card grid carried this information in its avatar and progress bar.
+  const columns: CuteColumn[] = [
+    { key: 'name', label: 'Division', emoji: '🏆', chipClass: 'from-amber-100 to-orange-100 text-amber-700' },
+    {
+      key: 'range', label: 'Percentage Range',
+      render: (_: any, row: Division) => {
+        const color = DIVISION_COLORS[Math.abs(Number(row.id)) % DIVISION_COLORS.length];
+        const min = Number(row.min_percentage);
+        const max = Number(row.max_percentage);
+        return (
+          <span className="inline-flex items-center gap-2">
+            <span className={`cute-chip inline-flex items-center rounded-full bg-gradient-to-r px-3 py-1 text-[11px] font-extrabold text-white shadow-sm ${color.gradient}`}>
+              {min}% – {max}%
+            </span>
+            <span className="hidden h-2 w-20 overflow-hidden rounded-full bg-slate-100 sm:block">
+              <span className={`block h-full rounded-full bg-gradient-to-r ${color.gradient}`}
+                style={{ width: `${Math.min(max, 100)}%` }} />
+            </span>
+          </span>
+        );
+      },
+    },
+    {
+      key: 'range_width', label: 'Range Width', align: 'right',
+      render: (_: any, row: Division) =>
+        `${(Number(row.max_percentage) - Number(row.min_percentage)).toFixed(1)}% wide`,
+    },
+    { key: 'description', label: 'Description' },
+  ];
+
   return (
     <div className="animate-fadeIn space-y-3.5">
       {/* ==================== FORM PANEL ==================== */}
@@ -123,57 +162,32 @@ export function DivisionConfig() {
         </div>
       </Panel>
 
-      {/* ==================== DIVISIONS LIST ==================== */}
-      <Panel>
-        {loading ? (
-          <LoadingState theme={theme} label="Loading divisions…" />
-        ) : items.length === 0 ? (
-          <EmptyState theme={theme} emoji="🏆" title="No divisions configured"
-            hint="Add grade divisions like Distinction, First Division, etc. to define your grading system." />
-        ) : (
-          <div className="p-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-            {items.map((d, idx) => {
-              const color = DIVISION_COLORS[idx % DIVISION_COLORS.length];
-              const range = Number(d.max_percentage) - Number(d.min_percentage);
-              return (
-                <div key={d.id}
-                  className={`group relative bg-white/80 rounded-2xl border overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${
-                    editId === d.id ? 'border-sky-300 shadow-md shadow-sky-100/60' : 'border-slate-100'}`}>
-                  <div className={`h-1.5 bg-gradient-to-r ${color.gradient}`} />
-
-                  <div className="p-3.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span className={`w-11 h-11 rounded-2xl bg-gradient-to-br ${color.gradient} flex items-center justify-center shadow-md`}>
-                          <span className="text-white font-bold text-[10px]">{Number(d.min_percentage)}–{Number(d.max_percentage)}%</span>
-                        </span>
-                        <div className="min-w-0">
-                          <p className="text-sm font-bold text-slate-800 truncate">{d.name}</p>
-                          <Badge tone={color.tone}>{Number(d.min_percentage)}% – {Number(d.max_percentage)}%</Badge>
-                        </div>
-                      </div>
-                      <RowActions
-                        onEdit={() => { setEditId(d.id); setForm({ name: d.name, min_percentage: Number(d.min_percentage), max_percentage: Number(d.max_percentage), description: d.description || '' }); }}
-                        onDelete={() => remove(d.id)} />
-                    </div>
-
-                    <div className="mt-3">
-                      <div className="flex items-center justify-between mb-1.5">
-                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Range</span>
-                        <span className="text-[10px] text-slate-400 font-semibold">{range.toFixed(1)}% wide</span>
-                      </div>
-                      <div className="h-2.5 bg-slate-100 rounded-full overflow-hidden">
-                        <div className={`h-full bg-gradient-to-r ${color.gradient} rounded-full transition-all duration-500`}
-                          style={{ width: `${Math.min(Number(d.max_percentage), 100)}%` }} />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </Panel>
+      {/* ==================== DIVISIONS TABLE ==================== */}
+      <CuteDataTable
+        title="Grade Divisions"
+        subtitle={`${items.length} division${items.length === 1 ? '' : 's'} configured — set the percentage bands for each grade`}
+        icon="🏆"
+        theme={theme}
+        rows={items}
+        columns={columns}
+        loading={loading}
+        searchPlaceholder="Search divisions…"
+        searchKeys={['name', 'description']}
+        addLabel="Add New"
+        onAdd={resetForm}
+        onEdit={(d: Division) => {
+          setEditId(d.id);
+          setForm({
+            name: d.name,
+            min_percentage: Number(d.min_percentage),
+            max_percentage: Number(d.max_percentage),
+            description: d.description || '',
+          });
+        }}
+        onDelete={(d: Division) => remove(d.id)}
+        emptyHint="Add grade divisions like Distinction, First Division, etc. to define your grading system."
+        hideTotal
+      />
     </div>
   );
 }
@@ -218,6 +232,27 @@ export function RemarksConfig() {
   const filtered = filterCategory === 'all' ? items : items.filter(i => i.category === filterCategory);
   const categoryCounts = { all: items.length, academic: items.filter(i => i.category === 'academic').length, behavior: items.filter(i => i.category === 'behavior').length, general: items.filter(i => i.category === 'general').length };
 
+  const CATEGORY_CHIP: Record<string, string> = {
+    sky: 'from-sky-100 to-indigo-100 text-sky-700',
+    emerald: 'from-emerald-100 to-teal-100 text-emerald-700',
+    violet: 'from-violet-100 to-purple-100 text-violet-700',
+  };
+
+  const columns: CuteColumn[] = [
+    { key: 'name', label: 'Remark', emoji: '💬' },
+    {
+      key: 'category', label: 'Category',
+      render: (_: any, row: { category: string }) => {
+        const cat = CATEGORY_CONFIG[row.category] || CATEGORY_CONFIG.general;
+        return (
+          <span className={`cute-chip inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r px-3 py-1 text-[11px] font-extrabold shadow-sm ${CATEGORY_CHIP[cat.tone]}`}>
+            {cat.icon} {cat.label}
+          </span>
+        );
+      },
+    },
+  ];
+
   return (
     <div className="animate-fadeIn space-y-3.5">
       {/* ==================== FORM PANEL ==================== */}
@@ -253,52 +288,39 @@ export function RemarksConfig() {
         </div>
       </Panel>
 
-      {/* ==================== FILTER CHIPS ==================== */}
-      <Panel className="p-3.5">
-        <Chips theme={theme} value={filterCategory} onChange={setFilterCategory}
-          items={[
-            { key: 'all', label: '📋 All Remarks', count: categoryCounts.all },
-            { key: 'academic', label: '📚 Academic', count: categoryCounts.academic },
-            { key: 'behavior', label: '🌟 Behavior', count: categoryCounts.behavior },
-            { key: 'general', label: '💬 General', count: categoryCounts.general },
-          ]} />
-      </Panel>
-
-      {/* ==================== REMARKS GRID ==================== */}
-      <Panel>
-        {filtered.length === 0 ? (
-          <EmptyState theme={theme} emoji="💬" title="No remarks found"
-            hint={filterCategory === 'all' ? 'Add remarks to use in student progress cards and reports.' : `No ${filterCategory} remarks yet. Add one above.`} />
-        ) : (
-          <div className="p-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-            {filtered.map((r) => {
-              const catConfig = CATEGORY_CONFIG[r.category] || CATEGORY_CONFIG.general;
-              return (
-                <div key={r.id}
-                  className={`group relative bg-white/80 rounded-2xl border p-3.5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${
-                    editId === r.id ? 'border-sky-300 shadow-md shadow-sky-100/60' : 'border-slate-100'}`}>
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="w-11 h-11 rounded-2xl bg-gradient-to-br from-sky-100 to-indigo-100 flex items-center justify-center text-lg shrink-0 group-hover:scale-110 transition-transform">
-                        {catConfig.icon}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="text-sm font-bold text-slate-800 truncate">{r.name}</p>
-                        <div className="mt-1">
-                          <Badge tone={catConfig.tone}>{catConfig.icon} {catConfig.label}</Badge>
-                        </div>
-                      </div>
-                    </div>
-                    <RowActions
-                      onEdit={() => { setEditId(r.id); setForm({ name: r.name, category: r.category }); }}
-                      onDelete={() => remove(r.id)} />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </Panel>
+      {/* ==================== REMARKS TABLE ==================== */}
+      <CuteDataTable
+        title="Remarks"
+        subtitle={`${items.length} remark${items.length === 1 ? '' : 's'} across ${Object.keys(CATEGORY_CONFIG).length} categories`}
+        icon="💬"
+        theme={theme}
+        rows={filtered}
+        columns={columns}
+        searchPlaceholder="Search remarks…"
+        searchKeys={['name', 'category']}
+        addLabel="Add New"
+        onAdd={() => { setEditId(null); setForm({ name: '', category: 'academic' }); }}
+        onEdit={(r: { id: number; name: string; category: string }) => {
+          setEditId(r.id);
+          setForm({ name: r.name, category: r.category });
+        }}
+        onDelete={(r: { id: number }) => remove(r.id)}
+        emptyHint={filterCategory === 'all'
+          ? 'Add remarks to use in student progress cards and reports.'
+          : `No ${filterCategory} remarks yet. Add one above.`}
+        hideTotal
+        filtersAbove={
+          <Panel className="p-3.5">
+            <Chips theme={theme} value={filterCategory} onChange={setFilterCategory}
+              items={[
+                { key: 'all', label: '📋 All Remarks', count: categoryCounts.all },
+                { key: 'academic', label: '📚 Academic', count: categoryCounts.academic },
+                { key: 'behavior', label: '🌟 Behavior', count: categoryCounts.behavior },
+                { key: 'general', label: '💬 General', count: categoryCounts.general },
+              ]} />
+          </Panel>
+        }
+      />
     </div>
   );
 }
@@ -485,6 +507,11 @@ export function CASTitleConfig() {
     toast.success('Removed');
   };
 
+  const columns: CuteColumn[] = [
+    { key: 'name', label: 'Title', emoji: '🎯' },
+    { key: 'icon', label: 'Icon', render: (v: any) => String(v || '📋') },
+  ];
+
   return (
     <div className="animate-fadeIn space-y-3.5">
       <Panel className="p-4">
@@ -512,22 +539,21 @@ export function CASTitleConfig() {
         </div>
       </Panel>
 
-      <Panel>
-        <div className="p-3 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
-          {items.map(t => (
-            <div key={t.id}
-              className="group relative p-3.5 rounded-2xl border border-slate-100 bg-white/80 text-center hover:border-amber-200 hover:shadow-md transition-all duration-200">
-              <div className="w-10 h-10 rounded-2xl mx-auto flex items-center justify-center text-xl bg-gradient-to-br from-amber-50 to-orange-50">
-                <span>{t.icon}</span>
-              </div>
-              <p className="font-bold text-sm text-slate-800 mt-2 truncate">{t.name}</p>
-              <button onClick={() => remove(t.id)}
-                className="absolute top-2 right-2 p-1.5 rounded-xl text-rose-400 hover:bg-rose-50 hover:text-rose-600 transition-colors text-xs"
-                title="Remove">✕</button>
-            </div>
-          ))}
-        </div>
-      </Panel>
+      <CuteDataTable
+        title="CAS Titles"
+        subtitle="Titles used for the Continuous Assessment System"
+        icon="🎯"
+        theme={theme}
+        rows={items}
+        columns={columns}
+        searchPlaceholder="Search CAS titles…"
+        searchKeys={['name', 'icon']}
+        addLabel="Add New"
+        onAdd={() => setForm({ name: '', icon: '📋' })}
+        onDelete={(t: { id: number }) => remove(t.id)}
+        emptyHint="Add a title above to start tracking CAS activities."
+        hideTotal
+      />
     </div>
   );
 }

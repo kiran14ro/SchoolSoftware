@@ -812,7 +812,7 @@ export default function PaySalaryRunPage() {
             </div>
           ) : (
             <div className="overflow-x-auto rounded-[1.5rem] border border-dashed border-violet-200/80 bg-white/70 shadow-inner">
-              <table className="w-full text-xs">
+              <table className="cute-table w-full text-xs"><caption className="cute-caption">📋 Salary grid</caption>
                 <thead>
                   <tr className="bg-[#f3f0fe]">
                     <th className="sticky left-0 z-10 min-w-[190px] rounded-l-[1.5rem] bg-[#f3f0fe] px-3 py-2 text-left text-[11px] font-extrabold uppercase tracking-wider text-slate-500">

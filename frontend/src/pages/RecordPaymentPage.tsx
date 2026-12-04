@@ -1,4 +1,5 @@
 ﻿import { useEffect, useState, useRef } from 'react';
+import { apiError } from '../utils/apiError';
 import { useNavigate } from 'react-router-dom';
 import NepaliDateField from '../components/NepaliDateField';
 import SearchableSelect from '../components/SearchableSelect';
@@ -129,7 +130,7 @@ export default function RecordPaymentPage() {
       toast.success('Payment recorded successfully');
       navigate('/payments');
     } catch (err: any) {
-      const msg = err?.response?.data?.detail || (err?.response?.data ? Object.values(err.response.data).flat().join(', ') : 'Payment failed');
+      const msg = apiError(err, 'Payment failed');
       toast.error(msg);
     }
   };
@@ -274,7 +275,7 @@ export default function RecordPaymentPage() {
                   hint="All invoices are already settled." />
               ) : (
                 <div className="overflow-x-auto -mx-4 -mb-4">
-                  <table className="w-full text-sm">
+                  <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Record Payment</caption>
                     <thead className="border-b border-slate-100 bg-slate-50/60">
                       <tr>
                         <Th>Invoice</Th>

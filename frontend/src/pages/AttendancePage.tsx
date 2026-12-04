@@ -334,7 +334,7 @@ export default function AttendancePage() {
                   hint={selectedClass ? 'Add students to this class first.' : 'Students will appear in a grid for quick marking.'} />
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
+                  <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Attendance</caption>
                     <thead className="border-b border-slate-100 bg-slate-50/60">
                       <tr>
                         <Th>Student</Th>
@@ -400,7 +400,7 @@ export default function AttendancePage() {
                 <EmptyState theme={theme} emoji="👩‍🏫" title="No teachers found" hint="Add staff under HR first." />
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
+                  <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Attendance</caption>
                     <thead className="border-b border-slate-100 bg-slate-50/60">
                       <tr>
                         <Th>Teacher</Th>
@@ -486,7 +486,7 @@ export default function AttendancePage() {
                 actionLabel="New Leave Request" onAction={() => openLeaveModal()} />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Attendance</caption>
                   <thead className="border-b border-slate-100 bg-slate-50/60">
                     <tr>
                       <Th>Applicant</Th>
@@ -595,7 +595,7 @@ export default function AttendancePage() {
                 hint="Try a different search term or clear the status chips." />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Attendance</caption>
                   <thead className="border-b border-slate-100 bg-slate-50/60">
                     <tr>
                       <Th>Date</Th>

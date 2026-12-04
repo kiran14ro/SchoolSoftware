@@ -1,6 +1,7 @@
 import { useEffect, useState, useMemo, Fragment, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
+import { adToBs } from '../utils/nepaliDate';
 import { invoices, students, academicYears, schoolSetup, feeStructures, classrooms } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { useActiveAcademicYear } from '../context/AcademicYearContext';
@@ -465,7 +466,7 @@ export default function FeeInvoicePage() {
                 actionLabel="Generate Invoice" onAction={() => setShowGenerate(true)} />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Invoice List</caption>
                   <thead>
                     <tr className="bg-slate-50/60 border-b border-slate-100">
                       <Th className="hidden lg:table-cell w-20">Invoices</Th>
@@ -532,7 +533,7 @@ export default function FeeInvoicePage() {
                                     {sec && <span className="bg-indigo-50 text-indigo-700 font-semibold px-1.5 py-0.5 rounded text-[10px]">{sec}</span>}
                                   </div>
                                 </td>
-                                <td className="px-3 py-2.5 text-[11px] text-slate-500 font-mono whitespace-nowrap hidden xl:table-cell">{row.issue_date || '—'}</td>
+                                <td className="px-3 py-2.5 text-[11px] text-slate-500 font-mono whitespace-nowrap hidden xl:table-cell" title={row.issue_date || ''}>{row.issue_date ? (adToBs(String(row.issue_date).slice(0,10)) || row.issue_date) : '—'}</td>
                                 <td className="px-3 py-2.5 hidden 2xl:table-cell">
                                   {row.months_covered.length > 0 ? (
                                     <div className="flex items-center gap-1">
@@ -601,7 +602,7 @@ export default function FeeInvoicePage() {
                 hint="Pick an academic year, class or search term to load the register." />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-[11px]">
+                <table className="cute-table w-full text-[11px]"><caption className="cute-caption">📋 Invoice List</caption>
                   <thead>
                     <tr className="bg-slate-50/60 border-b border-slate-100">
                       <Th className="sticky left-0 bg-slate-50/95 z-10 min-w-[170px]">Student</Th>

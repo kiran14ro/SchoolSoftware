@@ -156,12 +156,15 @@ def _month_idx(month):
         return 99
 
 
-def _selected_invoice_items(student, academic_year, invoice_items):
+def _selected_invoice_items(student, academic_year, invoice_items, *, lock=False):
     """Resolve and validate the requested invoice items for this student.
 
     Returns (items, unknown_keys). Unknown keys are REPORTED (never silently
     dropped) so the caller can reject the payment with a clear error instead
     of mis-allocating the cash (e.g. dumping it into advance).
+
+    `lock=True` is used by process_payment(): two cashiers paying the same
+    student must not both read the same unpaid line and allocate it twice.
     """
     from apps.fees.models import InvoiceItem
 
@@ -175,6 +178,8 @@ def _selected_invoice_items(student, academic_year, invoice_items):
         invoice__student=student,
         invoice__academic_year=academic_year,
     ).select_related('fee_head', 'invoice')
+    if lock:
+        rows = rows.select_for_update()
 
     keyed = {}
     for item in rows:
@@ -258,30 +263,37 @@ def _settle_carry_forward(student, academic_year, cash, advance_pool):
     `cash` is the cash still available; `advance_pool` is the mutable pool
     from _available_advance. Prior advance is applied first, then cash.
 
-    Returns (cash_used, advance_used, rows) where each row is
-    (carry_forward_due, settled_total, cash_part, advance_part,
-     due_before, due_after).
+    Returns (cash_used, advance_used, rows, advance_usage_rows) where each
+    settlement row is (carry_forward_due, settled_total, cash_part,
+    advance_part, due_before, due_after) and each advance usage row is the
+    (record, taken) pair returned by _take_advance. The usage rows MUST be
+    saved as AdvanceUsage records; otherwise reversing this payment restores
+    the carry-forward but silently loses the advance balance it consumed.
     """
     from apps.fees.models import CarryForwardDue
 
     rows = []
+    advance_usage_rows = []
     cash_used = Decimal('0.00')
     advance_used = Decimal('0.00')
     cash = _q(cash)
     if cash <= 0 and not advance_pool:
-        return Decimal('0.00'), Decimal('0.00'), rows
+        return Decimal('0.00'), Decimal('0.00'), rows, advance_usage_rows
 
     dues = CarryForwardDue.objects.filter(
         student=student,
         to_academic_year=academic_year,
         is_fully_settled=False,
-    ).select_related('fee_head').order_by('from_academic_year__start_date', 'created_at')
+    ).select_related('fee_head').select_for_update().order_by(
+        'from_academic_year__start_date', 'created_at'
+    )
 
     for cf in dues:
         due_before = _q(_d(cf.due_amount) - _d(cf.amount_settled))
         if due_before <= 0:
             continue
-        adv_take, _ = _take_advance(advance_pool, due_before)
+        adv_take, adv_used_rows = _take_advance(advance_pool, due_before)
+        advance_usage_rows.extend(adv_used_rows)
         cash_take = _q(min(due_before - adv_take, cash)) if cash > 0 else Decimal('0.00')
         settled = _q(adv_take + cash_take)
         if settled <= 0:
@@ -297,7 +309,7 @@ def _settle_carry_forward(student, academic_year, cash, advance_pool):
         if cash <= 0 and not advance_pool:
             break
 
-    return _q(cash_used), _q(advance_used), rows
+    return _q(cash_used), _q(advance_used), rows, advance_usage_rows
 
 
 def _allocate_discount(inv_items, discount_total):
@@ -396,7 +408,12 @@ def process_payment(*, student, academic_year, amount, payment_mode, date,
         if existing is not None:
             return _existing_payment_result(existing)
 
-    inv_items, unknown_items = _selected_invoice_items(student, academic_year, invoice_items)
+    # Lock the live invoice balances BEFORE reading amount_paid for allocation.
+    # process_payment is atomic, but without row locks two concurrent payments
+    # could each see the same unpaid line and both settle it.
+    inv_items, unknown_items = _selected_invoice_items(
+        student, academic_year, invoice_items, lock=True,
+    )
     if unknown_items:
         details = ', '.join(
             f"invoice={u['invoice_id']} head={u['fee_head_id']} month={u['month'] or '-'}"
@@ -407,6 +424,11 @@ def process_payment(*, student, academic_year, amount, payment_mode, date,
             'charges): ' + details
             + '. Refresh the fee screen and select valid dues.'
         )
+    # A fine is attached to a monthly invoice line. With no selected line the
+    # old code still saved payment.fine while creating no ledger/allocation for
+    # it, so the receipt reported money that existed nowhere.
+    if fine > 0 and not inv_items:
+        raise ValueError('Fine requires at least one selected invoice charge.')
 
     def _line_net_due(it):
         return _r(max(_r(it.net_amount - _d(it.amount_paid)), Decimal('0')))
@@ -502,13 +524,21 @@ def process_payment(*, student, academic_year, amount, payment_mode, date,
     # Advance is consumed before cash so a stored advance offsets the payable
     # exactly once (it can never double-count in later due calculations).
     advance_available, advance_pool = _available_advance(student, academic_year)
+    # Every slice of prior advance consumed by THIS payment (invoice lines and
+    # carry-forward settlements) goes into one audit trail so reversal restores
+    # all of it. Keyed by advance record id to merge multiple slices safely.
+    advance_usages = {}
 
     # --- allocate: carry-forward oldest-first, then invoice lines -----------
     # Monthly is paid LAST (highest number in ALLOCATION_PRIORITY), so any
     # shortfall / remaining due stays in the newest monthly charge.
-    cf_cash_used, cf_adv_used, cf_rows = _settle_carry_forward(
+    cf_cash_used, cf_adv_used, cf_rows, cf_adv_usages = _settle_carry_forward(
         student, academic_year, amount, advance_pool
     )
+    for rec, taken in cf_adv_usages:
+        advance_usages[rec.id] = [
+            rec, _q(_d(advance_usages.get(rec.id, [None, Decimal('0.00')])[1]) + taken)
+        ]
 
     ordered = sorted(inv_items, key=lambda it: (
         ALLOCATION_PRIORITY.get(it.fee_head.condition, 5),
@@ -522,7 +552,6 @@ def process_payment(*, student, academic_year, amount, payment_mode, date,
     current_adv_applied = Decimal('0.00')
     current_session_paid = Decimal('0.00')
     cash_remaining = _q(amount - cf_cash_used)
-    advance_usages = {}
     allocation_detail = []
     for cf, pay_cf, cash_part, adv_part, due_before, due_after in cf_rows:
         allocation_detail.append({
@@ -1016,11 +1045,16 @@ def reverse_payment(payment, user=None, remarks=''):
         if linked.exists():
             linked.delete()
         else:
+            # Legacy rows have no `payment` link. Never delete an advance that
+            # has been used (or is still recorded as used) — a later payment's
+            # balance depends on it. Leaving an unmatched advance in place is
+            # safer than silently corrupting that later payment.
             legacy = AdvancePayment.objects.filter(
                 student=payment.student,
                 academic_year=payment.academic_year,
                 total_amount=_q(payment.advance),
-            ).order_by('id').first()
+                amount_used=Decimal('0.00'),
+            ).exclude(usages__isnull=False).order_by('id').first()
             if legacy:
                 legacy.delete()
 
@@ -1173,12 +1207,15 @@ def build_payment_receipt(payment):
         # The invoice line this payment item settled. Needed for the benefit
         # identity and any waived fine, neither of which is snapshotted on the
         # payment row - and a receipt has to name them.
-        live_item = (InvoiceItem.objects.filter(
+        # One-time lines are stored as '' on some rows and NULL on older rows.
+        # Matching only by invoice+head picked an arbitrary month and put its
+        # benefit/waiver on this receipt. Use the same empty-or-null rule as
+        # reversal so the snapshot lands on the right line.
+        month_filter = (Q(month=pi.month) if pi.month
+                        else Q(month='') | Q(month__isnull=True))
+        live_item = InvoiceItem.objects.filter(
             invoice_id=pi.invoice_id, fee_head_id=pi.fee_head_id,
-            **({'month': pi.month or ''} if pi.month is not None else {}),
-        ).first() if pi.month else InvoiceItem.objects.filter(
-            invoice_id=pi.invoice_id, fee_head_id=pi.fee_head_id,
-        ).first())
+        ).filter(month_filter).first()
         if live_item is not None:
             touched_items.append(live_item)
         if pi.gross_amount is not None:

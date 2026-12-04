@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import NepaliDateField from '../components/NepaliDateField';
 import toast from 'react-hot-toast';
 import { auditApi } from '../api';
 import { adToBs } from '../utils/nepaliDate';
@@ -273,8 +274,8 @@ function LoginHistoryTab() {
             <option value="mobile">Mobile</option>
             <option value="tablet">Tablet</option>
           </select>
-          <input type="date" value={dateFrom} onChange={e => { setDateFrom(e.target.value); setPage(1); }} className={`${inp} md:w-44`} />
-          <input type="date" value={dateTo} onChange={e => { setDateTo(e.target.value); setPage(1); }} className={`${inp} md:w-44`} />
+          <div className="md:w-44"><NepaliDateField value={dateFrom} onChange={(v) => { setDateFrom(v); setPage(1); }} placeholder="From (BS)" compact /></div>
+          <div className="md:w-44"><NepaliDateField value={dateTo} onChange={(v) => { setDateTo(v); setPage(1); }} placeholder="To (BS)" compact /></div>
         </div>
         <div className="flex items-center justify-between mt-2.5 gap-3 flex-wrap">
           <span className="text-[11px] text-slate-400">📖 {totalCount} records found</span>
@@ -293,7 +294,7 @@ function LoginHistoryTab() {
             hint="Try clearing the filters — or enjoy the calm, it means nobody is sneaking in!" />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Auth Log</caption>
               <thead className="border-b border-slate-100 bg-slate-50/60">
                 <tr>
                   <Th>User</Th><Th>Login</Th><Th>Logout</Th><Th>Duration</Th><Th>Status</Th>
@@ -387,7 +388,7 @@ function ActivityTab() {
             hint="Every click across the school will land here as a friendly timeline." />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Auth Log</caption>
               <thead className="border-b border-slate-100 bg-slate-50/60">
                 <tr>
                   <Th>Time</Th><Th>User</Th><Th>Module</Th><Th>Action</Th><Th>Description</Th><Th>IP</Th>
@@ -473,7 +474,7 @@ function SessionsTab() {
             hint="Sessions refresh every 30 seconds — check back in a moment." />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Auth Log</caption>
               <thead className="border-b border-slate-100 bg-slate-50/60">
                 <tr>
                   <Th>User</Th><Th>Status</Th><Th>Module</Th><Th>Page</Th><Th>Browser</Th>
@@ -573,7 +574,7 @@ function SecurityTab() {
             hint="Nothing suspicious so far. That's a very good sign." />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Auth Log</caption>
               <thead className="border-b border-slate-100 bg-slate-50/60">
                 <tr>
                   <Th>Time</Th><Th>Severity</Th><Th>Event</Th><Th>User</Th>
@@ -663,7 +664,7 @@ function AuditTab() {
             hint="Record changes and admin actions will be listed right here." />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Auth Log</caption>
               <thead className="border-b border-slate-100 bg-slate-50/60">
                 <tr>
                   <Th>Time</Th><Th>User</Th><Th>Action</Th><Th>Module</Th><Th>Model</Th><Th>Record</Th><Th>IP</Th>

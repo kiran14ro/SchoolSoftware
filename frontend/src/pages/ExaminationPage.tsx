@@ -56,6 +56,7 @@ import {
   getBsDaysInMonth,
 } from "../utils/nepaliDate";
 import { buildSignatureHtml } from "../utils/signatures";
+import { mediaUrl } from "../utils/constants";
 import NepaliDateField from "../components/NepaliDateField";
 import {
   inputCls,
@@ -388,6 +389,74 @@ const GRADE_SHEET_CSS = `
   }
 `;
 
+/* Cute Grade Sheet — same reference layout, soft pastel styling and the
+   school's green accent. Used by both the Print and Marksheet buttons. */
+const CLASSIC_MARKSHEET_CSS = `
+  @page { size: A4; margin: 0; }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family: "Trebuchet MS", "Segoe UI", Verdana, sans-serif; font-size:12px; color:#1f2a24; background:#e9eef0; padding:10px 0; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  @media print { body { background:#fff; padding:0; } }
+  .page { page-break-after: always; }
+  .page:last-child { page-break-after: auto; }
+  /* Exact A4 sheet: 210mm x 297mm with the margin built into the padding. */
+  .sheet { width:210mm; min-height:295mm; max-width:calc(100% - 20px); margin:0 auto; border:2px solid #14532d; padding:7mm 8mm; background:#fff; position:relative; box-shadow:0 6px 24px rgba(20,83,45,0.18); display:flex; flex-direction:column; }
+  .wm { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; pointer-events:none; z-index:0; }
+  .wm img { width:150mm; height:150mm; object-fit:contain; opacity:0.08; }
+  .sheet > *:not(.wm) { position:relative; z-index:1; }
+
+  .motto { text-align:center; color:#b7791f; font-family:Georgia, "Palatino Linotype", serif; font-style:italic; font-weight:bold; font-size:12.5px; letter-spacing:0.6px; margin:12mm 0 2px; }
+
+  /* School name / address / contact sit in the exact centre; logo and EMIS
+     are pinned to the sides so they never shift the middle. */
+  .hdr { position:relative; text-align:center; padding:4px 0 5px; margin:0; border-bottom:1px solid #14532d; }
+  .hdr-logo { position:absolute; left:0; top:50%; transform:translateY(-50%); }
+  .hdr-logo img { width:68px; height:68px; object-fit:contain; display:block; }
+  .hdr-school { text-align:center; }
+  .school-name { font-family:Georgia, "Palatino Linotype", "Book Antiqua", serif; font-size:26px; font-weight:700; color:#14532d; letter-spacing:1.8px; line-height:1.1; }
+  .school-address { font-family:Georgia, "Times New Roman", serif; font-size:14px; color:#166534; font-weight:600; letter-spacing:0.8px; }
+  .school-contact { font-family:"Trebuchet MS", "Segoe UI", sans-serif; font-size:11px; color:#3f6212; letter-spacing:0.3px; }
+  .emis-top { position:absolute; right:0; top:50%; transform:translateY(-50%); text-align:right; font-size:11.5px; font-weight:bold; white-space:nowrap; color:#14532d; }
+
+  .grade-title { text-align:center; margin:12mm 0 4px; }
+  .grade-title span { display:inline-block; border:1px solid #14532d; padding:3px 18px; font-family:Georgia, "Times New Roman", serif; font-weight:700; font-size:15px; letter-spacing:3.5px; color:#14532d; background:#eaf5ee; }
+
+  .id-lines { border-top:1px solid #14532d; border-bottom:1px solid #14532d; padding:3px 2px; text-align:center; background:#f4faf6; }
+  .id-line { display:flex; align-items:baseline; justify-content:center; gap:6px; padding:1px 0; font-size:11.5px; }
+  .id-line .k { font-family:Georgia, "Times New Roman", serif; font-weight:700; letter-spacing:0.4px; white-space:nowrap; color:#14532d; }
+  .id-line .v { flex:1; border-bottom:1px solid #7fae8e; min-width:40px; font-weight:bold; padding:0 3px; color:#1f2a24; }
+  .id-line .v.big { flex:2.2; }
+
+  .ms-table { width:100%; border-collapse:collapse; margin-top:4px; }
+  .ms-table th, .ms-table td { border:1px solid #9dbfa8; padding:2px 3px; text-align:center; font-size:11.5px; line-height:1.2; }
+  .ms-table th { font-family:Georgia, "Times New Roman", serif; font-weight:700; letter-spacing:0.7px; background:#14532d; color:#fff; }
+  .ms-table tbody tr:nth-child(even) { background:#f4faf6; }
+  .ms-table td.sn { width:30px; }
+  .ms-table td.subj { text-align:left; }
+  .ms-table td.rem { text-align:left; font-size:10.5px; }
+  .ms-table td.fg { font-weight:bold; color:#14532d; }
+  .ms-table .gpa-label { text-align:right; font-weight:bold; padding-right:10px; background:#eaf5ee; color:#14532d; }
+  .remarks-box { border:1px solid #14532d; margin-top:4px; padding:4px 8px; font-size:11.5px; background:#f4faf6; }
+  .remarks-box b { font-weight:bold; }
+
+  .lower { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:5px; }
+  .lower .left { display:flex; flex-direction:column; gap:5px; }
+  .box { border:1px solid #14532d; }
+  .box h4 { font-family:Georgia, "Times New Roman", serif; font-size:12px; text-align:center; font-weight:700; letter-spacing:0.8px; border-bottom:1px solid #14532d; padding:2px; margin:0; color:#14532d; background:#eaf5ee; }
+  .kv-table, .scale-table { width:100%; border-collapse:collapse; font-size:10.5px; }
+  .kv-table td, .scale-table td { border:1px solid #9dbfa8; padding:1px 4px; }
+  .kv-table td:first-child { text-align:left; font-weight:bold; }
+  .kv-table td:last-child { text-align:center; font-weight:bold; color:#14532d; }
+  .scale-table tr:nth-child(even) { background:#f4faf6; }
+  .extra-empty { height:26px; }
+  .bottom-block { margin-top:auto; }
+  .sign-row { display:grid; grid-template-columns:1.1fr 1fr 1.2fr 1fr; gap:8px; margin-top:10px; text-align:center; font-size:10px; align-items:end; }
+  .sign-row .date { text-align:left; align-self:center; font-weight:bold; font-size:10px; }
+  .sig-line { border-top:1px solid #14532d; height:18px; }
+  .sig-name { margin-top:1px; font-family:Georgia, "Times New Roman", serif; font-weight:700; font-size:9.5px; letter-spacing:0.8px; color:#14532d; }
+  .sig-img { display:block; margin:0 auto; }
+  .footer-note { border:1px solid #14532d; margin-top:6px; padding:3px 6px; margin-bottom:0; font-size:9px; line-height:1.35; background:#f4faf6; }
+  .footer-note b { font-weight:bold; }
+`;
 const DAYS = [
   "Sunday",
   "Monday",
@@ -1307,7 +1376,7 @@ function MarksEntryTab({
   const examTypeName = examTypes.find((t) => t.id === selExamType)?.name || "";
 
   return (
-    <div className="animate-fadeIn space-y-3.5">
+    <div className="animate-fadeIn space-y-3.5 expense-cute-page">
       <NoticeBar tone="sky" emoji="📅">
         <span className="font-extrabold">Current Academic Session</span> ·{" "}
         {sessionYear}
@@ -1486,7 +1555,7 @@ function MarksEntryTab({
           {/* Table */}
           <Panel>
             <div className="overflow-x-auto pb-1">
-              <table className="cute-table w-full min-w-[900px] text-sm">
+              <table className="cute-table w-full min-w-[900px] text-sm"><caption className="cute-caption">📋 Examination Management</caption>
                 <thead className="border-0 bg-transparent">
                   <tr>
                     <Th className="w-8">#</Th>
@@ -1726,8 +1795,13 @@ function MarksEntryTab({
                       day: "numeric",
                     });
                     let html = `<html><head><title>Marks Entry - ${subjectName}</title>
-                    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-                    <style>body{font-family:'Inter','Segoe UI',Arial,sans-serif;padding:20px;font-size:10px;color:#1e293b;max-width:900px;margin:0 auto}
+                    <style>
+  .cute-table{border-collapse:separate;border-spacing:0 6px}
+  .cute-table th{background:transparent!important;border:0!important;padding:3px 6px!important;color:#fb7185;font-size:9px;letter-spacing:.08em;text-transform:uppercase}
+  .cute-table td{background:rgba(255,255,255,.92);border:1px solid rgba(251,113,133,.18);padding:3px 6px!important}
+  .cute-table tbody td:first-child{border-radius:9px 0 0 9px}
+  .cute-table tbody td:last-child{border-radius:0 9px 9px 0}
+body{font-family:'Inter','Segoe UI',Arial,sans-serif;padding:20px;font-size:10px;color:#1e293b;max-width:900px;margin:0 auto}
                     .header{text-align:center;border-bottom:3px double #1e3a5f;padding-bottom:10px;margin-bottom:12px}
                     .school-name{font-size:20px;font-weight:800;color:#075985}
                     .school-address{font-size:9px;color:#64748b}
@@ -1769,7 +1843,7 @@ function MarksEntryTab({
                       <div class="info-item"><div class="info-label">Exam Type</div><div class="info-value">${examTypeName}</div></div>
                       <div class="info-item"><div class="info-label">Students</div><div class="info-value">${searchFiltered.length}</div></div>
                     </div>
-                    <table><thead><tr>
+                    <table class="cute-table"><thead><tr>
                       <th style="width:28px">SN</th><th style="text-align:left">Student</th><th style="width:65px">Adm No</th><th style="width:35px">Roll</th>
                       <th style="width:50px">Theory</th><th style="width:50px">Practical</th>                      <th style="width:40px">Total</th><th style="width:36px">Grade</th>
                     </tr></thead><tbody>`;
@@ -1919,6 +1993,10 @@ function MarksDetailsTab({
       { total_days: number; present_days: number; absent_days: number }
     >
   >({});
+  /* Authoritative per-student report (GPA / grade / subject rows) straight
+     from the backend's compute_student_report(). The marksheet and the marks
+     ledger must show this exact GPA — never a second, locally derived one. */
+  const [reportMap, setReportMap] = useState<Record<number, any>>({});
 
   const selClass = filters.class_room;
   const selSection = filters.section;
@@ -2150,6 +2228,32 @@ function MarksDetailsTab({
     return map;
   }, [studentList, allMarks]);
 
+  /* Load the backend-computed reports once per exam so every GPA shown in
+     this page (marksheet, ledger, CSV) comes from the same source. */
+  useEffect(() => {
+    if (!examId) {
+      setReportMap({});
+      return;
+    }
+    let cancelled = false;
+    examApi
+      .academicReport({ exam_id: examId })
+      .then((r) => {
+        if (cancelled) return;
+        const map: Record<number, any> = {};
+        (r.data?.students || []).forEach((item: any) => {
+          if (item?.profile?.id) map[item.profile.id] = item.report;
+        });
+        setReportMap(map);
+      })
+      .catch(() => {
+        if (!cancelled) setReportMap({});
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [examId, allMarks]);
+
   useEffect(() => {
     if (!examId) {
       setRemarksMap({});
@@ -2167,47 +2271,71 @@ function MarksDetailsTab({
       .catch(() => setRemarksMap({}));
   }, [examId]);
 
-  // Fetch attendance summaries for students (auto-computed from daily attendance)
+  /* The marksheet uses the exam-specific attendance summary saved from the
+     Attendance tab (exam = this exam). Fall back to the class-wide summary
+     when it has not been saved yet. This is a read-only view, so never call
+     `calculate()` here — it would overwrite saved summaries. */
   useEffect(() => {
     if (!selClass || studentList.length === 0) {
       setAttendanceMap({});
       return;
     }
+    let cancelled = false;
+    const allowed = new Set(studentList.map((s) => s.id));
+    const toEntry = (r: any) => ({
+      total_days: Number(r.total_days) || 0,
+      present_days: Number(r.present_days) || 0,
+      absent_days: Math.max(
+        0,
+        (Number(r.total_days) || 0) - (Number(r.present_days) || 0),
+      ),
+    });
     const fetchAttendance = async () => {
       try {
-        const calcParams: { class_room: number; academic_year?: number } = {
-          class_room: selClass,
-        };
-        if (filters.academic_year)
-          calcParams.academic_year = filters.academic_year;
-        await attendanceApi.summaries.calculate(calcParams);
-        const params: Record<string, any> = { class_room: selClass };
-        if (filters.academic_year) params.academic_year = filters.academic_year;
-        const res = await attendanceApi.summaries.list(params);
-        const results = res.data.results || [];
+        const [examRes, classRes] = await Promise.allSettled([
+          examId
+            ? attendanceApi.summaries.list({ exam: examId, page_size: 1000 })
+            : Promise.resolve(null),
+          attendanceApi.summaries.list({
+            class_room: selClass,
+            page_size: 1000,
+          }),
+        ]);
+        if (cancelled) return;
         const map: Record<
           number,
           { total_days: number; present_days: number; absent_days: number }
         > = {};
         const prio: Record<number, number> = {};
-        results.forEach((r: any) => {
-          const p = r.exam === examId ? 2 : r.exam == null ? 1 : 0;
-          if (prio[r.student] === undefined || p >= prio[r.student]) {
-            prio[r.student] = p;
-            map[r.student] = {
-              total_days: r.total_days || 0,
-              present_days: r.present_days || 0,
-              absent_days: (r.total_days || 0) - (r.present_days || 0),
-            };
+        const put = (r: any, priority: number) => {
+          if (!allowed.has(r.student)) return;
+          if (prio[r.student] === undefined || priority >= prio[r.student]) {
+            prio[r.student] = priority;
+            map[r.student] = toEntry(r);
           }
-        });
+        };
+        // 1) every summary for this class (general + any saved exam summary)
+        if (classRes.status === "fulfilled" && classRes.value) {
+          (classRes.value.data?.results || []).forEach((r: any) => {
+            put(r, r.exam != null ? 1 : 0);
+          });
+        }
+        // 2) this exact exam's summary wins (source of truth for the marksheet)
+        if (examRes.status === "fulfilled" && examRes.value) {
+          (examRes.value.data?.results || []).forEach((r: any) => {
+            put(r, 2);
+          });
+        }
         setAttendanceMap(map);
       } catch {
-        setAttendanceMap({});
+        if (!cancelled) setAttendanceMap({});
       }
     };
     fetchAttendance();
-  }, [selClass, filters.academic_year, selSection, studentList, examId]);
+    return () => {
+      cancelled = true;
+    };
+  }, [selClass, filters.academic_year, studentList, examId]);
 
   /* Remark shown on the grade sheet: use whatever was saved from the Remarks
      tab, and when nothing was saved fall back to a remark derived from the
@@ -2362,6 +2490,13 @@ function MarksDetailsTab({
         );
         grade = gradeObj?.name || "-";
       }
+      /* Backend's report is the single source of truth for the published
+         result. Use its GPA/grade verbatim once all required marks are in. */
+      const report = reportMap[studentId];
+      if (report && isComplete) {
+        if (report.grade) grade = report.grade;
+        if (typeof report.gpa === "number") gpa = report.gpa;
+      }
       return {
         grandTotal,
         totalFull,
@@ -2375,7 +2510,7 @@ function MarksDetailsTab({
         pendingSubjects,
       };
     },
-    [filteredSubjects, studentMarksMap, grades],
+    [filteredSubjects, studentMarksMap, grades, reportMap],
   );
 
   /* The chosen column order is used by the on-screen table and by every
@@ -2424,6 +2559,176 @@ function MarksDetailsTab({
     [sortedStudents, selectedStudentIds],
   );
 
+  /* One classic Grade Sheet builder shared by Print (all students) and
+     Marksheet (selected students). */
+  const buildClassicMarksheet = useCallback(
+    (students: Student[]): string => {
+      const cls = allClassRooms.find((c) => c.id === selClass)?.name || "";
+      const sec = sectionList.find((s) => s.id === selSection)?.name || "All";
+      const examName =
+        autoExam?.name || examTypes.find((t) => t.id === selExamType)?.name || "Marksheet";
+      const today =
+        formatBsDisplay(adToBs(getLocalDateString(new Date()))) ||
+        new Date().toLocaleDateString("en-CA");
+      /* mediaUrl() points at the backend (VITE_API_URL), not the Vite dev
+         server — otherwise /media/school/logo.png 404s and the logo vanishes. */
+      const logoUrl = mediaUrl(schoolInfo?.logo);
+      /* Signature images live on the backend. Resolve them to absolute URLs
+         so they load inside the popup marksheet window too. Name/image both
+         come straight from the school profile. */
+      const sigSchool = {
+        ...(schoolInfo || {}),
+        principal_signature: mediaUrl((schoolInfo as any)?.principal_signature),
+        vice_principal_signature: mediaUrl((schoolInfo as any)?.vice_principal_signature),
+        accountant_signature: mediaUrl((schoolInfo as any)?.accountant_signature),
+      };
+      const emis = (schoolInfo as any)?.emis_code || students[0]?.emis_code || "";
+      const motto = schoolInfo?.motto || "Inspiring Minds, Shaping Futures.";
+
+      const gradeFor = (pct: number, pass: boolean) =>
+        !pass
+          ? "NG"
+          : grades.find((g) => pct >= g.min_percentage && pct <= g.max_percentage)?.name || "-";
+      const remarkFor = (g: string) =>
+        g === "NG" ? "Non Graded"
+          : g === "A+" ? "Outstanding"
+          : g === "A" ? "Excellent"
+          : g === "B+" ? "Very Good"
+          : g === "B" ? "Good"
+          : g === "C+" ? "Satisfactory"
+          : g === "C" ? "Acceptable"
+          : g === "D" ? "Basic" : "";
+
+      let html = `<!DOCTYPE html><html><head><title>Grade Sheet</title><style>
+  .cute-table{border-collapse:separate;border-spacing:0 6px}
+  .cute-table th{background:transparent!important;border:0!important;padding:3px 6px!important;color:#fb7185;font-size:9px;letter-spacing:.08em;text-transform:uppercase}
+  .cute-table td{background:rgba(255,255,255,.92);border:1px solid rgba(251,113,133,.18);padding:3px 6px!important}
+  .cute-table tbody td:first-child{border-radius:9px 0 0 9px}
+  .cute-table tbody td:last-child{border-radius:0 9px 9px 0}
+${CLASSIC_MARKSHEET_CSS}</style></head><body>`;
+
+      students.forEach((s) => {
+        const calc = calcStudentTotal(s.id);
+        const report = reportMap[s.id];
+        const entries = filteredSubjects
+          .map((sub) => ({ sub, m: studentMarksMap[s.id]?.[sub.id] }))
+          .filter((x) => x.m && !x.sub.is_optional);
+
+        html += `<div class="page"><div class="sheet">`;
+        html += logoUrl ? `<div class="wm"><img src="${logoUrl}" alt="" /></div>` : "";
+        html += `<div class="motto">*${motto}*</div>`;
+        html += `<div class="hdr">
+          <div class="hdr-logo">${logoUrl ? `<img src="${logoUrl}" alt="" />` : ""}</div>
+          <div class="hdr-school">
+            <div class="school-name">${schoolInfo?.name || "Little Angel School"}</div>
+            <div class="school-address">${schoolInfo?.address || "Ghorahi-18, Dang"}</div>
+            <div class="school-contact">Phone: ${schoolInfo?.phone || "082-522448"}, Email: ${schoolInfo?.email || "littleangelschool@gmail.com"}</div>
+          </div>
+          <div class="emis-top">EMIS Code: ${emis || "-"}</div>
+        </div>`;
+        html += `<div class="grade-title"><span>GRADE - SHEET</span></div>`;
+        html += `<div class="id-lines">
+          <div class="id-line"><span class="k">THE GRADE(S) SECURED BY</span><span class="v big">${s.full_name || "-"}</span><span class="k">DATE OF BIRTH</span><span class="v">${s.date_of_birth_bs ? `${s.date_of_birth_bs}BS ` : ""}${s.date_of_birth ? `(${s.date_of_birth}AD)` : ""}</span></div>
+          <div class="id-line"><span class="k">CLASS</span><span class="v">${cls}</span><span class="k">SECTION</span><span class="v">${sec}</span><span class="k">REGISTRATION NO.:</span><span class="v">${s.registration_no || "-"}</span></div>
+          <div class="id-line"><span class="k">EMIS NO.:</span><span class="v">${s.emis_code || "-"}</span><span class="k">IN THE</span><span class="v big">${examName}</span><span class="k">ARE GIVEN BELOW</span></div>
+        </div>`;
+
+        html += `<table class="cute-table ms-table"><thead><tr>
+          <th>S.N.</th><th>SUBJECTS</th><th>CREDIT HOUR (CH)</th><th>GRADE</th><th>GRADE POINT (GP)</th><th>FINAL GRADE (FG)</th><th>REMARKS</th>
+        </tr></thead><tbody>`;
+        entries.forEach((x, i) => {
+          const sub = x.sub;
+          const m = x.m!;
+          const t = Number(m.theory_marks) || 0;
+          const p = Number(m.practical_marks) || 0;
+          const tf = Number(sub.full_marks) || 0;
+          const pf = Number(sub.practical_marks) || 0;
+          const full = tf + pf;
+          const pct = full > 0 ? ((t + p) / full) * 100 : 0;
+          const tPct = tf > 0 ? (t / tf) * 100 : 0;
+          const pPct = pf > 0 ? (p / pf) * 100 : 0;
+          const tPass = tf === 0 || t >= Number(sub.pass_marks || 0);
+          const pPass = pf === 0 || p >= Number(sub.practical_pass_marks || 0);
+          const finalG = m.grade && m.grade !== "-" ? m.grade : gradeFor(pct, tPass && pPass);
+          /* One GP per subject — taken from the backend report when present,
+             so the GP column and the GPA at the bottom always agree. */
+          const reportRow = report?.subject_rows?.find(
+            (r: any) => r.subject_id === sub.id,
+          );
+          const derivedG = grades.find(
+            (g) => pct >= g.min_percentage && pct <= g.max_percentage,
+          );
+          const gpValue =
+            reportRow?.grade_point != null
+              ? Number(reportRow.grade_point)
+              : m.grade_point != null
+                ? Number(m.grade_point)
+                : Number(derivedG?.grade_point || 0);
+          const finalGp = gpValue.toFixed(2);
+          const span = pf > 0 ? 2 : 1;
+          html += `<tr>
+            <td class="sn">${i + 1}</td>
+            <td class="subj">${sub.name} TH</td>
+            <td>${tf > 0 ? sub.credit_hours || "-" : "-"}</td>
+            <td>${tf > 0 ? gradeFor(tPct, tPass) : "-"}</td>
+            <td class="gp" rowspan="${span}">${finalGp}</td>
+            <td class="fg" rowspan="${span}">${finalG}</td>
+            <td class="rem" rowspan="${span}">${remarkFor(finalG)}</td>
+          </tr>`;
+          if (pf > 0) {
+            html += `<tr>
+              <td></td><td class="subj">${sub.name} IN</td>
+              <td>${sub.credit_hours || "-"}</td>
+              <td>${gradeFor(pPct, pPass)}</td>
+            </tr>`;
+          }
+        });
+        const gpaText = !calc.hasMarks ? "-" : calc.isComplete ? calc.gpa.toFixed(2) : "-";
+        html += `<tr><td colspan="5" class="gpa-label">Grade Point Average(GPA): ${gpaText}</td><td colspan="2"></td></tr>`;
+        html += `</tbody></table>`;
+
+        html += `<div class="remarks-box"><b>Remarks:</b> ${resolveRemark(s.id, calc.grade)}</div>`;
+
+        const att = attendanceMap[s.id];
+        const scale = [
+          ["80%-100%", "A+", "4.0", "Outstanding"],
+          ["70%-Below 80%", "A", "3.6", "Excellent"],
+          ["60%-Below 70%", "B+", "3.2", "Very Good"],
+          ["50%-Below 60%", "B", "2.8", "Good"],
+          ["40%-Below 50%", "C+", "2.4", "Satisfactory"],
+          ["35%-Below 40%", "C", "2.0", "Acceptable"],
+          ["30%-Below 35%", "D", "1.6", "Basic"],
+          ["Below 35%", "NG", "-", "Non Graded"],
+        ];
+        html += `<div class="lower"><div class="left">
+          <div class="box"><h4>EXTRA CREDIT SUBJECT</h4><div class="extra-empty"></div></div>
+          <div class="box"><h4>ATTENDANCE</h4><table class="cute-table kv-table"><tbody>
+            <tr><td>School Days</td><td>${att ? att.total_days : "-"}</td></tr>
+            <tr><td>Present Days</td><td>${att ? att.present_days : "-"}</td></tr>
+            <tr><td>Absent Days</td><td>${att ? att.absent_days : "-"}</td></tr>
+          </tbody></table></div>
+        </div><div class="box"><h4>Details Of Grade Sheet</h4><table class="cute-table scale-table"><tbody>
+          ${scale.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}
+        </tbody></table></div></div>`;
+
+        html += `<div class="bottom-block"><div class="sign-row">
+          <div class="date">Date: ${today}</div>
+          <div>${buildSignatureHtml(sigSchool, "accountant", "CLASS TEACHER", { lineHeight: 0, imgHeight: 28 })}</div>
+          <div>${buildSignatureHtml(sigSchool, "vice_principal", "Coordinator/Vice principal", { lineHeight: 0, imgHeight: 28 })}</div>
+          <div>${buildSignatureHtml(sigSchool, "principal", "PRINCIPAL", { lineHeight: 0, imgHeight: 28 })}</div>
+        </div>
+        <div class="footer-note"><b>NOTE:-</b> ONE CREDIT HOUR EQUALS TO 32 WORKING HOURS. INTERNAL (N) : THIS COVERS THE PARTICIPATION, PRACTICAL/PROJECT WORKS, COMMUNITY WORKS, INTERNSHIP/PRESENTATIONS TERMINAL EXAMINATIONS.<br/>TH. (6) : THIS COVERS FINAL WRITTEN EXAMINATION (50%).<br/><b>* NG - NON GRADED</b></div></div>`;
+        html += `</div></div>`;
+      });
+      return html + `</body></html>`;
+    },
+    [
+      allClassRooms, sectionList, examTypes, selClass, selSection, selExamType,
+      autoExam, schoolInfo, filteredSubjects, studentMarksMap, grades,
+      calcStudentTotal, resolveRemark, attendanceMap, reportMap,
+    ],
+  );
+
   const resultCounts = useMemo(() => {
     const out = { pass: 0, fail: 0, incomplete: 0, noMarks: 0 };
     sortedStudents.forEach(s => {
@@ -2437,242 +2742,17 @@ function MarksDetailsTab({
   }, [sortedStudents, calcStudentTotal]);
 
   const handlePrint = useCallback(() => {
-    const className = allClassRooms.find((c) => c.id === selClass)?.name || "";
-    const sectionName =
-      sectionList.find((s) => s.id === selSection)?.name || "All";
-    const examName = autoExam?.name || "Marks Sheet";
-    const examTypeName =
-      examTypes.find((t) => t.id === selExamType)?.name || "";
-    const today =
-      formatBsDisplay(adToBs(getLocalDateString(new Date()))) ||
-      new Date().toLocaleDateString("en-CA");
-
-    const buildRows = (s: Student) => {
-      const calc = calcStudentTotal(s.id);
-      let rows = "";
-      let idx = 0;
-      filteredSubjects.forEach((sub) => {
-        if (sub.is_optional) return;
-        const m = studentMarksMap[s.id]?.[sub.id];
-        const t = Number(m?.theory_marks) || 0;
-        const p = Number(m?.practical_marks) || 0;
-        const obtained = t + p;
-        const totalFull =
-          (Number(sub.full_marks) || 0) + (Number(sub.practical_marks) || 0);
-        const pct = totalFull > 0 ? (obtained / totalFull) * 100 : 0;
-        /* Trust the backend's stored grade: it already applied this subject's
-           own pass marks. Recomputing here with `|| 0` would silently pass a
-           subject whose pass marks were never configured. */
-        const isNg = m?.grade === "NG";
-        const hasEntry =
-          !!m && (m.theory_marks != null || m.practical_marks != null);
-        const theoryPass = !isNg;
-        const practicalPass = !isNg;
-        const finalGradeObj =
-          isNg || !hasEntry
-            ? ({ name: "NG" } as any)
-            : grades.find(
-                (g: Grade) =>
-                  pct >= g.min_percentage && pct <= g.max_percentage,
-              );
-        /* Theory grade */
-        const tPct =
-          Number(sub.full_marks) > 0 ? (t / Number(sub.full_marks)) * 100 : 0;
-        const tGradeObj =
-          isNg || !hasEntry
-            ? ({ name: "NG" } as any)
-            : grades.find(
-                (g: Grade) =>
-                  tPct >= g.min_percentage && tPct <= g.max_percentage,
-              );
-        /* Practical grade */
-        const pPct =
-          Number(sub.practical_marks) > 0
-            ? (p / Number(sub.practical_marks)) * 100
-            : 0;
-        const pGradeObj =
-          isNg || !hasEntry
-            ? ({ name: "NG" } as any)
-            : grades.find(
-                (g: Grade) =>
-                  pPct >= g.min_percentage && pPct <= g.max_percentage,
-              );
-        idx++;
-        const rmk =
-          isNg || !hasEntry
-            ? "Non Graded"
-            : finalGradeObj?.name === "A+"
-              ? "Outstanding"
-              : finalGradeObj?.name === "A"
-                ? "Excellent"
-                : finalGradeObj?.name === "B+"
-                  ? "Very Good"
-                  : finalGradeObj?.name === "B"
-                    ? "Good"
-                    : finalGradeObj?.name === "C+"
-                      ? "Satisfactory"
-                      : finalGradeObj?.name === "C"
-                        ? "Acceptable"
-                        : finalGradeObj?.name === "D"
-                          ? "Basic"
-                          : "";
-        const ngColor = "#d94f7d";
-        const okColor = "#5b4bd6";
-        rows += `<tr>
-          <td style="width:22px;font-weight:600;color:#8b88a8">${idx}</td>
-          <td style="text-align:left;font-weight:600;padding-left:6px;font-size:10px">${sub.name}</td>
-          <td style="width:30px;font-weight:700">${sub.credit_hours || "-"}</td>
-          <td style="font-size:10px">${Number(sub.full_marks) > 0 ? `${t}/${sub.full_marks}` : "-"}</td>
-          <td style="width:32px;font-weight:700;color:${!theoryPass ? ngColor : okColor}">${tGradeObj?.name || "-"}</td>
-          <td style="font-size:10px">${Number(sub.practical_marks) > 0 ? `${p}/${sub.practical_marks}` : "-"}</td>
-          <td style="width:32px;font-weight:700;color=${Number(sub.practical_marks) > 0 ? (!practicalPass ? ngColor : okColor) : "#999"}">${Number(sub.practical_marks) > 0 ? pGradeObj?.name || "-" : "-"}</td>
-          <td style="width:34px;font-weight:700">${obtained}</td>
-          <td style="width:32px;font-weight:700;color:${!theoryPass || !practicalPass ? ngColor : okColor}">${finalGradeObj?.name || "-"}</td>
-          <td style="width:26px;font-weight:700">${m?.grade_point ?? "-"}</td>
-          <td style="text-align:left;font-size:8px;color:#8b88a8;padding-left:4px">${rmk}</td>
-        </tr>`;
-      });
-      return { rows, calc };
-    };
-
-    let html = `<!DOCTYPE html><html><head><title>Grade Sheet</title>
-    <style>${GRADE_SHEET_CSS}</style></head><body>`;
-
-    const logoUrl = schoolInfo?.logo
-      ? schoolInfo.logo.startsWith("http")
-        ? schoolInfo.logo
-        : `${window.location.origin}${schoolInfo.logo.startsWith("/") ? "" : "/"}${schoolInfo.logo}`
-      : "";
-
-    sortedStudents.forEach((s: Student, idx: number) => {
-      const { rows, calc } = buildRows(s);
-      html += `<div class="container">`;
-      html += logoUrl
-        ? `<div class="watermark"><img src="${logoUrl}" /></div>`
-        : `<div class="watermark"><span class="watermark-text">GRADE SHEET</span></div>`;
-      html += `<div class="top-band"></div><div class="top-stripe"></div>`;
-
-      /* Header */
-      html += `<div class="header">`;
-      html += logoUrl
-        ? `<div class="header-mark"><img src="${logoUrl}" alt="" /></div>`
-        : "";
-      html += `<div class="header-center">`;
-      html += `<div class="school-name">${schoolInfo?.name || "Little Angel School"}</div>`;
-      html += `<div class="school-sub">${schoolInfo?.address || "Ghorahi-12, Dang"}</div>`;
-      html += `<div class="school-contact"><span class="chip">Phone: ${schoolInfo?.phone || "082-522016"}</span><span class="chip">Email: ${schoolInfo?.email || "info@school.com"}</span><span class="chip">Website: ${schoolInfo?.website || "www.school.com"}</span></div>`;
-      html += `<div class="school-motto">"${schoolInfo?.motto || "Inspiring Minds, Shaping Futures."}"</div>`;
-      html += `</div>`;
-      html += `</div>`;
-
-      /* Title */
-      html += `<div class="title-banner"><div class="title-box">GRADE - SHEET</div></div>`;
-
-      /* Student Info Table */
-      html += `<div class="student-info"><table>`;
-      html += `<tr><td class="slabel">Student Name</td><td class="svalue student-name" colspan="3">${s.full_name || "-"}</td><td class="slabel">Date of Birth</td><td class="svalue">${s.date_of_birth || "-"}</td></tr>`;
-      html += `<tr><td class="slabel">Class</td><td class="svalue">${className}</td><td class="slabel">Section</td><td class="svalue">${sectionName}</td><td class="slabel">Roll No</td><td class="svalue">${s.roll_no || "-"}</td></tr>`;
-      html += `<tr><td class="slabel">Registration No</td><td class="svalue">${s.registration_no || "-"}</td><td class="slabel">Symbol No</td><td class="svalue">${s.symbol_no || "-"}</td><td class="slabel">Exam</td><td class="svalue">${autoExam?.name || examTypeName}</td></tr>`;
-      html += `</table></div>`;
-
-      /* Marks Table */
-      html += `<table class="marks-table"><thead><tr>
-        <th style="width:26px">S.N.</th>
-        <th style="text-align:left;padding-left:6px">SUBJECTS</th>
-        <th style="width:30px">CH</th>
-        <th>TH. OBT / TH. FULL</th>
-        <th style="width:36px">TH. GL</th>
-        <th>PR. OBT / PR. FULL</th>
-        <th style="width:36px">PR. GL</th>
-        <th style="width:38px">TOTAL</th>
-        <th style="width:40px">FINAL GL</th>
-        <th style="width:28px">GP</th>
-        <th style="width:62px">REMARKS</th>
-      </tr></thead><tbody>`;
-      html += rows;
-      html += `</tbody></table>`;
-
-      /* GPA - withheld until every required subject is graded */
-      const gpaText = !calc.hasMarks
-        ? "-"
-        : calc.isComplete
-          ? calc.gpa.toFixed(2)
-          : "-";
-      html += `<div class="gpa-row"><span>GPA = ${gpaText}</span></div>`;
-
-      /* Remarks */
-      const remarkText2 = resolveRemark(s.id, calc.grade);
-      html += `<div class="remarks-section"><span class="rlabel">Remarks: </span><span class="rvalue">${remarkText2}</span></div>`;
-
-      /* Bottom Grid */
-      html += `<div class="bottom-grid">`;
-
-      /* Attendance */
-      const att = attendanceMap[s.id];
-      html += `<div class="att-box">`;
-      html += `<div class="box-title">EXTRA CREDIT SUBJECT / ATTENDANCE</div>`;
-      html += `<div class="att-row"><span class="alabel">School Days</span><span class="aval">${att ? att.total_days : "-"}</span></div>`;
-      html += `<div class="att-row"><span class="alabel">Days Present</span><span class="aval">${att ? att.present_days : "-"}</span></div>`;
-      html += `<div class="att-row"><span class="alabel">Days Absent</span><span class="aval">${att ? att.absent_days : "-"}</span></div>`;
-      html += `</div>`;
-
-      /* Grade Scale */
-      html += `<div class="grade-box">`;
-      html += `<div class="box-title">DETAILS OF GRADE SHEET</div>`;
-      html += `<table><thead><tr><th>Percentage</th><th>Grade</th><th>GP</th><th>Description</th></tr></thead><tbody>`;
-      html += `<tr><td>90% and above</td><td>A+</td><td>4.0</td><td>Outstanding</td></tr>`;
-      html += `<tr><td>80% and below 89%</td><td>A</td><td>3.6</td><td>Excellent</td></tr>`;
-      html += `<tr><td>70% and below 79%</td><td>B+</td><td>3.2</td><td>Very Good</td></tr>`;
-      html += `<tr><td>60% and below 69%</td><td>B</td><td>2.8</td><td>Good</td></tr>`;
-      html += `<tr><td>50% and below 59%</td><td>C+</td><td>2.4</td><td>Satisfactory</td></tr>`;
-      html += `<tr><td>40% and below 49%</td><td>C</td><td>2.0</td><td>Acceptable</td></tr>`;
-      html += `<tr><td>35% and below 39%</td><td>D</td><td>1.6</td><td>Basic</td></tr>`;
-      html += `<tr><td>Below 35%</td><td>F</td><td>0.0</td><td>Non Graded</td></tr>`;
-      html += `</tbody></table></div>`;
-      html += `</div>`;
-
-      /* Extra Credit */
-      html += `<div class="extra-box"><div class="box-title">EXTRA CREDIT SUBJECT</div><div style="font-size:9px;color:#999;padding:2px 0">-</div></div>`;
-
-      /* Signatures */
-      html += `<div class="date-line">Date: ${today}</div>`;
-      html += `<div class="signatures">`;
-      html += `<div class="sig-block"><div class="sig-line"></div><div class="sig-name">CLASS TEACHER</div></div>`;
-      html += `${buildSignatureHtml(schoolInfo, "vice_principal", "SCHOOL SUPERVISOR", { lineHeight: 0, nameStyle: "margin-top:5px;", imgHeight: 30 })}`;
-      html += `${buildSignatureHtml(schoolInfo, "principal", "PRINCIPAL", { lineHeight: 0, nameStyle: "margin-top:5px;", imgHeight: 30 })}`;
-      html += `</div>`;
-
-      /* Footer */
-      html += `<div class="footer-note"><b>NOTE:</b> One credit hour equals to 32 working hours. Internal assessment covers homework, practical/project works, community works, internship/presentation, class participation and similar assessment methodology. Written examination (Theory): This covers final written examination (85%).<br/><b>*NG = Non Graded</b></div>`;
-      html += `<div class="footer-bar"></div>`;
-
-      html += `</div>`; /* end container */
-    });
-
-    html += `</body></html>`;
+    if (sortedStudents.length === 0) {
+      toast.error("No students to print.");
+      return;
+    }
     const w = window.open("", "_blank");
     if (w) {
-      w.document.write(html);
+      w.document.write(buildClassicMarksheet(sortedStudents));
       w.document.close();
       w.print();
     }
-  }, [
-    sortedStudents,
-    autoExam,
-    selClass,
-    selSection,
-    allClassRooms,
-    sectionList,
-    examTypes,
-    selExamType,
-    calcStudentTotal,
-    schoolInfo,
-    filteredSubjects,
-    studentMarksMap,
-    grades,
-    remarksMap,
-    attendanceMap,
-  ]);
+  }, [sortedStudents, buildClassicMarksheet]);
 
   const handleCSVExport = useCallback(() => {
     const className = allClassRooms.find((c) => c.id === selClass)?.name || "";
@@ -2722,227 +2802,13 @@ function MarksDetailsTab({
       toast.error("Please select at least one student.");
       return;
     }
-    const className = allClassRooms.find((c) => c.id === selClass)?.name || "";
-    const sectionName =
-      sectionList.find((s) => s.id === selSection)?.name || "All";
-    const examName = autoExam?.name || "Marksheet";
-    const examTypeName =
-      examTypes.find((t) => t.id === selExamType)?.name || "";
-    const today =
-      formatBsDisplay(adToBs(getLocalDateString(new Date()))) ||
-      new Date().toLocaleDateString("en-CA");
-
-    let html = `<!DOCTYPE html><html><head><title>Grade Sheet</title>
-    <style>${GRADE_SHEET_CSS}</style></head><body>`;
-
-    const logoUrl = schoolInfo?.logo
-      ? schoolInfo.logo.startsWith("http")
-        ? schoolInfo.logo
-        : `${window.location.origin}${schoolInfo.logo.startsWith("/") ? "" : "/"}${schoolInfo.logo}`
-      : "";
-
-    sortedSelectedStudents.forEach((s) => {
-      const calc = calcStudentTotal(s.id);
-      const studentMarks = filteredSubjects
-        .map((sub) => {
-          const m = studentMarksMap[s.id]?.[sub.id];
-          return { sub, m };
-        })
-        .filter((x) => x.m && !x.sub.is_optional);
-
-      html += `<div class="page"><div class="container">`;
-      html += logoUrl
-        ? `<div class="watermark"><img src="${logoUrl}" /></div>`
-        : `<div class="watermark"><span class="watermark-text">GRADE SHEET</span></div>`;
-      html += `<div class="top-band"></div><div class="top-stripe"></div>`;
-
-      /* Header */
-      html += `<div class="header">`;
-      html += logoUrl
-        ? `<div class="header-mark"><img src="${logoUrl}" alt="" /></div>`
-        : "";
-      html += `<div class="header-center">`;
-      html += `<div class="school-name">${schoolInfo?.name || "Little Angel School"}</div>`;
-      html += `<div class="school-sub">${schoolInfo?.address || "Ghorahi-12, Dang"}</div>`;
-      html += `<div class="school-contact"><span class="chip">Phone: ${schoolInfo?.phone || "082-522016"}</span><span class="chip">Email: ${schoolInfo?.email || "info@school.com"}</span><span class="chip">Website: ${schoolInfo?.website || "www.school.com"}</span></div>`;
-      html += `<div class="school-motto">"${schoolInfo?.motto || "Inspiring Minds, Shaping Futures."}"</div>`;
-      html += `</div></div>`;
-
-      /* Title */
-      html += `<div class="title-banner"><div class="title-box">GRADE - SHEET</div></div>`;
-
-      /* Student Info */
-      html += `<div class="student-info"><table>`;
-      html += `<tr><td class="slabel">Student Name</td><td class="svalue student-name" colspan="3">${s.full_name || "-"}</td><td class="slabel">Date of Birth</td><td class="svalue">${s.date_of_birth || "-"}</td></tr>`;
-      html += `<tr><td class="slabel">Class</td><td class="svalue">${className}</td><td class="slabel">Section</td><td class="svalue">${sectionName}</td><td class="slabel">Roll No</td><td class="svalue">${s.roll_no || "-"}</td></tr>`;
-      html += `<tr><td class="slabel">Registration No</td><td class="svalue">${s.registration_no || "-"}</td><td class="slabel">Symbol No</td><td class="svalue">${s.symbol_no || "-"}</td><td class="slabel">Exam</td><td class="svalue">${autoExam?.name || examTypeName}</td></tr>`;
-      html += `</table></div>`;
-
-      /* Marks Table */
-      html += `<table class="marks-table"><thead><tr>
-        <th style="width:26px">S.N.</th>
-        <th style="text-align:left;padding-left:6px">SUBJECTS</th>
-        <th style="width:30px">CH</th>
-        <th>TH. OBT / TH. FULL</th>
-        <th style="width:36px">TH. GL</th>
-        <th>PR. OBT / PR. FULL</th>
-        <th style="width:36px">PR. GL</th>
-        <th style="width:38px">TOTAL</th>
-        <th style="width:40px">FINAL GL</th>
-        <th style="width:28px">GP</th>
-        <th style="width:62px">REMARKS</th>
-      </tr></thead><tbody>`;
-
-      studentMarks.forEach((xm, i) => {
-        const sub = xm.sub;
-        const m = xm.m!;
-        const t = Number(m.theory_marks) || 0;
-        const p = Number(m.practical_marks) || 0;
-        const obtained = t + p;
-        const totalFull =
-          (Number(sub.full_marks) || 0) + (Number(sub.practical_marks) || 0);
-        const pct = totalFull > 0 ? (obtained / totalFull) * 100 : 0;
-        const theoryPass =
-          Number(sub.full_marks || 0) === 0 || t >= Number(sub.pass_marks || 0);
-        const practicalPass =
-          Number(sub.practical_marks || 0) === 0 ||
-          p >= Number(sub.practical_pass_marks || 0);
-        const finalGradeObj =
-          !theoryPass || !practicalPass
-            ? ({ name: "NG" } as any)
-            : grades.find(
-                (g: Grade) =>
-                  pct >= g.min_percentage && pct <= g.max_percentage,
-              );
-        const tPct =
-          Number(sub.full_marks) > 0 ? (t / Number(sub.full_marks)) * 100 : 0;
-        const tGradeObj = !theoryPass
-          ? ({ name: "NG" } as any)
-          : grades.find(
-              (g: Grade) =>
-                tPct >= g.min_percentage && tPct <= g.max_percentage,
-            );
-        const pPct =
-          Number(sub.practical_marks) > 0
-            ? (p / Number(sub.practical_marks)) * 100
-            : 0;
-        const pGradeObj = !practicalPass
-          ? ({ name: "NG" } as any)
-          : grades.find(
-              (g: Grade) =>
-                pPct >= g.min_percentage && pPct <= g.max_percentage,
-            );
-        const rmk =
-          !theoryPass || !practicalPass
-            ? "Non Graded"
-            : finalGradeObj?.name === "A+"
-              ? "Outstanding"
-              : finalGradeObj?.name === "A"
-                ? "Excellent"
-                : finalGradeObj?.name === "B+"
-                  ? "Very Good"
-                  : finalGradeObj?.name === "B"
-                    ? "Good"
-                    : finalGradeObj?.name === "C+"
-                      ? "Satisfactory"
-                      : finalGradeObj?.name === "C"
-                        ? "Acceptable"
-                        : finalGradeObj?.name === "D"
-                          ? "Basic"
-                          : "";
-        const ngColor = "#d94f7d";
-        const okColor = "#5b4bd6";
-        html += `<tr>
-          <td style="width:22px;font-weight:600;color:#555">${i + 1}</td>
-          <td style="text-align:left;font-weight:600;padding-left:6px;font-size:10px">${sub.name}</td>
-          <td style="width:30px;font-weight:700">${sub.credit_hours || "-"}</td>
-          <td style="font-size:10px">${Number(sub.full_marks) > 0 ? `${t}/${sub.full_marks}` : "-"}</td>
-          <td style="width:32px;font-weight:700;color=${!theoryPass ? ngColor : okColor}">${tGradeObj?.name || "-"}</td>
-          <td style="font-size:10px">${Number(sub.practical_marks) > 0 ? `${p}/${sub.practical_marks}` : "-"}</td>
-          <td style="width:32px;font-weight:700;color=${Number(sub.practical_marks) > 0 ? (!practicalPass ? ngColor : okColor) : "#999"}">${Number(sub.practical_marks) > 0 ? pGradeObj?.name || "-" : "-"}</td>
-          <td style="width:34px;font-weight:700">${obtained}</td>
-          <td style="width:32px;font-weight:700;color=${!theoryPass || !practicalPass ? ngColor : okColor}">${finalGradeObj?.name || "-"}</td>
-          <td style="width:26px;font-weight:700">${m.grade_point ?? "-"}</td>
-          <td style="text-align:left;font-size:8px;color:#8b88a8;padding-left:4px">${rmk}</td>
-        </tr>`;
-      });
-
-      html += `</tbody></table>`;
-
-      /* GPA - withheld until every required subject is graded */
-      const gpaText2 = !calc.hasMarks
-        ? "-"
-        : calc.isComplete
-          ? calc.gpa.toFixed(2)
-          : "-";
-      html += `<div class="gpa-row"><span>GPA = ${gpaText2}</span></div>`;
-
-      /* Remarks */
-      const remarkText = resolveRemark(s.id, calc.grade);
-      html += `<div class="remarks-section"><span class="rlabel">Remarks: </span><span class="rvalue">${remarkText}</span></div>`;
-
-      /* Bottom Grid */
-      html += `<div class="bottom-grid">`;
-      const attData = attendanceMap[s.id];
-      html += `<div class="att-box"><div class="box-title">EXTRA CREDIT SUBJECT / ATTENDANCE</div>`;
-      html += `<div class="att-row"><span class="alabel">School Days</span><span class="aval">${attData ? attData.total_days : "-"}</span></div>`;
-      html += `<div class="att-row"><span class="alabel">Days Present</span><span class="aval">${attData ? attData.present_days : "-"}</span></div>`;
-      html += `<div class="att-row"><span class="alabel">Days Absent</span><span class="aval">${attData ? attData.absent_days : "-"}</span></div></div>`;
-
-      html += `<div class="grade-box"><div class="box-title">DETAILS OF GRADE SHEET</div>`;
-      html += `<table><thead><tr><th>Percentage</th><th>Grade</th><th>GP</th><th>Description</th></tr></thead><tbody>`;
-      html += `<tr><td>90% and above</td><td>A+</td><td>4.0</td><td>Outstanding</td></tr>`;
-      html += `<tr><td>80% and below 89%</td><td>A</td><td>3.6</td><td>Excellent</td></tr>`;
-      html += `<tr><td>70% and below 79%</td><td>B+</td><td>3.2</td><td>Very Good</td></tr>`;
-      html += `<tr><td>60% and below 69%</td><td>B</td><td>2.8</td><td>Good</td></tr>`;
-      html += `<tr><td>50% and below 59%</td><td>C+</td><td>2.4</td><td>Satisfactory</td></tr>`;
-      html += `<tr><td>40% and below 49%</td><td>C</td><td>2.0</td><td>Acceptable</td></tr>`;
-      html += `<tr><td>35% and below 39%</td><td>D</td><td>1.6</td><td>Basic</td></tr>`;
-      html += `<tr><td>Below 35%</td><td>F</td><td>0.0</td><td>Non Graded</td></tr>`;
-      html += `</tbody></table></div></div>`;
-
-      /* Extra Credit */
-      html += `<div class="extra-box"><div class="box-title">EXTRA CREDIT SUBJECT</div><div style="font-size:9px;color:#999;padding:2px 0">-</div></div>`;
-
-      /* Signatures */
-      html += `<div class="date-line">Date: ${today}</div>`;
-      html += `<div class="signatures">`;
-      html += `<div class="sig-block"><div class="sig-line"></div><div class="sig-name">CLASS TEACHER</div></div>`;
-      html += `${buildSignatureHtml(schoolInfo, "vice_principal", "SCHOOL SUPERVISOR", { lineHeight: 0, nameStyle: "margin-top:5px;", imgHeight: 30 })}`;
-      html += `${buildSignatureHtml(schoolInfo, "principal", "PRINCIPAL", { lineHeight: 0, nameStyle: "margin-top:5px;", imgHeight: 30 })}`;
-      html += `</div>`;
-
-      /* Footer */
-      html += `<div class="footer-note"><b>NOTE:</b> One credit hour equals to 32 working hours. Internal assessment covers homework, practical/project works, community works, internship/presentation, class participation and similar assessment methodology. Written examination (Theory): This covers final written examination (85%).<br/><b>*NG = Non Graded</b></div>`;
-      html += `<div class="footer-bar"></div>`;
-
-      html += `</div></div>`; /* end container, end page */
-    });
-
-    html += `</body></html>`;
     const w = window.open("", "_blank");
     if (w) {
-      w.document.write(html);
+      w.document.write(buildClassicMarksheet(sortedSelectedStudents));
       w.document.close();
       w.print();
     }
-  }, [
-    sortedSelectedStudents,
-    filteredSubjects,
-    studentMarksMap,
-    autoExam,
-    selClass,
-    selSection,
-    allClassRooms,
-    sectionList,
-    examTypes,
-    selExamType,
-    calcStudentTotal,
-    schoolInfo,
-    grades,
-    remarksMap,
-    attendanceMap,
-  ]);
+  }, [selectedStudents, sortedSelectedStudents, buildClassicMarksheet]);
 
   const handleLedger = useCallback(() => {
     const studentsToExport =
@@ -3149,7 +3015,7 @@ function MarksDetailsTab({
   const selectedClass = allClassRooms.find((c) => c.id === selClass);
 
   return (
-    <div className="animate-fadeIn space-y-3">
+    <div className="animate-fadeIn space-y-3 expense-cute-page">
       <SectionTitle
         emoji="📝"
         title="Marks Details"
@@ -3306,7 +3172,7 @@ function MarksDetailsTab({
             </span>
           </div>
           <div className="overflow-x-auto pb-1">
-            <table className="cute-table table-fixed w-full min-w-[1000px] text-sm">
+            <table className="cute-table table-fixed w-full min-w-[1000px] text-sm"><caption className="cute-caption">📋 Examination Management</caption>
               <thead className="border-0 bg-transparent">
                 <tr>
                   <Th className="w-[5%]">
@@ -4123,6 +3989,12 @@ function RemarksTab({
       .join("");
 
     const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Remarks - ${esc(examName)}</title><style>
+  .cute-table{border-collapse:separate;border-spacing:0 6px}
+  .cute-table th{background:transparent!important;border:0!important;padding:3px 6px!important;color:#fb7185;font-size:9px;letter-spacing:.08em;text-transform:uppercase}
+  .cute-table td{background:rgba(255,255,255,.92);border:1px solid rgba(251,113,133,.18);padding:3px 6px!important}
+  .cute-table tbody td:first-child{border-radius:9px 0 0 9px}
+  .cute-table tbody td:last-child{border-radius:0 9px 9px 0}
+
       *{box-sizing:border-box}
       body{font-family:Georgia,serif;margin:18px;color:#000}
       h1{font-size:16px;margin:0 0 2px;text-align:center}
@@ -4136,7 +4008,7 @@ function RemarksTab({
     </style></head><body>
       <h1>STUDENT REMARK SHEET</h1>
       <div class="sub">${esc(examName)} &nbsp;|&nbsp; Date: ${esc(today)} &nbsp;|&nbsp; Total: ${rows.length}</div>
-      <table><thead><tr>
+      <table class="cute-table"><thead><tr>
         <th>SN</th><th>Adm No</th><th>Name</th><th>GPA</th><th>Grade</th><th>%</th><th>Att</th>
         <th>Academic</th><th>Attendance</th><th>Strengths</th><th>Improve</th><th>Final Remark</th>
       </tr></thead><tbody>${body}</tbody></table>
@@ -4874,7 +4746,7 @@ function ExtraSubjectTab({
       ) : (
         <Panel>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Examination Management</caption>
               <thead className="border-b border-slate-100 bg-slate-50/60">
                 <tr>
                   <Th className="w-8">#</Th>
@@ -5378,7 +5250,7 @@ function ExamAttendanceTab({
         </Panel>
       ) : (
         <Panel>
-          <table className="w-full text-sm">
+          <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Examination Management</caption>
             <thead className="border-b border-slate-100 bg-slate-50/60">
               <tr>
                 <Th className="w-12">S.N</Th>
@@ -6275,7 +6147,7 @@ function BulkRoutineTab({
           <span class="dday">${g.day}</span>
           <span class="dcount">${g.rows.length} paper${g.rows.length === 1 ? "" : "s"}</span>
         </div>
-        <table>
+        <table class="cute-table">
           <thead><tr>
             <th class="c1">Class</th><th class="c2">Sec</th><th class="c3">Subject</th>
             <th class="c4">Time</th><th class="c5">Room</th><th class="c6">Invigilator</th>
@@ -6300,6 +6172,12 @@ function BulkRoutineTab({
     return `<!DOCTYPE html><html><head><meta charset="utf-8" />
       <title>Exam Routine</title>
       <style>
+  .cute-table{border-collapse:separate;border-spacing:0 6px}
+  .cute-table th{background:transparent!important;border:0!important;padding:3px 6px!important;color:#fb7185;font-size:9px;letter-spacing:.08em;text-transform:uppercase}
+  .cute-table td{background:rgba(255,255,255,.92);border:1px solid rgba(251,113,133,.18);padding:3px 6px!important}
+  .cute-table tbody td:first-child{border-radius:9px 0 0 9px}
+  .cute-table tbody td:last-child{border-radius:0 9px 9px 0}
+
         @page { size: A4 landscape; margin: 7mm; }
         * { box-sizing: border-box; }
         body {
@@ -6765,7 +6643,7 @@ function BulkRoutineTab({
                         )}
                       </header>
                       <div className="overflow-x-auto">
-                        <table className="w-full text-[11px]">
+                        <table className="cute-table w-full text-[11px]"><caption className="cute-caption">📋 Examination Management</caption>
                           <thead className="border-b border-slate-100 bg-slate-50/70">
                             <tr>
                               {[
@@ -6808,7 +6686,7 @@ function BulkRoutineTab({
             ) : (
               /* ---- original flat, date-sorted table ---- */
               <div className="overflow-x-auto max-h-[calc(100vh-15rem)] overflow-y-auto">
-                <table className="w-full min-w-[1180px] text-[11px]">
+                <table className="cute-table w-full min-w-[1180px] text-[11px]"><caption className="cute-caption">📋 Examination Management</caption>
                   <thead className="border-b border-slate-100 bg-slate-50/80 sticky top-0 z-10">
                     <tr>
                       {[
@@ -7093,6 +6971,12 @@ function ClassRoutineTab({ filters, classRooms, subjects }: any) {
 
     return `<!DOCTYPE html><html><head><meta charset="utf-8">
 <style>
+  .cute-table{border-collapse:separate;border-spacing:0 6px}
+  .cute-table th{background:transparent!important;border:0!important;padding:3px 6px!important;color:#fb7185;font-size:9px;letter-spacing:.08em;text-transform:uppercase}
+  .cute-table td{background:rgba(255,255,255,.92);border:1px solid rgba(251,113,133,.18);padding:3px 6px!important}
+  .cute-table tbody td:first-child{border-radius:9px 0 0 9px}
+  .cute-table tbody td:last-child{border-radius:0 9px 9px 0}
+
   @page { size: A4 landscape; margin: 8mm; }
   * { box-sizing: border-box; }
   body { font-family: "Trebuchet MS", "Segoe UI", Verdana, sans-serif; color: #1f2937; margin: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -7122,7 +7006,7 @@ function ClassRoutineTab({ filters, classRooms, subjects }: any) {
   </header>
   <h1>${escapeHtml(routineName.trim() || "Weekly Class Routine")}</h1>
   <p class="meta-line">Class: ${escapeHtml(title)}${session ? ` &middot; Session ${escapeHtml(session)}` : ""} &middot; ${classPrintCount} periods</p>
-  <table>
+  <table class="cute-table">
     <thead><tr><th class="p">P</th>${head}</tr></thead>
     <tbody>${body || `<tr><td class="c" colspan="${classPrintDays.length + 1}">No routine saved yet.</td></tr>`}</tbody>
   </table>
@@ -7557,7 +7441,7 @@ function ClassRoutineTab({ filters, classRooms, subjects }: any) {
 
           <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
             <div className="overflow-x-auto max-h-[calc(100vh-15rem)] overflow-y-auto">
-              <table className="w-full min-w-[860px] text-[10px]">
+              <table className="cute-table w-full min-w-[860px] text-[10px]"><caption className="cute-caption">📋 Examination Management</caption>
                 <thead className="bg-slate-50 text-slate-500 sticky top-0 z-10">
                   <tr>
                     {[
@@ -7788,7 +7672,7 @@ function ClassRoutineTab({ filters, classRooms, subjects }: any) {
       ) : (
         <div className="relative overflow-hidden bg-white/70 backdrop-blur-lg rounded-2xl border border-gray-100/50 shadow-sm">
           <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400" />
-          <table className="w-full text-[11px]">
+          <table className="cute-table w-full text-[11px]"><caption className="cute-caption">📋 Examination Management</caption>
             <thead>
               <tr className="bg-gradient-to-r from-[#075985] via-[#0284C7] to-[#14B8A6] text-white">
                 <th className="px-2 py-1.5 text-center font-bold text-[9px] uppercase">
@@ -8193,7 +8077,7 @@ function CASTab({ filters, students: studs, exams, subjects }: any) {
               </button>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-[11px]">
+              <table className="cute-table w-full text-[11px]"><caption className="cute-caption">📋 Examination Management</caption>
                 <thead>
                   <tr className="bg-slate-50 border-b border-slate-200">
                     <th className="px-2 py-1.5 text-left font-bold text-[9px] uppercase">
@@ -8872,7 +8756,7 @@ function AcademicReportTab({
           <div class="title-sub">${examName} ${examTypeName ? `(${examTypeName})` : ""} ${academicYearName ? `&nbsp;|&nbsp; Academic Year: ${academicYearName}` : ""}</div>
         </div>
 
-        <table class="student-info">
+        <table class="cute-table student-info">
           <tr>
             <td class="slabel">Student Name</td><td class="svalue sname" colspan="3">${p.full_name || "-"}</td>
             <td class="slabel">Roll No.</td><td class="svalue">${p.roll_no ?? "-"}</td>
@@ -8917,7 +8801,7 @@ function AcademicReportTab({
           </tr>
         </table>
 
-        <table class="marks-table">
+        <table class="cute-table marks-table">
           <thead><tr>
             <th style="width:22px">S.N.</th>
             <th style="text-align:left;padding-left:6px">SUBJECTS</th>
@@ -8953,7 +8837,7 @@ function AcademicReportTab({
           </div>
           <div class="box">
             <div class="box-title">GRADING SYSTEM</div>
-            <table class="gtable">
+            <table class="cute-table gtable">
               <thead><tr><th>Percentage</th><th>Grade</th><th>GP</th><th>Description</th></tr></thead>
               <tbody>${gradeRows}</tbody>
             </table>
@@ -8967,7 +8851,7 @@ function AcademicReportTab({
 
         <div class="lrn-box">
           <div class="box-title">LEARNING ACHIEVEMENT (COMPETENCY-BASED)</div>
-          ${evals.length > 0 ? `<table class="lrn-table"><thead><tr><th style="width:70px">Subject</th><th>Competency</th><th style="width:76px">Level</th><th>Teacher Observation</th></tr></thead><tbody>${lrnRows}</tbody></table>` : '<div style="font-size:8.5px;color:#999;padding:2px 0">-</div>'}
+          ${evals.length > 0 ? `<table class="cute-table lrn-table"><thead><tr><th style="width:70px">Subject</th><th>Competency</th><th style="width:76px">Level</th><th>Teacher Observation</th></tr></thead><tbody>${lrnRows}</tbody></table>` : '<div style="font-size:8.5px;color:#999;padding:2px 0">-</div>'}
         </div>
 
         <div class="extra-box">
@@ -8993,7 +8877,13 @@ function AcademicReportTab({
 
   const printCards = (list: AcademicReportStudent[]) => {
     if (list.length === 0) return;
-    const html = `<!DOCTYPE html><html><head><meta charset="utf-8" /><title>Academic Report${report?.exam.name ? " - " + report.exam.name : ""}</title><style>${reportCardCss}</style></head><body>${list.map(buildReportCard).join('<div style="page-break-after: always;"></div>')}</body></html>`;
+    const html = `<!DOCTYPE html><html><head><meta charset="utf-8" /><title>Academic Report${report?.exam.name ? " - " + report.exam.name : ""}</title><style>
+  .cute-table{border-collapse:separate;border-spacing:0 6px}
+  .cute-table th{background:transparent!important;border:0!important;padding:3px 6px!important;color:#fb7185;font-size:9px;letter-spacing:.08em;text-transform:uppercase}
+  .cute-table td{background:rgba(255,255,255,.92);border:1px solid rgba(251,113,133,.18);padding:3px 6px!important}
+  .cute-table tbody td:first-child{border-radius:9px 0 0 9px}
+  .cute-table tbody td:last-child{border-radius:0 9px 9px 0}
+${reportCardCss}</style></head><body>${list.map(buildReportCard).join('<div style="page-break-after: always;"></div>')}</body></html>`;
     const w = window.open("", "_blank");
     if (w) {
       w.document.write(html);
@@ -9353,7 +9243,13 @@ function AcademicReportTab({
             <iframe
               title="academic-report-preview"
               className="w-full flex-1 border-0 bg-white"
-              srcDoc={`<!DOCTYPE html><html><head><meta charset="utf-8" /><style>${reportCardCss}</style></head><body>${buildReportCard(selectedStudent)}</body></html>`}
+              srcDoc={`<!DOCTYPE html><html><head><meta charset="utf-8" /><style>
+  .cute-table{border-collapse:separate;border-spacing:0 6px}
+  .cute-table th{background:transparent!important;border:0!important;padding:3px 6px!important;color:#fb7185;font-size:9px;letter-spacing:.08em;text-transform:uppercase}
+  .cute-table td{background:rgba(255,255,255,.92);border:1px solid rgba(251,113,133,.18);padding:3px 6px!important}
+  .cute-table tbody td:first-child{border-radius:9px 0 0 9px}
+  .cute-table tbody td:last-child{border-radius:0 9px 9px 0}
+${reportCardCss}</style></head><body>${buildReportCard(selectedStudent)}</body></html>`}
             />
           </div>
         </div>
@@ -9724,7 +9620,7 @@ function LearningAchievementTab({
         <div className="relative overflow-hidden bg-white/70 backdrop-blur-lg rounded-2xl border border-gray-100/50 shadow-sm">
           <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400" />
           <div className="overflow-x-auto">
-            <table className="w-full text-[11px]">
+            <table className="cute-table w-full text-[11px]"><caption className="cute-caption">📋 Examination Management</caption>
               <thead>
                 <tr className="bg-gradient-to-r from-[#075985] via-[#0284C7] to-[#14B8A6] text-white">
                   <th className="px-2 py-1.5 text-left font-bold text-[9px] uppercase">
@@ -10145,7 +10041,7 @@ function StudentRosterTab({
           />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-xs">
+            <table className="cute-table w-full text-xs"><caption className="cute-caption">📋 Examination Management</caption>
               <thead>
                 <tr className="bg-slate-50/80">
                   <Th dense>Roll</Th>
@@ -10698,6 +10594,12 @@ function ExamPlacementTab({
     setPrintHtml(`<!doctype html>
 <html><head><meta charset="utf-8"><title>Seating Chart</title>
 <style>
+  .cute-table{border-collapse:separate;border-spacing:0 6px}
+  .cute-table th{background:transparent!important;border:0!important;padding:3px 6px!important;color:#fb7185;font-size:9px;letter-spacing:.08em;text-transform:uppercase}
+  .cute-table td{background:rgba(255,255,255,.92);border:1px solid rgba(251,113,133,.18);padding:3px 6px!important}
+  .cute-table tbody td:first-child{border-radius:9px 0 0 9px}
+  .cute-table tbody td:last-child{border-radius:0 9px 9px 0}
+
   @page{size:A4;margin:12mm}
   body{font-family:'Noto Sans',Arial,sans-serif;color:#111;margin:0;font-size:11px}
   h1{font-size:17px;margin:0 0 2px}
@@ -10757,7 +10659,7 @@ function ExamPlacementTab({
     );
 
   return (
-    <div className="animate-fadeIn space-y-3">
+    <div className="animate-fadeIn space-y-3 expense-cute-page">
       <Panel className="px-4 py-3">
         <div className="flex items-center gap-3 flex-wrap">
           <div className="flex items-center gap-2 mr-auto">
@@ -10947,7 +10849,7 @@ function ExamPlacementTab({
       ) : view === "register" ? (
         <Panel className="overflow-hidden">
           <div className="overflow-x-auto max-h-[calc(100vh-17rem)] overflow-y-auto">
-            <table className="w-full min-w-[1150px] text-[11px]">
+            <table className="cute-table w-full min-w-[1150px] text-[11px]"><caption className="cute-caption">📋 Examination Management</caption>
               <thead className="border-b border-slate-100 bg-slate-50/80 sticky top-0 z-10">
                 <tr>
                   {[

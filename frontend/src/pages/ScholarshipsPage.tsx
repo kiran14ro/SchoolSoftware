@@ -54,7 +54,7 @@ export default function ScholarshipsPage() {
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
   const [activeTab, setActiveTab] = useState<'records' | 'summary'>('records');
   const [search, setSearch] = useState('');
-  const [filterYear, setFilterYear] = useState<string>('');
+  const [filterYear, setFilterYear] = useState<string>(currentYear?.id ? String(currentYear.id) : '');
   const [filterType, setFilterType] = useState<string>('');
   const [filterStatus, setFilterStatus] = useState<string>('');
 
@@ -97,6 +97,10 @@ export default function ScholarshipsPage() {
   };
 
   useEffect(() => { load(); }, [filterYear, filterType, filterStatus]);
+
+  useEffect(() => {
+    if (currentYear?.id) setFilterYear(prev => (prev ? prev : String(currentYear.id)));
+  }, [currentYear?.id]);
 
   useEffect(() => {
     if (currentYear && !form.academic_year) {
@@ -185,7 +189,7 @@ export default function ScholarshipsPage() {
   }), [summary, q]);
 
   const filtersOn = Boolean(search || filterYear || filterType || filterStatus);
-  const clearFilters = () => { setSearch(''); setFilterYear(''); setFilterType(''); setFilterStatus(''); };
+  const clearFilters = () => { setSearch(''); setFilterYear(currentYear?.id ? String(currentYear.id) : ''); setFilterType(''); setFilterStatus(''); };
   const countType = (t: string) => data.filter(d => d.scholarship_type === t).length;
 
   return (
@@ -250,7 +254,7 @@ export default function ScholarshipsPage() {
                 hint="Try a different search term or clear the filters." />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Scholarships</caption>
                   <thead className="border-b border-slate-100 bg-slate-50/60">
                     <tr>
                       <Th>Student</Th>
@@ -316,7 +320,7 @@ export default function ScholarshipsPage() {
                 hint="Try a different search term or clear the filters." />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Scholarships</caption>
                   <thead className="border-b border-slate-100 bg-slate-50/60">
                     <tr>
                       <Th>Student</Th>

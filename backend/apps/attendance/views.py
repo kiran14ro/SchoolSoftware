@@ -1,7 +1,11 @@
+import logging
+
 from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from django.db.models import Count, Q
+
+logger = logging.getLogger(__name__)
 from .models import Attendance, LeaveRequest, HolidayAssignment, AttendanceSummary
 from .serializers import (
     AttendanceSerializer, LeaveRequestSerializer, HolidayAssignmentSerializer,
@@ -31,6 +35,11 @@ class AttendanceViewSet(viewsets.ModelViewSet):
                 qs = qs.filter(student_id__in=current_student_ids)
         class_room = self.request.query_params.get('class_room')
         if class_room:
+            try:
+                class_room = int(class_room)
+            except (TypeError, ValueError):
+                from rest_framework.exceptions import ValidationError
+                raise ValidationError({'class_room': 'Must be a numeric ID.'})
             from apps.students.models import Student
             student_ids = Student.objects.filter(
                 current_class_id=class_room, is_active=True
@@ -46,6 +55,7 @@ class AttendanceViewSet(viewsets.ModelViewSet):
         created = 0
         updated = 0
         student_ids = set()
+        summary_failures = []
         for rec in records:
             student_id = rec.get('student')
             teacher_id = rec.get('teacher')
@@ -106,9 +116,12 @@ class AttendanceViewSet(viewsets.ModelViewSet):
                         }
                     )
                 except Exception:
-                    pass
+                    logger.exception('Attendance saved but summary recalculation failed for student %s', sid)
+                    summary_failures.append(sid)
 
-        return Response({'created': created, 'updated': updated, 'total': created + updated})
+        return Response({'created': created, 'updated': updated,
+                         'total': created + updated,
+                         'summary_failures': summary_failures})
 
 
 class LeaveRequestViewSet(viewsets.ModelViewSet):
@@ -185,6 +198,8 @@ class AttendanceSummaryViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=['post'])
     def calculate(self, request):
+        from config.permissions import require_roles
+        require_roles(request, 'ADMIN', 'TEACHER')
         """Auto-calculate attendance summary from daily attendance records"""
         class_room_id = request.data.get('class_room')
         academic_year_id = request.data.get('academic_year')

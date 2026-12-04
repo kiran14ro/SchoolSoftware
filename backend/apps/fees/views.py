@@ -1,6 +1,10 @@
+import logging
+
 from decimal import Decimal
 
 from django.http import HttpResponse
+
+logger = logging.getLogger(__name__)
 from django.utils import timezone
 from rest_framework import viewsets, status
 from rest_framework.decorators import action
@@ -99,7 +103,10 @@ class FeeStructureViewSet(viewsets.ModelViewSet):
                     fee_head=fee_head, class_room_id=class_room_id,
                     academic_year_id=academic_year_id, structure_amount=amount)
             except Exception:
-                pass
+                # Log, never swallow: otherwise unpaid invoices keep stale
+                # amounts after a structure change and nobody knows why.
+                logger.exception('Fee structure saved but invoice resync failed for class %s, head %s',
+                                 class_room_id, fee_head.id)
         return created
 
     def perform_create(self, serializer):
@@ -180,7 +187,8 @@ class FeeStructureViewSet(viewsets.ModelViewSet):
                         structure_amount=amount,
                     )
                 except Exception:
-                    pass
+                    logger.exception('Fee structure edit saved but unpaid invoice resync failed '
+                                     '(head=%s, class=%s)', fee_head.id, class_room_id)
 
         if errors:
             return Response(
@@ -732,7 +740,10 @@ class InvoiceViewSet(viewsets.ModelViewSet):
         from apps.fees.models import FeeStructure
 
         if academic_year_id:
-            year = AcademicYear.objects.filter(id=academic_year_id).first()
+            try:
+                year = AcademicYear.objects.filter(id=int(academic_year_id)).first()
+            except (TypeError, ValueError):
+                return Response({'detail': 'Invalid academic_year'}, status=status.HTTP_400_BAD_REQUEST)
         else:
             year = self.request.academic_year
 
@@ -957,6 +968,8 @@ class InvoiceViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=['post'])
     def generate(self, request):
+        from config.permissions import require_roles
+        require_roles(request, 'ADMIN', 'ACCOUNTANT')
         serializer = GenerateInvoiceSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data

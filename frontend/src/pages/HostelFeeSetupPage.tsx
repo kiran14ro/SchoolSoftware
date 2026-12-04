@@ -12,6 +12,7 @@ import {
   Badge, LoadingState, EmptyState, RowActions, Modal, ModalFooter,
   AddButton, themeInputCls, NoticeBar,
 } from '../components/CuteUI';
+import { pickSessionWithData } from '../utils/sessionFallback';
 
 const theme: Theme = THEMES.sky;
 const inp = themeInputCls(theme);
@@ -61,6 +62,8 @@ export default function HostelFeeSetupPage() {
   const [rows, setRows] = useState<HostelFeeSetup[]>([]);
   const [years, setYears] = useState<AcademicYear[]>([]);
   const [selectedYear, setSelectedYear] = useState<number | ''>('');
+  const [autoPicked, setAutoPicked] = useState(false);
+  const [yearNotice, setYearNotice] = useState('');
   const [buildings, setBuildings] = useState<HostelBuilding[]>([]);
   const [heads, setHeads] = useState<FeeHeadType[]>([]);
   const [loading, setLoading] = useState(true);
@@ -80,9 +83,22 @@ export default function HostelFeeSetupPage() {
     feeHeads.list({ page_size: 500 }).then((r: any) => setHeads(r.data.results || [])).catch(() => setHeads([]));
   }, []);
 
+  // Rates are kept per session. Show the session that holds them when the
+  // globally current one has none, rather than an empty "no rates" page.
   useEffect(() => {
-    if (currentYear && !selectedYear) setSelectedYear(currentYear.id);
-  }, [currentYear?.id]);
+    if (autoPicked || !years.length || !currentYear) return;
+    setAutoPicked(true);
+    pickSessionWithData(years, currentYear, async y =>
+      (await hostelApi.feeSetups.list({ academic_year: y, page_size: 1 })).data.count || 0,
+    'hostel rates').then(pick => {
+      if (pick) {
+        setSelectedYear(pick.yearId);
+        setYearNotice(pick.notice);
+      } else {
+        setSelectedYear(currentYear.id);
+      }
+    }).catch(() => setSelectedYear(currentYear.id));
+  }, [autoPicked, years, currentYear]);
 
   const load = useCallback(async (year: number) => {
     setLoading(true);
@@ -288,7 +304,9 @@ export default function HostelFeeSetupPage() {
         <StatCard dense theme={theme} emoji="🏠" label="Hostels" value={buildings.length} tint="bg-sky-400" />
         <StatCard dense theme={theme} emoji="📋" label="Rates Set" value={rows.length} tint="bg-emerald-400" />
         <StatCard dense theme={theme} emoji="📦" label="Components" value={new Set(rows.map(r => r.component)).size} tint="bg-violet-400" />
-        <StatCard dense theme={theme} emoji="📈" label="Projected / Year" value={`Rs. ${yearlyTotal.toLocaleString()}`} tint="bg-amber-400" />
+        <StatCard dense theme={theme} emoji="📈" label="Rate Sum / Year"
+          value={`Rs. ${yearlyTotal.toLocaleString()}`} tint="bg-amber-400"
+          hint="all configured components, not collections" />
       </div>
 
       <Panel>
@@ -305,6 +323,8 @@ export default function HostelFeeSetupPage() {
           <AddButton theme={theme} onClick={openCreate} label="Add Rate" />
         </div>
       </Panel>
+
+      {yearNotice && <NoticeBar tone="sky" emoji="📆">{yearNotice}</NoticeBar>}
 
       {missingHeads.length > 0 && (
         <NoticeBar tone="amber" emoji="⚠️">
@@ -329,7 +349,7 @@ export default function HostelFeeSetupPage() {
               sub={`${rows.length} rate${rows.length === 1 ? '' : 's'} · a specific rate overrides a general one`} />
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Hostel Fee Setup</caption>
               <thead className="border-b border-slate-100 bg-slate-50/60">
                 <tr>
                   <Th>Applies to</Th><Th>Component</Th>

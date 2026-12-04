@@ -104,10 +104,17 @@ export default function LibraryStockVerificationPage() {
   const loadItems = async (verificationId: number) => {
     setItemsLoading(true);
     try {
-      const res = await libraryApi.stockItems.list({ verification: verificationId });
-      setItems(res.data.results || []);
+      // Items are embedded in the verification detail. `stockItems` used to
+      // point at /stock-verifications/, so this loaded verification rows
+      // into the item table instead of the scanned copies.
+      const res = await libraryApi.stockVerifications.get(verificationId);
+      const rows: LibraryStockItem[] = (res.data as any).items || [];
+      setItems(rows);
+      if (res.data) setSelected((prev) => prev && prev.id === verificationId ? { ...prev, ...res.data } : prev);
+      return rows;
     } catch {
       toast.error('Failed to load items');
+      return [];
     } finally {
       setItemsLoading(false);
     }
@@ -163,13 +170,15 @@ export default function LibraryStockVerificationPage() {
       const scanRes = await libraryApi.scanBook(scanInput.trim());
       const copy: BookCopy = scanRes.data;
       await libraryApi.scanStockItem(selected.id, {
-        copy_id: copy.id,
-        status: scanStatus,
+        barcode: (copy as any).barcode || '',
+        accession_number: (copy as any).accession_number || '',
+        scanned_status: scanStatus,
+        notes: scanNotes,
       });
       toast.success(`Marked as ${scanStatus}`);
       setScanInput('');
       setScanNotes('');
-      loadItems(selected.id);
+      await loadItems(selected.id);
       fetchVerifications(verifPage);
       scanRef.current?.focus();
     } catch (err: any) {
@@ -196,8 +205,6 @@ export default function LibraryStockVerificationPage() {
     try {
       if (confirmDelete.type === 'verification') {
         await libraryApi.stockVerifications.delete(confirmDelete.id);
-      } else if (confirmDelete.type === 'item') {
-        await libraryApi.stockItems.delete(confirmDelete.id);
       }
       toast.success(`${confirmDelete.type === 'verification' ? 'Verification' : 'Item'} deleted`);
       if (confirmDelete.type === 'verification') {
@@ -228,11 +235,11 @@ export default function LibraryStockVerificationPage() {
 
       {/* ==================== STATS ==================== */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
-        <StatCard dense theme={theme} emoji="📋" label="Expected" value={selected ? selected.total_expected : expected} tint="bg-sky-400" />
-        <StatCard dense theme={theme} emoji="✅" label="Found" value={selected ? selected.total_found : found} tint="bg-emerald-400" />
-        <StatCard dense theme={theme} emoji="❌" label="Missing" value={selected ? selected.total_missing : missing} tint="bg-rose-400" />
-        <StatCard dense theme={theme} emoji="➕" label="Extra" value={selected ? selected.total_extra : extra} tint="bg-amber-400" />
-        <StatCard dense theme={theme} emoji="💔" label="Damaged" value={selected ? selected.total_damaged : damaged} tint="bg-violet-400" />
+        <StatCard dense theme={theme} emoji="📋" label="Expected" value={expected} tint="bg-sky-400" />
+        <StatCard dense theme={theme} emoji="✅" label="Found" value={found} tint="bg-emerald-400" />
+        <StatCard dense theme={theme} emoji="❌" label="Missing" value={missing} tint="bg-rose-400" />
+        <StatCard dense theme={theme} emoji="➕" label="Extra" value={extra} tint="bg-amber-400" />
+        <StatCard dense theme={theme} emoji="💔" label="Damaged" value={damaged} tint="bg-violet-400" />
       </div>
 
       {view === 'list' ? (
@@ -251,7 +258,7 @@ export default function LibraryStockVerificationPage() {
                 actionLabel="Create First Verification" onAction={() => setShowCreate(true)} />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Stock Verification</caption>
                   <thead className="border-b border-slate-100 bg-slate-50/60">
                     <tr>
                       <Th>ID</Th>
@@ -440,7 +447,7 @@ export default function LibraryStockVerificationPage() {
                       : 'Once the verification is started you can scan items in.'} />
                 ) : (
                   <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
+                    <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Stock Verification</caption>
                       <thead className="border-b border-slate-100 bg-slate-50/60">
                         <tr>
                           <Th>Accession</Th>

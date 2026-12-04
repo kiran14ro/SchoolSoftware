@@ -133,6 +133,9 @@ class TransportSetting(models.Model):
         ('pickup_point', 'Pickup point wise'),
         ('distance', 'Distance wise (fare slabs)'),
         ('route', 'Whole route only'),
+        # Resolved by the fee engine and offered in the UI, so it must also be a
+        # valid model choice or serializer validation would reject it.
+        ('fixed', 'Fixed amount per student'),
     ]
     fare_mode = models.CharField(max_length=20, choices=FARE_MODE_CHOICES, default='pickup_point')
     # One flat figure per student, ignoring route and stop. For schools that run

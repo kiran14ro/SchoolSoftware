@@ -4,13 +4,9 @@ import toast from 'react-hot-toast';
 import type { SetupGroup } from '../setup/types';
 import { Spinner } from '../setup/ui';
 import { useActiveAcademicYear } from '../context/AcademicYearContext';
+import { academicYears } from '../api';
 import { SETUP_GROUPS } from '../setup/registry';
-import {
-  THEMES,
-  PageHeader,
-  Panel,
-  themeInputCls,
-} from '../components/CuteUI';
+import { Panel } from '../components/CuteUI';
 
 type AnyGroup = SetupGroup<any>;
 
@@ -21,15 +17,36 @@ export default function SetupDetailPage() {
   const group = SETUP_GROUPS.find((g) => g.key === groupKey) || SETUP_GROUPS[0];
   const activeTab = group.tabs.find((t) => t.key === tabKey) || group.tabs[0];
 
-  const goToSetupHome = () => navigate('/setup');
   const goToTab = (gKey: string, tKey: string) => navigate(`/setup/${gKey}/${tKey}`);
   const goToGroup = (gKey: string) => {
     const g = SETUP_GROUPS.find((x) => x.key === gKey) || group;
-    const t = g.tabs[0];
-    navigate(`/setup/${gKey}/${t.key}`);
+    navigate(`/setup/${gKey}/${g.tabs[0].key}`);
   };
+
   return (
-    <div className="animate-fadeIn space-y-3.5">
+    <div className="setup-refresh setup-detail animate-fadeIn space-y-4 setup-cute-page">
+      <div className="setup-detail-hero">
+        <button
+          onClick={() => navigate('/setup')}
+          className="setup-back-btn"
+          aria-label="Back to setup"
+        >
+          ← Setup
+        </button>
+        <div className="setup-detail-hero__body">
+          <span className="setup-detail-hero__icon">{group.icon}</span>
+          <div className="min-w-0">
+            <p className="setup-detail-hero__crumb">Setup / {group.label}</p>
+            <h1 className="setup-detail-hero__title">{group.label}</h1>
+            <p className="setup-detail-hero__subtitle">{group.desc}</p>
+          </div>
+        </div>
+        <div className="setup-detail-hero__meta">
+          <strong>{group.tabs.length}</strong>
+          <span>Sections</span>
+        </div>
+      </div>
+
       <SessionBanner />
 
       <div className="flex flex-wrap items-center gap-2 overflow-x-auto pb-1">
@@ -37,10 +54,8 @@ export default function SetupDetailPage() {
           <button
             key={g.key}
             onClick={() => goToGroup(g.key)}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-all shadow-sm whitespace-nowrap ${
-              g.key === group.key
-                ? 'bg-gradient-to-r from-sky-500 to-indigo-500 text-white border-transparent shadow-sky-200/60'
-                : 'bg-white border-slate-200 text-slate-600 hover:border-sky-300 hover:bg-sky-50'
+            className={`setup-nav-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-all shadow-sm whitespace-nowrap ${
+              g.key === group.key ? 'is-active' : ''
             }`}
           >
             <span>{g.icon}</span>
@@ -54,10 +69,8 @@ export default function SetupDetailPage() {
           <button
             key={t.key}
             onClick={() => goToTab(group.key, t.key)}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all whitespace-nowrap ${
-              t.key === activeTab.key
-                ? 'bg-sky-500 text-white border-sky-500 shadow-sm shadow-sky-200'
-                : 'bg-white border-slate-200 text-slate-600 hover:border-sky-300 hover:bg-sky-50'
+            className={`setup-tab-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all whitespace-nowrap ${
+              t.key === activeTab.key ? 'is-active' : ''
             }`}
           >
             <span>{t.icon}</span>
@@ -66,7 +79,7 @@ export default function SetupDetailPage() {
         ))}
       </div>
 
-      <Panel>
+      <Panel className="setup-content-panel">
         <div className="p-4">
           <Suspense fallback={<Spinner />}>
             <TabBody group={group} tab={activeTab} />
@@ -148,12 +161,11 @@ function TabBody({ group, tab }: { group: AnyGroup; tab: any }) {
 function SessionBanner() {
   const { currentYear, allYears, loading, setCurrent, refresh } = useActiveAcademicYear();
   const navigate = useNavigate();
-  const inp = themeInputCls(THEMES.sky);
   const [busy, setBusy] = useState(false);
 
   if (loading) {
     return (
-      <Panel className="p-4">
+      <Panel className="setup-session-panel p-4">
         <div className="flex items-center gap-3">
           <div className="w-11 h-11 rounded-2xl bg-slate-100 animate-pulse shrink-0" />
           <div className="flex-1 space-y-2">
@@ -167,7 +179,7 @@ function SessionBanner() {
 
   if (!currentYear) {
     return (
-      <Panel className="p-4">
+      <Panel className="setup-session-panel p-4">
         <div className="flex flex-wrap items-center gap-3">
           <span className="w-11 h-11 rounded-2xl bg-gradient-to-br from-rose-400 to-rose-500 text-white flex items-center justify-center text-xl shadow-md shrink-0">
             📅
@@ -194,7 +206,7 @@ function SessionBanner() {
   const hasChoices = allYears.length > 1;
 
   return (
-    <Panel className="p-4">
+    <Panel className="setup-session-panel p-4">
       <div className="flex flex-wrap items-center gap-3">
         <span
           className={`w-11 h-11 rounded-2xl text-white flex items-center justify-center text-xl shadow-md shrink-0 ${
@@ -226,9 +238,12 @@ function SessionBanner() {
                 const id = Number(e.target.value);
                 try {
                   setBusy(true);
-                  await setCurrent(allYears.find(y=>y.id===id)!);
+                  // Save the running session server-side; a local-only change
+                  // is undone by refresh() (and by every other page).
+                  await academicYears.update(id, { is_current: true });
+                  setCurrent(allYears.find((y) => y.id === id)!);
                   toast.success('Session updated');
-                  refresh();
+                  await refresh();
                 } catch (err: any) {
                   toast.error(err?.message || 'Failed to switch session');
                 } finally {

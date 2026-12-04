@@ -15,11 +15,12 @@ from .services import VoucherValidationError, validate_voucher_items
 
 class ChartOfAccountSerializer(serializers.ModelSerializer):
     children = serializers.SerializerMethodField()
+    parent_name = serializers.CharField(source='parent.name', read_only=True, allow_null=True)
 
     class Meta:
         model = ChartOfAccount
         fields = [
-            'id', 'name', 'code', 'account_type', 'parent', 'parent',
+            'id', 'name', 'code', 'account_type', 'parent', 'parent_name',
             'is_group', 'description', 'opening_balance', 'is_active',
             'created_at', 'updated_at', 'children',
         ]
@@ -36,14 +37,16 @@ class VoucherItemSerializer(serializers.ModelSerializer):
     voucher = serializers.PrimaryKeyRelatedField(
         queryset=Voucher.objects.all(), required=False
     )
+    account_name = serializers.CharField(source='account.name', read_only=True, default='')
+    account_code = serializers.CharField(source='account.code', read_only=True, default='')
 
     class Meta:
         model = VoucherItem
         fields = [
-            'id', 'voucher', 'account', 'debit', 'credit',
+            'id', 'voucher', 'account', 'account_name', 'account_code', 'debit', 'credit',
             'narration', 'student',
         ]
-        read_only_fields = ['id']
+        read_only_fields = ['id', 'account_name', 'account_code']
 
     def validate(self, attrs):
         debit = attrs.get('debit', 0) or 0
@@ -61,17 +64,46 @@ class VoucherItemSerializer(serializers.ModelSerializer):
 
 class VoucherSerializer(serializers.ModelSerializer):
     items = VoucherItemSerializer(many=True, read_only=True)
+    total_debit = serializers.SerializerMethodField()
+    total_credit = serializers.SerializerMethodField()
+    payment_method = serializers.SerializerMethodField()
+    created_by_name = serializers.CharField(source='created_by.get_full_name', read_only=True, default='')
 
     class Meta:
         model = Voucher
         fields = [
-            'id', 'voucher_no', 'voucher_type', 'date', 'fiscal_year',
-            'description', 'total_amount', 'status', 'created_by',
+            'id', 'voucher_no', 'voucher_type', 'date', 'date_bs', 'fiscal_year',
+            'description', 'total_amount', 'total_debit', 'total_credit', 'payment_method', 'status', 'created_by', 'created_by_name',
             'approved_by', 'ref_no', 'created_at', 'updated_at', 'items',
         ]
         read_only_fields = [
-            'voucher_no', 'created_by', 'created_at', 'updated_at', 'items',
+            'voucher_no', 'created_by', 'created_by_name', 'created_at', 'updated_at', 'items', 'total_debit', 'total_credit', 'payment_method',
         ]
+
+    def get_total_debit(self, obj):
+        items = getattr(obj, '_prefetched_objects_cache', {}).get('items')
+        seq = items if items is not None else obj.items.all()
+        return sum((i.debit or 0) for i in seq)
+
+    def get_total_credit(self, obj):
+        items = getattr(obj, '_prefetched_objects_cache', {}).get('items')
+        seq = items if items is not None else obj.items.all()
+        return sum((i.credit or 0) for i in seq)
+
+    def get_payment_method(self, obj):
+        parts = [obj.description or '', obj.ref_no or '']
+        items = getattr(obj, '_prefetched_objects_cache', {}).get('items')
+        seq = items if items is not None else obj.items.all()
+        for it in seq:
+            try:
+                parts.append(it.account.name or '')
+            except Exception:
+                pass
+        text = ' '.join(parts).lower()
+        for key, label in [('esewa','eSewa'), ('khalti','Khalti'), ('fonepay','FonePay'), ('connectips','ConnectIPS'), ('cheque','Cheque'), ('bank','Bank'), ('cash','Cash')]:
+            if key in text:
+                return label
+        return '' 
 
     @transaction.atomic
     def create(self, validated_data):
@@ -130,23 +162,38 @@ class VoucherWriteSerializer(serializers.ModelSerializer):
 
 
 class LedgerReportSerializer(serializers.ModelSerializer):
+    # The ledger table renders code/name, but the raw FK only exposes an id.
+    # Expose the account details so ledger, cash book and print pages show
+    # real values instead of '?' / a bare number.
+    account_code = serializers.CharField(source='account.code', read_only=True)
+    account_name = serializers.CharField(source='account.name', read_only=True)
+    account_type = serializers.CharField(source='account.account_type', read_only=True)
+    fiscal_year_name = serializers.SerializerMethodField()
+
     class Meta:
         model = LedgerReport
         fields = [
-            'id', 'account', 'fiscal_year', 'opening_balance',
+            'id', 'account', 'account_code', 'account_name', 'account_type',
+            'fiscal_year', 'fiscal_year_name', 'opening_balance',
             'total_debit', 'total_credit', 'closing_balance', 'last_updated',
         ]
         read_only_fields = [
-            'id', 'opening_balance', 'total_debit', 'total_credit',
-            'closing_balance', 'last_updated',
+            'id', 'account_code', 'account_name', 'account_type',
+            'fiscal_year_name', 'opening_balance', 'total_debit',
+            'total_credit', 'closing_balance', 'last_updated',
         ]
+
+    def get_fiscal_year_name(self, obj):
+        return obj.fiscal_year.name if obj.fiscal_year else ''
 
 
 class BankReconciliationSerializer(serializers.ModelSerializer):
+    account_name = serializers.CharField(source='account.name', read_only=True)
+
     class Meta:
         model = BankReconciliation
         fields = [
-            'id', 'account', 'statement_date', 'bank_balance',
+            'id', 'account', 'account_name', 'statement_date', 'bank_balance',
             'book_balance', 'difference', 'is_reconciled',
             'reconciled_date', 'notes', 'created_at',
         ]

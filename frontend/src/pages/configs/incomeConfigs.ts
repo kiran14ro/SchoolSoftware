@@ -88,14 +88,17 @@ function makeIncomeConfig(title: string, subtitle: string, opts?: { defaultParam
   };
 }
 
+// Keep in sync with Income.SOURCE_TYPE_CHOICES in backend/apps/income/models.py.
 const DONATION_SOURCE_TYPES = [
-  { label: '🧑‍🤝‍🧑 Individual Donor', value: 'Individual' },
   { label: '🤝 Donor', value: 'Donor' },
+  { label: '👨‍👩‍👧 Parent', value: 'Parent' },
   { label: '🏢 Organization', value: 'Organization' },
   { label: '🎗️ Sponsor', value: 'Sponsor' },
   { label: '🏛️ Government', value: 'Government' },
-  { label: '👨‍👩‍👧 Parent', value: 'Parent' },
-  { label: '🎓 Alumni', value: 'Alumni' },
+  { label: '🎓 Student', value: 'Student' },
+  { label: '🏦 Bank', value: 'Bank' },
+  { label: '🏠 Tenant', value: 'Tenant' },
+  { label: '🧾 Customer', value: 'Customer' },
   { label: 'Other', value: 'Other' },
 ];
 
@@ -109,6 +112,7 @@ export const donationConfig: PageConfig = {
   searchFields: ['income_no', 'title', 'payer_name', 'source_name', 'reference_number'],
   fields: [
     { name: 'date_bs', label: 'Date', type: 'nepali-date', required: true, adField: 'date' },
+    { name: 'category', label: 'Donation Category', type: 'search-dropdown', required: true, apiOptions: CATEGORY_OPTIONS },
     { name: 'source_type', label: 'Donor Type', type: 'dropdown', options: DONATION_SOURCE_TYPES, defaultValue: 'Donor' },
     { name: 'source_name', label: 'Donor Name', type: 'text', required: true, placeholder: 'e.g. Mr. Hari Sharma' },
     { name: 'title', label: 'Purpose / Donation For', type: 'text', required: true, placeholder: 'e.g. Library books, scholarship fund...' },
@@ -125,13 +129,15 @@ export const donationConfig: PageConfig = {
     { key: 'date_bs', label: 'Date (BS)' },
     { key: 'source_name', label: 'Donor' },
     { key: 'source_type', label: 'Donor Type', type: 'badge', badgeColors: {
-      Individual: 'bg-sky-100 text-sky-700',
       Donor: 'bg-rose-100 text-rose-700',
+      Parent: 'bg-emerald-100 text-emerald-700',
       Organization: 'bg-violet-100 text-violet-700',
       Sponsor: 'bg-amber-100 text-amber-700',
       Government: 'bg-blue-100 text-blue-700',
-      Parent: 'bg-emerald-100 text-emerald-700',
-      Alumni: 'bg-cyan-100 text-cyan-700',
+      Student: 'bg-sky-100 text-sky-700',
+      Bank: 'bg-indigo-100 text-indigo-700',
+      Tenant: 'bg-teal-100 text-teal-700',
+      Customer: 'bg-cyan-100 text-cyan-700',
       Other: 'bg-gray-100 text-gray-600',
     } },
     { key: 'title', label: 'Purpose' },
@@ -148,7 +154,7 @@ export const donationConfig: PageConfig = {
 
 export const otherIncomeConfig = makeIncomeConfig('Other Income', 'Auto-posted miscellaneous income from system collections — no manual entry needed', { readOnly: true });
 
-export const admissionIncomeConfig = makeIncomeConfig('Admission Income', 'Auto-posted from fee collection when students pay admission fees — no manual entry needed', { defaultParams: { category_code: ['ADMISSION_FEE', 'APPLICATION_FEE', 'REGISTRATION_FEE', 'SALE_FORMS'] }, readOnly: true });
+export const admissionIncomeConfig = makeIncomeConfig('Admission Income', 'Auto-posted from fee collection when students pay admission fees — no manual entry needed', { defaultParams: { category__code: ['ADMISSION_FEE', 'APPLICATION_FEE', 'REGISTRATION_FEE', 'SALE_FORMS'] }, readOnly: true });
 export const transportIncomeConfig: PageConfig = {
   title: 'Transport Income',
   subtitle: 'Auto-posted transport fee collections — no manual entry needed',
@@ -157,7 +163,7 @@ export const transportIncomeConfig: PageConfig = {
   cute: true,
   readOnly: true,
   endpoint: '/income/transactions/',
-  defaultParams: { category_code: 'TRANSPORT_FEE' },
+  defaultParams: { category__code: 'TRANSPORT_FEE' },
   searchFields: ['income_no', 'title', 'payer_name', 'source_name', 'student_name', 'reference_number'],
   fields: [
     { name: 'date_bs', label: 'Date', type: 'nepali-date', required: true, adField: 'date' },
@@ -194,7 +200,7 @@ export const hostelIncomeConfig: PageConfig = {
   cute: true,
   readOnly: true,
   endpoint: '/income/transactions/',
-  defaultParams: { category_code: 'HOSTEL_FEE' },
+  defaultParams: { category__code: 'HOSTEL_FEE' },
   searchFields: ['income_no', 'title', 'payer_name', 'source_name', 'student_name', 'reference_number'],
   fields: [
     { name: 'date_bs', label: 'Date', type: 'nepali-date', required: true, adField: 'date' },
@@ -229,7 +235,10 @@ export const hostelIncomeConfig: PageConfig = {
     { name: 'payment_method', label: 'Payment Method', type: 'dropdown', options: PAYMENT_METHODS },
   ],
 };
+// Backend custom fallback reads `category_code` (single underscore). Sending
+// `category__code[]` is silently ignored by django-filter, so these pages used
+// to show every income transaction instead of only their own category.
 export const libraryIncomeConfig = makeIncomeConfig('Library Income', 'Auto-posted library fee and fine collections — no manual entry needed', { defaultParams: { category_code: ['LIBRARY_FEE', 'LIBRARY_FINE'] }, readOnly: true });
-export const certificateChargeConfig = makeIncomeConfig('Certificate Charges', 'Auto-posted certificate issuance collections — no manual entry needed', { defaultParams: { category_code: 'CERTIFICATE_CHARGE' }, readOnly: true });
+export const certificateChargeConfig = makeIncomeConfig('Certificate Charges', 'Auto-posted certificate issuance collections — no manual entry needed', { defaultParams: { category__code: 'CERTIFICATE_CHARGE' }, readOnly: true });
 export const fineCollectionConfig = makeIncomeConfig('Fine Collection', 'Auto-posted fine collections (late fee, library fine, etc.) — no manual entry needed', { defaultParams: { category_code: ['LATE_FEE', 'LIBRARY_FINE'] }, readOnly: true });
 export const miscIncomeConfig = makeIncomeConfig('Miscellaneous Income', 'Auto-posted other income from system collections — no manual entry needed', { defaultParams: { category_code: ['MISC', 'OTHER', 'INTEREST', 'RENTAL', 'EVENT'] }, readOnly: true });

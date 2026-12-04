@@ -1,11 +1,14 @@
+from pathlib import Path
+
 from django.contrib import admin
-from django.urls import path, include
+from django.urls import path, re_path, include
 from django.conf import settings
 from django.conf.urls.static import static
-from django.http import JsonResponse
+from django.http import FileResponse, JsonResponse
+from django.views.generic import TemplateView
 
 def health(request):
-    """Unauthenticated liveness probe for Docker/nginx monitoring."""
+    """Unauthenticated liveness probe for Docker/nginx/Render monitoring."""
     return JsonResponse({'status': 'ok'})
 
 
@@ -42,8 +45,19 @@ def api_root(request):
         'frontend': settings.FRONTEND_URL,
     })
 
+
+FRONTEND_INDEX = Path(settings.BASE_DIR) / 'frontend_dist' / 'index.html'
+
+
+def root(request):
+    """Serve the React app when it is bundled, otherwise the API index."""
+    if FRONTEND_INDEX.exists():
+        return FileResponse(FRONTEND_INDEX.open('rb'), content_type='text/html')
+    return api_root(request)
+
+
 urlpatterns = [
-    path('', api_root, name='api_root'),
+    path('', root, name='api_root'),
     path('health/', health, name='health'),
     path('admin/', admin.site.urls),
     path('api/auth/', include('apps.accounts.urls')),
@@ -73,3 +87,14 @@ urlpatterns = [
 
 if settings.DEBUG:
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+
+# Bundled React build (Render image): unknown non-API paths render the SPA.
+# Deep links such as /students or /login therefore survive a page refresh.
+if FRONTEND_INDEX.exists():
+    urlpatterns += [
+        re_path(
+            r'^(?!api/|admin/|static/|media/|health/).*$',
+            TemplateView.as_view(template_name='index.html'),
+            name='spa',
+        ),
+    ]

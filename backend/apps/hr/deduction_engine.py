@@ -98,13 +98,19 @@ def statutory_lines(structure, basic, total_allowances, gross, ctx=None,
     for code, label, attr, account_code in STATUTORY_RULES:
         if code in skip_codes:
             continue
+        # The catalogue row is the switch the Deductions screen exposes. If an
+        # administrator deactivates PF there, the structure's fallback must not
+        # keep charging it behind their back.
+        row = _catalogue_row(code, ctx)
+        if row is not None and not row.is_active:
+            continue
         percent = Decimal(getattr(structure, attr, 0) or 0)
         if percent <= 0:
             continue
         out.append(_line(
             label, q(basic) * percent / 100, 'statutory',
             code=code, category='statutory', account_code=account_code,
-            deduction=_catalogue_id(code, ctx),
+            deduction=row.id if row is not None else None,
         ))
     return out
 
@@ -569,14 +575,13 @@ def manual_lines(employee, year, month, basic=None, total_allowances=None,
 # Composition
 # --------------------------------------------------------------------------
 
-def _catalogue_id(code, ctx=None):
+def _catalogue_row(code, ctx=None):
+    """One catalogue row by code, from the prefetch when a ctx is available."""
     if ctx is not None:
-        row = ctx.catalogue.get(code)
-        return row.id if row is not None else None
+        return ctx.catalogue.get(code)
     from .models import Deduction
 
-    row = Deduction.objects.filter(code=code).values_list('id', flat=True).first()
-    return row
+    return Deduction.objects.filter(code=code).first()
 
 
 def compute(employee, structure, year, month, academic_year=None,

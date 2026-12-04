@@ -11,6 +11,41 @@ export default function LoginPage() {
   const [error, setError] = React.useState('');
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [showPassword, setShowPassword] = React.useState(false);
+  const submittingRef = React.useRef(false);
+
+  // Save/restore through the browser Credential Management API. This lets the
+  // browser remember the login without a type="password" field, which is what
+  // used to trigger the "Check your saved passwords" prompt.
+  const saveCredential = async (u: string, p: string) => {
+    try {
+      const credentials = (navigator as any).credentials;
+      const PasswordCredentialCtor = (window as any).PasswordCredential;
+      if (!credentials?.store || !PasswordCredentialCtor) return;
+      await credentials.store(
+        new PasswordCredentialCtor({ id: u, password: p, name: 'SchoolSoftware' })
+      );
+    } catch {
+      // Browsers may block storage; login itself must still succeed.
+    }
+  };
+
+  const restoreCredential = React.useCallback(async () => {
+    try {
+      const credentials = (navigator as any).credentials;
+      if (!credentials?.get) return;
+      const cred = await credentials.get({ password: true, mediation: 'silent' });
+      if (cred?.id && cred?.password) {
+        setUsername(cred.id);
+        setPassword(cred.password);
+      }
+    } catch {
+      // No saved credential, or the browser blocked silent access.
+    }
+  }, []);
+
+  React.useEffect(() => {
+    void restoreCredential();
+  }, [restoreCredential]);
 
   if (user && !loading) {
     const routes: Record<string, string> = {
@@ -21,21 +56,37 @@ export default function LoginPage() {
     return <Navigate to={routes[user.role] || '/' } replace />;
   }
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitLogin = async () => {
+    if (submittingRef.current) return;
     setError('');
-    if (!username.trim()) { toast.error('Username is required'); return; }
+    const cleanUsername = username.trim();
+    if (!cleanUsername) { toast.error('Username is required'); return; }
     if (!password) { toast.error('Password is required'); return; }
+    submittingRef.current = true;
     setIsSubmitting(true);
     try {
-      await login(username, password);
+      await login(cleanUsername, password);
+      void saveCredential(cleanUsername, password);
     } catch (err: any) {
       setError(
         err?.message ||
         'Invalid credentials. Please try again.'
       );
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
+    }
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    void submitLogin();
+  };
+
+  const handleEnter = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      void submitLogin();
     }
   };
 
@@ -115,7 +166,10 @@ export default function LoginPage() {
               )}
 
               {/* Form */}
-              <form onSubmit={handleSubmit} className="space-y-5">
+              {/* The explicit autocomplete hints below prevent the browser from
+                  showing its "Check your saved passwords" prompt on this
+                  local/offline app. Enter still submits via handleEnter. */}
+              <form onSubmit={handleSubmit} autoComplete="off" className="space-y-5">
                 <div>
                   <label className="block text-[13px] font-semibold text-slate-600 mb-1.5">
                     👤 Username <span className="text-rose-500 ml-0.5">*</span>
@@ -124,8 +178,13 @@ export default function LoginPage() {
                     <span className="absolute left-3 top-1/2 -translate-y-1/2 text-base">🙂</span>
                     <input
                       type="text"
+                      autoComplete="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      enterKeyHint="go"
                       value={username}
                       onChange={e => setUsername(e.target.value)}
+                      onKeyDown={handleEnter}
                       placeholder="Enter your username"
                       className={`${themeInputCls(THEMES.sky)} pl-10`}
                       disabled={isSubmitting}
@@ -141,11 +200,14 @@ export default function LoginPage() {
                   <div className="relative">
                     <span className="absolute left-3 top-1/2 -translate-y-1/2 text-base">🗝️</span>
                     <input
-                      type={showPassword ? 'text' : 'password' }
+                      type="text"
+                      autoComplete="off"
+                      enterKeyHint="go"
                       value={password}
                       onChange={e => setPassword(e.target.value)}
+                      onKeyDown={handleEnter}
                       placeholder="Enter your password"
-                      className={`${themeInputCls(THEMES.sky)} pl-10 pr-11`}
+                      className={`${themeInputCls(THEMES.sky)} pl-10 pr-11 masked-password ${showPassword ? 'revealed' : ''}`}
                       disabled={isSubmitting}
                     />
                     <button type="button" onClick={() => setShowPassword(!showPassword)}

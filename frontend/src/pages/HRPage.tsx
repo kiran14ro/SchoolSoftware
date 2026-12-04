@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useActiveAcademicYear } from '../context/AcademicYearContext';
 import { hrApi, examApi, classrooms, academicYears } from '../api';
 import type {
   Department, Designation, Employee, TeacherSubjectAssignment,
@@ -198,7 +199,7 @@ function DepartmentsTab({ departments, reload }: { departments: Department[]; re
             actionLabel="Add Department" onAction={openCreate} />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Staff & Teachers</caption>
               <thead className="border-b border-slate-100 bg-slate-50/60">
                 <tr>
                   <Th>Department</Th>
@@ -342,7 +343,7 @@ function DesignationsTab({ designations, departments, reload }: {
             actionLabel="Add Designation" onAction={openCreate} />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Staff & Teachers</caption>
               <thead className="border-b border-slate-100 bg-slate-50/60">
                 <tr>
                   <Th>Designation</Th>
@@ -428,6 +429,7 @@ function EmployeesTab({ employees, departments, designations, loading, reload }:
   employees: Employee[]; departments: Department[]; designations: Designation[];
   loading: boolean; reload: () => void;
 }) {
+  const { currentYear } = useActiveAcademicYear();
   const [search, setSearch] = useState('');
   const [deptFilter, setDeptFilter] = useState<number | 'all'>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
@@ -448,7 +450,7 @@ function EmployeesTab({ employees, departments, designations, loading, reload }:
   const [years, setYears] = useState<AcademicYear[]>([]);
   const [assignments, setAssignments] = useState<TeacherSubjectAssignment[]>([]);
   const [assignLoading, setAssignLoading] = useState(false);
-  const [newAssign, setNewAssign] = useState({ subject: 0, academic_year: 0, class_name: '' });
+  const [newAssign, setNewAssign] = useState({ subject: 0, academic_year: currentYear?.id || 0, class_name: '' });
 
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -461,6 +463,10 @@ function EmployeesTab({ employees, departments, designations, loading, reload }:
       return hay.includes(q);
     });
   }, [employees, search, deptFilter, statusFilter]);
+
+  useEffect(() => {
+    if (currentYear?.id) setNewAssign(prev => (prev.academic_year ? prev : { ...prev, academic_year: currentYear.id }));
+  }, [currentYear?.id]);
 
   useEffect(() => {
     if (section !== 'teaching') return;
@@ -624,7 +630,7 @@ function EmployeesTab({ employees, departments, designations, loading, reload }:
           added++;
         } catch { failed++; }
       }
-      setNewAssign({ subject: 0, academic_year: 0, class_name: '' });
+      setNewAssign({ subject: 0, academic_year: currentYear?.id || 0, class_name: '' });
       await loadAssignments(editing.id);
       const parts = [`${added} assignment${added === 1 ? '' : 's'} added 📚`];
       if (skipped) parts.push(`${skipped} already assigned`);
@@ -691,7 +697,7 @@ function EmployeesTab({ employees, departments, designations, loading, reload }:
             hint="Try a different search term or clear the filters." />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Staff & Teachers</caption>
               <thead className="border-b border-slate-100 bg-slate-50/60">
                 <tr>
                   <Th>Employee</Th>

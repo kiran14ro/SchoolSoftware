@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
-import { rbacApi, backupApi } from '../api';
+import { rbacApi, backupApi, legacyBackupApi } from '../api';
 import DeleteConfirmModal from '../components/DeleteConfirmModal';
 import {
   THEMES, type Theme, PageHeader, StatCard, TabCards, Panel, SectionTitle,
@@ -32,6 +32,9 @@ export default function SettingsPage() {
   const [permissions, setPermissions] = useState<any[]>([]);
   const [users, setUsers] = useState<any[]>([]);
   const [backups, setBackups] = useState<any[]>([]);
+  const [legacyFiles, setLegacyFiles] = useState<{ name: string; size: number; modified: string; folder: string }[]>([]);
+  const [legacyFile, setLegacyFile] = useState('');
+  const [restoringLegacy, setRestoringLegacy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [roleName, setRoleName] = useState('');
@@ -47,7 +50,13 @@ export default function SettingsPage() {
       if (tab === 'roles') { const r = await rbacApi.roles.list(); setRoles(r.data.results || []); }
       else if (tab === 'permissions') { const r = await rbacApi.permissions.list(); setPermissions(r.data.results || []); }
       else if (tab === 'users') { const r = await rbacApi.users.list(); setUsers(r.data.results || []); }
-      else if (tab === 'backup') { const r = await backupApi.list(); setBackups(r.data.results || []); }
+      else if (tab === 'backup') {
+        const [r, lr] = await Promise.all([backupApi.list(), legacyBackupApi.list()]);
+        setBackups(r.data.results || []);
+        const files = lr.data.files || [];
+        setLegacyFiles(files);
+        setLegacyFile(prev => prev || files[0]?.name || '');
+      }
     } catch (err: any) { toast.error(err?.response?.data?.detail || 'Failed to load'); }
     finally { setLoading(false); }
   };
@@ -97,6 +106,21 @@ export default function SettingsPage() {
     catch (err: any) { toast.error(err?.response?.data?.detail || 'Restore failed'); }
   };
 
+  const restoreLegacy = async () => {
+    if (!legacyFile) { toast.error('Backup file selection garanu hos.'); return; }
+    if (!confirm(`"${legacyFile}" restore garna chahanchha? Halo data overwrite hunecha.`)) return;
+    setRestoringLegacy(true);
+    try {
+      const r = await legacyBackupApi.restore(legacyFile);
+      toast.success(r.data.detail || 'Restore completed');
+      setTimeout(() => window.location.reload(), 1200);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail || 'Restore failed');
+    } finally {
+      setRestoringLegacy(false);
+    }
+  };
+
   const downloadBackup = async (id: number) => {
     try {
       const res = await backupApi.download(id);
@@ -128,7 +152,7 @@ export default function SettingsPage() {
   return (
     <div className="animate-fadeIn space-y-3.5">
       {/* ==================== HEADER ==================== */}
-      <PageHeader dense theme={theme} emoji="⚙️" title="Settings"
+      <PageHeader dense theme={theme} emoji="⚙️" title="System Settings"
         subtitle="Roles, permissions, users & database backups — all in one happy place 💙"
         badge={{ emoji: '📚', value: loading ? '—' : activeCount, label: TABS.find(t => t.key === tab)?.label || 'Total' }} />
 
@@ -164,7 +188,7 @@ export default function SettingsPage() {
                 actionLabel="New Role" onAction={() => { setEditingRole(null); setRoleName(''); setShowForm(true); }} />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 System Settings</caption>
                   <thead className="border-b border-slate-100 bg-slate-50/60">
                     <tr>
                       <Th className="w-12">#</Th>
@@ -226,7 +250,7 @@ export default function SettingsPage() {
                 hint="Permissions are generated from the installed modules." />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 System Settings</caption>
                   <thead className="border-b border-slate-100 bg-slate-50/60">
                     <tr>
                       <Th className="w-12">#</Th>
@@ -277,7 +301,7 @@ export default function SettingsPage() {
                 hint="User accounts are created by your system administrator." />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 System Settings</caption>
                   <thead className="border-b border-slate-100 bg-slate-50/60">
                     <tr>
                       <Th>User</Th>
@@ -325,6 +349,33 @@ export default function SettingsPage() {
                 label={creatingBackup ? 'Creating…' : 'New Backup'} />
             } />
 
+          {/* Old on-disk dumps (the "previous database") */}
+          <Panel>
+            <div className="space-y-2.5">
+              <div>
+                <p className="font-bold text-slate-700">♻️ Restore old database</p>
+                <p className="text-[11px] text-slate-400">
+                  Pick an old backup file from the server and restore it. Current data will be overwritten.
+                </p>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <select className={inp} value={legacyFile}
+                  onChange={e => setLegacyFile(e.target.value)} disabled={restoringLegacy}>
+                  {legacyFiles.length === 0 && <option value="">No old backup files found</option>}
+                  {legacyFiles.map(f => (
+                    <option key={f.name} value={f.name}>
+                      {f.name} — {(f.size / 1048576).toFixed(1)} MB · {f.folder}
+                    </option>
+                  ))}
+                </select>
+                <button onClick={restoreLegacy} disabled={restoringLegacy || !legacyFile}
+                  className="px-4 py-2 text-xs font-bold rounded-xl text-white bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 disabled:opacity-50 transition-colors shrink-0">
+                  {restoringLegacy ? 'Restoring…' : '♻️ Restore old data'}
+                </button>
+              </div>
+            </div>
+          </Panel>
+
           <Panel>
             {loading ? (
               <LoadingState theme={theme} label="Loading backups…" />
@@ -334,7 +385,7 @@ export default function SettingsPage() {
                 actionLabel={creatingBackup ? 'Creating…' : 'New Backup'} onAction={createBackup} />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 System Settings</caption>
                   <thead className="border-b border-slate-100 bg-slate-50/60">
                     <tr>
                       <Th>Name</Th>

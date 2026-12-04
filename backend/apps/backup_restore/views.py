@@ -1,8 +1,14 @@
 import json
 import os
+import re
+from datetime import datetime
+from io import StringIO
 
+from django.apps import apps
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.management import call_command
+from django.db import transaction
 from django.http import FileResponse
 from django.utils import timezone
 from django.utils.decorators import method_decorator
@@ -22,6 +28,125 @@ from .services import (
     restore_database,
     should_run_auto_backup,
 )
+
+
+# Only full `dumpdata` backups are restorable on their own.  Partial dumps
+# (e.g. financials-only files) reference IDs that are not in the dump.
+LEGACY_NAME_RE = re.compile(r'^backup_[A-Za-z0-9_.-]*\.json$')
+
+
+def legacy_backup_dirs():
+    """Directories holding raw ``dumpdata`` JSON files."""
+    return [
+        os.path.join(settings.BACKUP_ROOT, 'backups'),
+        os.path.join(settings.BASE_DIR, 'backups'),
+    ]
+
+
+def find_legacy_file(filename):
+    for directory in legacy_backup_dirs():
+        path = os.path.join(directory, filename)
+        if os.path.isfile(path):
+            return path
+    return None
+
+
+def list_legacy_backups():
+    files = []
+    seen = set()
+    for directory in legacy_backup_dirs():
+        if not os.path.isdir(directory):
+            continue
+        folder = os.path.relpath(directory, settings.BASE_DIR)
+        for name in os.listdir(directory):
+            if name in seen or not LEGACY_NAME_RE.match(name):
+                continue
+            path = os.path.join(directory, name)
+            if not os.path.isfile(path):
+                continue
+            seen.add(name)
+            stat = os.stat(path)
+            files.append({
+                'name': name,
+                'size': stat.st_size,
+                'folder': folder,
+                'modified': datetime.fromtimestamp(stat.st_mtime).isoformat(),
+            })
+    return sorted(files, key=lambda item: item['modified'], reverse=True)
+
+
+class LegacyBackupView(APIView):
+    """List and restore the raw ``backup_*.json`` dumps from disk."""
+
+    permission_classes = [IsAuthenticated, IsAdminUser]
+
+    def get(self, request):
+        return Response({'files': list_legacy_backups()})
+
+    def post(self, request):
+        filename = str(request.data.get('filename') or '')
+        if not LEGACY_NAME_RE.match(filename):
+            return Response(
+                {'detail': 'Invalid backup filename.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        path = find_legacy_file(filename)
+        if not path:
+            return Response(
+                {'detail': 'Backup file not found.'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        with open(path, encoding='utf-8') as fixture_file:
+            fixtures = json.load(fixture_file)
+        models = {
+            obj.get('model') for obj in fixtures
+            if isinstance(obj, dict) and obj.get('model')
+        }
+        # A "full" dump contains students; a financial-only dump is layered on
+        # top of an existing database instead of replacing it.
+        is_full = 'students.student' in models
+        if not is_full and not apps.get_model('students', 'Student').objects.exists():
+            return Response(
+                {'detail': 'Restore a full backup first, then this file.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        output = StringIO()
+        try:
+            # Everything happens in one transaction, so a failure rolls back.
+            # Content types/permissions are recreated by post_migrate, so the
+            # copies inside the dump are skipped.
+            with transaction.atomic():
+                if is_full:
+                    call_command('flush', interactive=False, verbosity=0)
+                call_command(
+                    'loaddata', path, verbosity=0, stdout=output,
+                    exclude=['contenttypes', 'auth.permission'],
+                )
+                # Keep the documented logins working even if the dump had
+                # different passwords.
+                user_model = get_user_model()
+                for username, password in (
+                    ('admin', 'admin123'),
+                    ('accountant', 'accountant123'),
+                ):
+                    user = user_model.objects.filter(username=username).first()
+                    if user:
+                        user.set_password(password)
+                        user.is_active = True
+                        if hasattr(user, 'is_verified'):
+                            user.is_verified = True
+                        user.save()
+        except Exception as exc:  # noqa: BLE001 - surface the DB error to the UI
+            return Response(
+                {'detail': f'Restore failed: {exc}'},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+        return Response({
+            'detail': f'Restored {filename}',
+            'output': output.getvalue()[-1000:],
+        })
 
 
 class BackupViewSet(viewsets.ModelViewSet):

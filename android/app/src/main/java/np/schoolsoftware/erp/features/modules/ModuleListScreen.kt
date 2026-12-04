@@ -1,0 +1,254 @@
+package np.schoolsoftware.erp.features.modules
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ChevronLeft
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import kotlinx.serialization.json.JsonObject
+import np.schoolsoftware.erp.core.LocalApp
+import np.schoolsoftware.erp.core.model.displayValue
+import np.schoolsoftware.erp.core.model.firstNonBlank
+import np.schoolsoftware.erp.core.ui.AppScaffold
+import np.schoolsoftware.erp.core.ui.AppSearchField
+import np.schoolsoftware.erp.core.ui.EmptyState
+import np.schoolsoftware.erp.core.ui.ErrorState
+import np.schoolsoftware.erp.core.ui.LoadingState
+import np.schoolsoftware.erp.core.ui.RecordCard
+import np.schoolsoftware.erp.features.navigation.AppScreen
+
+@Composable
+fun ModuleListScreen(
+    moduleId: String,
+    onBack: () -> Unit,
+    onOpenRecord: (String) -> Unit,
+    onCreate: () -> Unit,
+    onOpenScreen: (AppScreen) -> Unit,
+) {
+    val app = LocalApp.current
+    val module = ModuleCatalog.byId(moduleId)
+    if (module == null) {
+        AppScaffold(title = "Module", onBack = onBack) { padding ->
+            EmptyState(
+                title = "Unknown module",
+                message = "This module is not part of the current app catalog.",
+                modifier = Modifier.padding(padding),
+            )
+        }
+        return
+    }
+
+    var search by remember(module.id) { mutableStateOf("") }
+    var appliedSearch by remember(module.id) { mutableStateOf("") }
+    var page by remember(module.id) { mutableIntStateOf(1) }
+
+    LaunchedEffect(search) {
+        if (search == appliedSearch) return@LaunchedEffect
+        delay(350)
+        appliedSearch = search
+        page = 1
+    }
+
+    val state = androidx.compose.runtime.remember(module.id, page, appliedSearch) {
+        np.schoolsoftware.erp.core.ui.ApiState<np.schoolsoftware.erp.core.model.PageResult>()
+    }
+    LaunchedEffect(module.id, page, appliedSearch, state.reloadKey) {
+        state.loading = true
+        state.error = null
+        try {
+            state.data = app.api.getPage(
+                path = module.endpoint,
+                page = page,
+                pageSize = module.pageSize,
+                search = appliedSearch,
+                query = module.query,
+            )
+        } catch (t: Throwable) {
+            state.error = t.message ?: "Could not load this module."
+        } finally {
+            state.loading = false
+        }
+    }
+
+    AppScaffold(
+        title = module.title,
+        subtitle = state.data?.let { "${it.count} record(s)" } ?: module.group.label,
+        onBack = onBack,
+        actions = {
+            IconButton(onClick = { state.reload() }) {
+                Icon(Icons.Outlined.Refresh, contentDescription = "Refresh")
+            }
+        },
+        floatingActionButton = {
+            if (module.canCreate && !module.readOnly &&
+                ModuleCatalog.canWrite(module.id, app.session.role)
+            ) {
+                ExtendedFloatingActionButton(
+                    onClick = onCreate,
+                    icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
+                    text = { Text("New") },
+                )
+            }
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Spacer(Modifier.height(4.dp))
+            AppSearchField(
+                value = search,
+                onValueChange = { search = it },
+                placeholder = "Search ${module.title.lowercase()}…",
+            )
+            Text(
+                text = module.description.ifBlank { module.group.label },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            when {
+                state.loading -> LoadingState("Loading ${module.title.lowercase()}…")
+                state.error != null -> ErrorState(state.error.orEmpty(), onRetry = { state.reload() })
+                state.data?.items.isNullOrEmpty() -> EmptyState(
+                    title = "No records yet",
+                    message = if (module.readOnly) {
+                        "Nothing has been recorded here yet."
+                    } else {
+                        "Add the first record with the New button."
+                    },
+                )
+                else -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 100.dp),
+                        verticalArrangement = Arrangement.spacedBy(9.dp),
+                    ) {
+                        items(state.data?.items.orEmpty(), key = { item ->
+                            item.firstNonBlank("id", "uuid", "pk", "name") + item.toString().hashCode()
+                        }) { item ->
+                            ModuleRecordRow(module, item) {
+                                val id = item.firstNonBlank("id", "uuid", "pk")
+                                if (id.isNotBlank()) onOpenRecord(id)
+                            }
+                        }
+                        item {
+                            PaginationBar(
+                                page = page,
+                                count = state.data?.count ?: 0,
+                                pageSize = module.pageSize,
+                                hasNext = !state.data?.next.isNullOrBlank(),
+                                onPrevious = { if (page > 1) page -= 1 },
+                                onNext = { page += 1 },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModuleRecordRow(module: ModuleSpec, item: JsonObject, onClick: () -> Unit) {
+    val title = module.titleKeys.firstNotNullOfOrNull { key ->
+        item.displayValue(key).takeIf { it.isNotBlank() }
+    } ?: item.firstNonBlank("name", "title", "full_name").ifBlank {
+        "Record #${item.firstNonBlank("id", "uuid", "pk")}"
+    }
+    val subtitleParts = module.subtitleKeys.mapNotNull { key ->
+        item.displayValue(key).takeIf { it.isNotBlank() }
+    }.distinct().take(3)
+    val badge = item.displayValue("status_display").ifBlank {
+        item.displayValue("status").ifBlank {
+            item.displayValue("payment_mode")
+        }
+    }
+    val leading = when {
+        item.firstNonBlank("admission_no").isNotBlank() -> item.firstNonBlank("admission_no")
+        item.firstNonBlank("invoice_no").isNotBlank() -> item.firstNonBlank("invoice_no")
+        item.firstNonBlank("payment_no").isNotBlank() -> item.firstNonBlank("payment_no")
+        else -> title
+    }
+    RecordCard(
+        title = title,
+        subtitle = subtitleParts.joinToString(" · "),
+        badge = badge,
+        leading = leading,
+        onClick = onClick,
+    )
+}
+
+@Composable
+private fun PaginationBar(
+    page: Int,
+    count: Int,
+    pageSize: Int,
+    hasNext: Boolean,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+) {
+    val totalPages = ((count + pageSize - 1) / pageSize).coerceAtLeast(1)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        OutlinedButton(onClick = onPrevious, enabled = page > 1) {
+            Icon(Icons.Outlined.ChevronLeft, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(4.dp))
+            Text("Prev")
+        }
+        Text(
+            text = "Page $page of $totalPages · $count total",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 8.dp),
+        )
+        OutlinedButton(onClick = onNext, enabled = hasNext) {
+            Text("Next")
+            Spacer(Modifier.width(4.dp))
+            Icon(Icons.Outlined.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp))
+        }
+    }
+}

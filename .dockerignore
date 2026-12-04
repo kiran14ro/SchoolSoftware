@@ -10,3 +10,9 @@
 **/.env.production
 frontend/build*.log
 backend/backups/
+
+# Not needed inside the Render image (APKs other than backend/static are excluded)
+/android/
+/SchoolSoftware.apk
+/backend/frontend_dist/
+/backend/staticfiles/

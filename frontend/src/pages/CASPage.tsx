@@ -274,7 +274,7 @@ function DashboardTab({ ayId, filters, lookups }: { ayId?: number; filters: any;
   ];
 
   return (
-    <div className="animate-fadeIn space-y-3">
+    <div className="animate-fadeIn space-y-3 expense-cute-page">
       {/* Setup Checklist */}
       {lookups.terms.length === 0 && (
         <div className="relative overflow-hidden bg-gradient-to-br from-sky-400 via-indigo-500 to-violet-500 rounded-2xl p-4 text-white shadow-[0_10px_40px_-10px_rgba(99,102,241,0.5)]">
@@ -317,7 +317,7 @@ function DashboardTab({ ayId, filters, lookups }: { ayId?: number; filters: any;
             hint="No student needs support for the selected class, subject & term." />
         ) : (
           <div className="overflow-x-auto">
-            <table className="cute-table w-full text-sm">
+            <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Continuous Assessment</caption>
               <thead className="border-0 bg-transparent">
                 <tr>
                   <Th className="w-12">#</Th>
@@ -392,7 +392,7 @@ function SetupTab({ ayId, lookups }: { ayId?: number; lookups: ReturnType<typeof
     { k: 'frameworks', label: 'Templates / Frameworks', desc: 'Bulk link indicators', emoji: '🧩', icon: LayoutTemplate },
   ];
   return (
-    <div className="animate-fadeIn space-y-3">
+    <div className="animate-fadeIn space-y-3 expense-cute-page">
       <TabCards dense theme={THEMES.sky} cols="grid-cols-2 sm:grid-cols-4"
         tabs={subs.map(s => ({
           key: s.k, label: s.label, desc: s.desc, emoji: s.emoji,
@@ -543,7 +543,7 @@ function RubricSetup({ ayId }: { ayId?: number }) {
             hint="Press “Seed 1–4 defaults” to create the standard four assessment levels." />
         ) : (
           <div className="overflow-x-auto -mx-4 -mb-4">
-            <table className="cute-table w-full text-sm">
+            <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Continuous Assessment</caption>
               <thead className="border-0 bg-transparent">
                 <tr>
                   <Th>Score</Th>
@@ -628,7 +628,7 @@ function IndicatorsSetup({ ayId, lookups }: { ayId?: number; lookups: ReturnType
                 hint="Add e.g. ENG-R-01 (reading), ENG-W-01 (writing), ENG-S-01 (speaking)." />
             ) : (
               <div className="overflow-x-auto -mx-4 -mb-4">
-                <table className="cute-table w-full text-sm">
+                <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Continuous Assessment</caption>
                   <thead className="border-0 bg-transparent">
                     <tr>
                       <Th>Code</Th>
@@ -955,7 +955,7 @@ function EntryTab({ ayId, lookups }: { ayId?: number; lookups: ReturnType<typeof
   };
 
   return (
-    <div className="animate-fadeIn space-y-3">
+    <div className="animate-fadeIn space-y-3 expense-cute-page">
       <Panel>
         <div className="p-3 flex items-end gap-2 flex-wrap">
           <div className="w-36"><label className={LABEL}>🏫 Class *</label>
@@ -1140,7 +1140,7 @@ function EntryTab({ ayId, lookups }: { ayId?: number; lookups: ReturnType<typeof
               hint="Enrol students in this class to record their marks." />
           ) : (
           <div className="overflow-x-auto max-h-[60vh] overflow-y-auto">
-            <table className="w-full text-[11px] min-w-[720px] border-collapse">
+            <table className="cute-table w-full text-[11px] min-w-[720px] border-collapse"><caption className="cute-caption">📋 Continuous Assessment</caption>
               <thead className="sticky top-0 z-10"><tr className="bg-gradient-to-r from-sky-500 via-indigo-500 to-violet-500 text-white">
                 <th className="px-2 py-1.5 text-left text-[9px] uppercase tracking-wide sticky left-0 bg-sky-500 min-w-[170px]"># Student</th>
                 {matrix.indicators.map(i => <th key={i.id} title={`${i.indicator_code} — ${i.indicator_name}`} className="px-1 py-1.5 text-center text-[9px] uppercase tracking-wide min-w-[132px]">{i.indicator_code}<span className="block font-normal normal-case opacity-85 max-w-[128px] truncate">{i.indicator_name}</span></th>)}
@@ -1251,7 +1251,7 @@ function ProgressTab({ ayId, filters }: { ayId?: number; filters: any }) {
   }, [q]);
 
   return (
-    <div className="animate-fadeIn space-y-3">
+    <div className="animate-fadeIn space-y-3 expense-cute-page">
       <Panel>
         <div className="p-3 flex gap-2 items-center flex-wrap">
           <SearchInput value={q} onChange={setQ}
@@ -1338,7 +1338,7 @@ function RemedialTab({ ayId, filters, lookups }: { ayId?: number; filters: any; 
   };
 
   return (
-    <div className="animate-fadeIn space-y-3">
+    <div className="animate-fadeIn space-y-3 expense-cute-page">
       <Panel>
         <div className="p-3 flex gap-2 items-center flex-wrap">
           <div className="w-44">
@@ -1361,7 +1361,7 @@ function RemedialTab({ ayId, filters, lookups }: { ayId?: number; filters: any; 
             hint="Run “Auto-detect score = 1” to find students who need remedial support." />
         ) : (
           <div className="overflow-x-auto">
-            <table className="cute-table w-full text-sm">
+            <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Continuous Assessment</caption>
               <thead className="border-0 bg-transparent">
                 <tr>
                   <Th>Student</Th>
@@ -1503,7 +1503,7 @@ function ReportsTab({ ayId, filters, lookups }: { ayId?: number; filters: any; l
     : '';
 
   return (
-    <div className="animate-fadeIn space-y-3">
+    <div className="animate-fadeIn space-y-3 expense-cute-page">
       <Panel>
         <div className="p-3 flex gap-2 items-center flex-wrap">
           <button onClick={() => load(true)} disabled={loading}
@@ -1532,7 +1532,7 @@ function ReportsTab({ ayId, filters, lookups }: { ayId?: number; filters: any; l
           </div>
           {loading && <LoadingState label="Report generate हुँदैछ…" />}
           <div className="overflow-x-auto">
-            <table className="w-full text-[11px]">
+            <table className="cute-table w-full text-[11px]"><caption className="cute-caption">📋 Continuous Assessment</caption>
               <thead><tr className="bg-gradient-to-r from-sky-500 via-indigo-500 to-violet-500 text-white text-[9px] uppercase tracking-wide">
                 <th className="px-2 py-1.5">#</th><th className="px-2 py-1.5 text-left">Student</th>
                 <th className="px-2 py-1.5 text-center">Avg</th><th className="px-2 py-1.5 text-center">%</th>

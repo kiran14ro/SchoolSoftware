@@ -311,7 +311,7 @@ function AttendanceTab({ studentId }: { studentId: number }) {
 
       <SectionTitle emoji="📋" title="Attendance Records" sub={`${data.length} entries`} />
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Student Profile</caption>
           <thead className="border-b border-slate-100 bg-slate-50/60">
             <tr>
               <Th>Date</Th>
@@ -359,7 +359,7 @@ function MarksTab({ studentId }: { studentId: number }) {
     <div className="space-y-3">
       <SectionTitle emoji="📝" title="Exam Results" sub={`${data.length} subject entries`} />
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Student Profile</caption>
           <thead className="border-b border-slate-100 bg-slate-50/60">
             <tr>
               <Th>Subject</Th>
@@ -465,7 +465,7 @@ function FeeTab({ studentId, currentYear }: { studentId: number; currentYear: Ac
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Student Profile</caption>
               <thead className="border-b border-slate-100 bg-slate-50/60">
                 <tr>
                   <Th className="w-10">#</Th>
@@ -575,7 +575,7 @@ function PaymentsTab({ studentId, currentYear }: { studentId: number; currentYea
       ) : (
         <>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Student Profile</caption>
               <thead className="border-b border-slate-100 bg-slate-50/60">
                 <tr>
                   <Th className="w-10">#</Th>

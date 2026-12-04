@@ -1,4 +1,5 @@
 ﻿import { useEffect, useState } from 'react';
+import { apiError } from '../utils/apiError';
 import api from '../api/client';
 import { libraryApi, students } from '../api';
 import { hrApi } from '../api';
@@ -127,7 +128,7 @@ export default function LibraryPage() {
       }
       setShowModal(false);
     } catch (err: any) {
-      showToast(err?.response?.data ? Object.values(err.response.data).flat().join(', ') : 'Error saving', 'error');
+      showToast(apiError(err, 'Error saving'), 'error');
     }
   };
 
@@ -145,7 +146,8 @@ export default function LibraryPage() {
 
   const handleReturn = async (id: number) => {
     try {
-      await api.post(`/library/book-issues/${id}/return/`, { fine_amount: returnFine?.fine || 0 });
+      // Correct DRF action path is /library/issues/{pk}/return_book/
+      await api.post(`/library/issues/${id}/return_book/`, { fine_amount: returnFine?.fine || 0 });
       await fetchIssues();
       showToast('Book returned!');
       setReturnFine(null);
@@ -195,7 +197,7 @@ export default function LibraryPage() {
       return (
         <Panel>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Library</caption>
               <thead className="border-b border-slate-100 bg-slate-50/60"><tr>
                 <Th>Publisher</Th><Th>Address</Th><Th>Phone</Th><Th align="right" />
               </tr></thead>
@@ -231,7 +233,7 @@ export default function LibraryPage() {
       return (
         <Panel>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Library</caption>
               <thead className="border-b border-slate-100 bg-slate-50/60"><tr>
                 <Th>Author</Th><Th>Email</Th><Th>Phone</Th><Th align="right" />
               </tr></thead>
@@ -267,7 +269,7 @@ export default function LibraryPage() {
       return (
         <Panel>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Library</caption>
               <thead className="border-b border-slate-100 bg-slate-50/60"><tr>
                 <Th className="hidden lg:table-cell">ISBN</Th>
                 <Th className="hidden xl:table-cell">Code</Th>
@@ -328,7 +330,7 @@ export default function LibraryPage() {
       return (
         <Panel>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Library</caption>
               <thead className="border-b border-slate-100 bg-slate-50/60"><tr>
                 <Th>Book</Th>
                 <Th>Issued To</Th>

@@ -29,11 +29,13 @@ class GetStudentsTool(BaseTool):
             qs = qs.filter(section_id=section_id)
         if search:
             from django.db.models import Q
+            # `full_name` is a Python @property on Student, not a DB column —
+            # filtering on it raises FieldError. Search the real name columns.
             qs = qs.filter(
-                Q(full_name__icontains=search) |
-                Q(admission_no__icontains=search) |
                 Q(first_name__icontains=search) |
+                Q(middle_name__icontains=search) |
                 Q(last_name__icontains=search) |
+                Q(admission_no__icontains=search) |
                 Q(roll_no__icontains=search)
             )
         students = qs.order_by('current_class__order', 'roll_no')[:limit]
@@ -141,7 +143,12 @@ class GetChildInfoTool(BaseTool):
             Q(father_phone=self.user.phone) | Q(mother_phone=self.user.phone)
         )
         if child_name:
-            qs = qs.filter(full_name__icontains=child_name)
+            # `full_name` is a Python property, not a queryable field.
+            qs = qs.filter(
+                Q(first_name__icontains=child_name) |
+                Q(middle_name__icontains=child_name) |
+                Q(last_name__icontains=child_name)
+            )
         children = qs[:5]
         if not children:
             return self.format_error('No children found linked to your account')

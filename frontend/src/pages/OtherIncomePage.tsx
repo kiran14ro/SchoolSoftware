@@ -1,3 +1,4 @@
+import { apiError } from '../utils/apiError';
 import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import * as XLSX from 'xlsx';
@@ -152,7 +153,7 @@ export default function OtherIncomePage() {
       setShowForm(false);
       fetchData();
     } catch (err: any) {
-      const msg = err.response?.data?.detail || (err.response?.data ? Object.values(err.response.data).flat().join(', ') : 'Failed to save');
+      const msg = apiError(err, 'Failed to save');
       toast.error(msg);
     } finally { setSaving(false); }
   };
@@ -302,7 +303,7 @@ export default function OtherIncomePage() {
             actionLabel={READ_ONLY ? undefined : 'Add Income'} onAction={READ_ONLY ? undefined : openAdd} />
         ) : (
           <div className="max-h-[560px] overflow-auto">
-            <table className="w-full text-sm">
+            <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Other Income</caption>
               <thead className="sticky top-0 z-10">
                 <tr className="border-b border-slate-100 bg-slate-50/80 backdrop-blur">
                   <Th className="w-10">#</Th>

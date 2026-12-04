@@ -1,6 +1,7 @@
-﻿import { useEffect, useState, useMemo } from 'react';
+﻿import { useEffect, useMemo, useState } from 'react';
 import { getCurrentBsFormatted } from '../utils/nepaliDate';
 import { useAuth } from '../context/AuthContext';
+import { useActiveYearId } from '../context/AcademicYearContext';
 import type { SchoolProfile } from '../types';
 import {
   THEMES, PageHeader, StatCard, Panel, SectionTitle, Th, Tr,
@@ -19,44 +20,73 @@ const MODES: Record<string, { emoji: string; tone: 'emerald' | 'sky' | 'amber' |
   default: { emoji: '💳', tone: 'slate' },
 };
 
+const isCountable = (p: any) => p.status !== 'Reversed' && !p.is_reversed;
+
 export default function DailyCollectionPage() {
   const { user } = useAuth();
+  const activeYearId = useActiveYearId();
   const [school, setSchool] = useState<SchoolProfile | null>(null);
-  const [allPayments, setAllPayments] = useState<any[]>([]);
+  const [recentPayments, setRecentPayments] = useState<any[]>([]);
+  const [datePayments, setDatePayments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [dateLoading, setDateLoading] = useState(false);
   const [selectedDate, setSelectedDate] = useState('');
 
+  // Recent-date chips only need a lightweight recent list, not all history.
   useEffect(() => {
     setSelectedDate(getCurrentBsFormatted());
     (async () => {
-      const [s, p] = await Promise.allSettled([
-        fetch(`${API}/school/school-profile/1/`, { headers: h() }).then(r => r.json()),
-        fetch(`${API}/payments/?page_size=500`, { headers: h() }).then(r => r.json()),
-      ]);
-      if (s.status === 'fulfilled') setSchool(s.value);
-      if (p.status === 'fulfilled') setAllPayments(p.value.results || []);
-      setLoading(false);
+      try {
+        const [s, p] = await Promise.allSettled([
+          fetch(`${API}/school/school-profile/1/`, { headers: h() }).then(r => r.json()),
+          fetch(`${API}/payments/?page_size=1000`, { headers: h() }).then(r => r.json()),
+        ]);
+        if (s.status === 'fulfilled') setSchool(s.value);
+        if (p.status === 'fulfilled') setRecentPayments(p.value.results || []);
+      } finally {
+        setLoading(false);
+      }
     })();
   }, []);
 
-  const datePayments = useMemo(() => {
-    if (!selectedDate) return [];
-    // Reversed (deleted/void) payments must never count in collection.
-    return allPayments.filter(p => (p.date_bs === selectedDate || p.date === selectedDate) && p.status !== 'Reversed' && !p.is_reversed);
-  }, [allPayments, selectedDate]);
+  // The selected day is filtered on the server so large sessions are not truncated.
+  useEffect(() => {
+    if (!selectedDate) { setDatePayments([]); return; }
+    let alive = true;
+    const params = new URLSearchParams({
+      page_size: '1000',
+      date_bs_from: selectedDate,
+      date_bs_to: selectedDate,
+    });
+    if (activeYearId) params.set('academic_year', String(activeYearId));
+    (async () => {
+      setDateLoading(true);
+      try {
+        const res = await fetch(`${API}/payments/?${params}`, { headers: h() });
+        const data = await res.json();
+        if (alive) setDatePayments((data.results || []).filter(isCountable));
+      } catch {
+        if (alive) setDatePayments([]);
+      } finally {
+        if (alive) setDateLoading(false);
+      }
+    })();
+    return () => { alive = false; };
+  }, [selectedDate, activeYearId]);
 
   const stats = useMemo(() => ({
     count: datePayments.length,
     total: datePayments.reduce((s, p) => s + (Number(p.amount) || 0), 0),
     cash: datePayments.filter(p => p.payment_mode === 'cash').reduce((s, p) => s + (Number(p.amount) || 0), 0),
-    digital: datePayments.filter(p => ['esewa', 'khalti', 'bank'].includes(p.payment_mode)).reduce((s, p) => s + (Number(p.amount) || 0), 0),
+    // Backend reports all non-cash modes as digital.
+    digital: datePayments.filter(p => p.payment_mode !== 'cash').reduce((s, p) => s + (Number(p.amount) || 0), 0),
     modes: Object.entries(datePayments.reduce((acc: Record<string, number>, p) => { acc[p.payment_mode] = (acc[p.payment_mode] || 0) + 1; return acc; }, {})),
   }), [datePayments]);
 
   const allDates = useMemo(() => {
-    const dates = [...new Set(allPayments.map(p => p.date_bs).filter(Boolean))].sort().reverse();
+    const dates = [...new Set(recentPayments.map(p => p.date_bs).filter(Boolean))].sort().reverse();
     return dates;
-  }, [allPayments]);
+  }, [recentPayments]);
 
   if (loading) {
     return (
@@ -70,7 +100,7 @@ export default function DailyCollectionPage() {
 
   return (
     <div className="animate-fadeIn space-y-3.5">
-      <PageHeader dense theme={THEMES.sky} emoji="📅" title={school?.name || 'School Name'}
+      <PageHeader dense theme={THEMES.sky} emoji="📅" title={school?.name || 'Daily Collection'}
         subtitle="Daily Collection — fee collection summary by date 💙"
         badge={{ emoji: '👤', value: user?.full_name || '—', label: 'Accountant' }} />
 
@@ -112,7 +142,7 @@ export default function DailyCollectionPage() {
           {stats.modes.length > 0 && (
             <Panel>
               <div className="p-4">
-                <SectionTitle emoji="💳" title="Mode Breakdown" sub="How today's money arrived" />
+                <SectionTitle emoji="💳" title="Mode Breakdown" sub="How the money arrived on this date" />
                 <div className="mt-3 flex flex-wrap gap-2">
                   {stats.modes.map(([mode, count]) => {
                     const m = MODES[mode] || MODES.default;
@@ -134,14 +164,16 @@ export default function DailyCollectionPage() {
           <Panel>
             <div className="px-4 py-3 border-b border-slate-100 bg-slate-50/60 flex items-center justify-between gap-3 flex-wrap">
               <SectionTitle emoji="📅" title="Collections for" sub={selectedDate} />
-              <Badge tone="sky">{datePayments.length} payments</Badge>
+              <Badge tone="sky">{dateLoading ? 'Loading…' : `${datePayments.length} payments`}</Badge>
             </div>
-            {datePayments.length === 0 ? (
+            {dateLoading ? (
+              <div className="p-4"><LoadingState theme={THEMES.sky} label="Loading collections…" /></div>
+            ) : datePayments.length === 0 ? (
               <EmptyState theme={THEMES.sky} emoji="📅" title="No payments on this date"
                 hint="Try a different date from the quick picks." />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Daily Collection</caption>
                   <thead className="border-b border-slate-100 bg-slate-50/60">
                     <tr>
                       <Th className="w-12">#</Th>

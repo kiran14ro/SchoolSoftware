@@ -1,5 +1,6 @@
 from rest_framework import viewsets, status
 from rest_framework.permissions import IsAuthenticated, IsAdminUser
+from config.permissions import IsAdminOrReadForAccountant
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from django.contrib.auth import get_user_model
@@ -20,7 +21,7 @@ User = get_user_model()
 class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = AuditLog.objects.select_related('user').all()
     serializer_class = AuditLogSerializer
-    permission_classes = [IsAuthenticated, IsAdminUser]
+    permission_classes = [IsAuthenticated, IsAdminOrReadForAccountant]
     filterset_fields = ['action', 'model_name', 'user', 'module', 'http_method']
     search_fields = ['model_name', 'object_repr', 'remarks', 'user_name', 'description', 'ip_address', 'session_id', 'request_url']
     ordering_fields = ['created_at', 'action', 'module']
@@ -29,7 +30,7 @@ class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
 class LoginHistoryViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = LoginHistory.objects.select_related('user').all()
     serializer_class = LoginHistorySerializer
-    permission_classes = [IsAuthenticated, IsAdminUser]
+    permission_classes = [IsAuthenticated, IsAdminOrReadForAccountant]
     filterset_fields = ['user', 'is_success', 'login_status', 'device_type', 'auth_method']
     search_fields = ['user_name', 'ip_address', 'browser', 'os', 'device', 'location', 'session_id', 'user__username', 'user__first_name', 'user__last_name']
     ordering_fields = ['login_at', 'logout_at', 'login_status']
@@ -59,7 +60,7 @@ class LoginHistoryViewSet(viewsets.ReadOnlyModelViewSet):
 class UserSessionViewSet(viewsets.ModelViewSet):
     queryset = UserSession.objects.select_related('user').all()
     serializer_class = UserSessionSerializer
-    permission_classes = [IsAuthenticated, IsAdminUser]
+    permission_classes = [IsAuthenticated, IsAdminOrReadForAccountant]
     filterset_fields = ['user', 'status', 'device_type']
     search_fields = ['user_name', 'ip_address', 'browser', 'os', 'session_id']
     ordering_fields = ['last_activity', 'login_at', 'status']
@@ -80,7 +81,7 @@ class UserSessionViewSet(viewsets.ModelViewSet):
 class SecurityLogViewSet(viewsets.ModelViewSet):
     queryset = SecurityLog.objects.select_related('user').all()
     serializer_class = SecurityLogSerializer
-    permission_classes = [IsAuthenticated, IsAdminUser]
+    permission_classes = [IsAuthenticated, IsAdminOrReadForAccountant]
     filterset_fields = ['event_type', 'severity', 'is_resolved', 'user']
     search_fields = ['description', 'user_name', 'ip_address', 'location']
     ordering_fields = ['created_at', 'severity', 'event_type']
@@ -98,7 +99,7 @@ class SecurityLogViewSet(viewsets.ModelViewSet):
 class UserActivityLogViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = UserActivityLog.objects.select_related('user').all()
     serializer_class = UserActivityLogSerializer
-    permission_classes = [IsAuthenticated, IsAdminUser]
+    permission_classes = [IsAuthenticated, IsAdminOrReadForAccountant]
     filterset_fields = ['user', 'module', 'action_type']
     search_fields = ['description', 'user_name', 'module', 'action_type', 'record_id', 'ip_address', 'session_id']
     ordering_fields = ['created_at', 'module', 'action_type']
@@ -126,7 +127,7 @@ class UserActivityLogViewSet(viewsets.ReadOnlyModelViewSet):
 
 
 class AuditDashboardView(viewsets.ViewSet):
-    permission_classes = [IsAuthenticated, IsAdminUser]
+    permission_classes = [IsAuthenticated, IsAdminOrReadForAccountant]
 
     def list(self, request):
         now = timezone.now()

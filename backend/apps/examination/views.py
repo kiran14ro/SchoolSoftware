@@ -134,6 +134,8 @@ class ExamViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=['post'])
     def delete_session_data(self, request):
+        from config.permissions import require_roles
+        require_roles(request, 'ADMIN')
         """Delete every examination record for one academic session.
 
         Exam types, subjects and grades are setup data and are left untouched.

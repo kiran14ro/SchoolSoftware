@@ -256,7 +256,7 @@ export default function FinePage() {
             hint={runningYear.name ? `${runningYear.name} ma kasailai pani fine lageko xaina.` : 'No fines applied to any student!'} />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-xs">
+            <table className="cute-table w-full text-xs"><caption className="cute-caption">📋 Applied Fines</caption>
               <thead className="border-b border-slate-100 bg-slate-50/60">
                 <tr>
                   <Th className="w-10">#</Th>

@@ -118,3 +118,22 @@ class StockAdjustment(models.Model):
 
     def __str__(self):
         return f"{self.product.name}: {self.old_quantity} -> {self.new_quantity} ({self.reason})"
+
+
+class AssetDepreciation(models.Model):
+    """One depreciation entry for a fixed asset."""
+    asset = models.ForeignKey(Product, on_delete=models.CASCADE, related_name='depreciations')
+    depreciation_rate = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    date = models.DateField()
+    date_bs = models.CharField(max_length=20, blank=True)
+    depreciated_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    current_value = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    remarks = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'asset_depreciations'
+        ordering = ['-date', '-id']
+
+    def __str__(self):
+        return f"{self.asset.name} - {self.date} ({self.depreciation_rate}%)"

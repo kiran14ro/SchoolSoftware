@@ -3,6 +3,7 @@ import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import toast from 'react-hot-toast';
 import { invoices, payments, students, schoolSetup } from '../api';
+import { adToBs } from '../utils/nepaliDate';
 import type { SchoolProfile } from '../types';
 import { useActiveAcademicYear } from '../context/AcademicYearContext';
 import {
@@ -64,6 +65,17 @@ export default function StudentInvoiceDetailPage() {
     load();
     return () => { cancelled = true; };
   }, [studentId, navigate, currentYear?.id]);
+
+  const handleDeleteInvoice = async (inv: any) => {
+    if (!confirm(`Delete invoice ${inv.invoice_no}?\nPaid: NPR ${Number(inv.amount_paid||0).toLocaleString()}\n\nThis cannot be undone.`)) return;
+    try {
+      await invoices.delete(inv.id);
+      toast.success(`Invoice ${inv.invoice_no} deleted`);
+      setStudentInvoices(prev => prev.filter(i => i.id !== inv.id));
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail || 'Failed to delete invoice');
+    }
+  };
 
   const allItems = useMemo(() => {
     const items: any[] = [];
@@ -232,7 +244,7 @@ export default function StudentInvoiceDetailPage() {
               </div>
 
               <div className="mt-3 overflow-x-auto -mx-4 -mb-4">
-                <table className="w-full text-sm">
+                <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Student Invoices</caption>
                   <thead className="border-b border-slate-100 bg-slate-50/60">
                     <tr>
                       <Th>Fee Head</Th>
@@ -390,19 +402,22 @@ export default function StudentInvoiceDetailPage() {
                           className="font-mono text-[10px] font-extrabold bg-sky-50 text-sky-700 border border-sky-100 px-2 py-0.5 rounded-lg hover:bg-sky-100 hover:underline">
                           {entry.invoice.invoice_no}
                         </Link>
-                        <span className="text-[9px] text-slate-400">{entry.invoice.issue_date}</span>
+                        <span className="text-[9px] text-slate-400" title={entry.invoice.issue_date || ''}>{entry.invoice.issue_date ? (adToBs(String(entry.invoice.issue_date).slice(0,10)) || entry.invoice.issue_date) : ''}</span>
                         <Badge tone={entry.invoice.status === 'unpaid' || entry.invoice.status === 'overdue' ? 'rose' : entry.invoice.status === 'partial' ? 'amber' : 'emerald'}>
                           {(entry.invoice.status === 'partial' ? '◐ partial' : entry.invoice.status)}
                         </Badge>
                       </div>
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-2">
                         <span className="font-mono text-[10px] font-bold text-slate-700">Rs. {(entry.total - entry.discount + entry.fine).toLocaleString()}</span>
                         <span className="font-mono text-[10px] font-bold text-emerald-600">Rs. {entry.paid.toLocaleString()}</span>
                         <span className="font-mono text-[10px] font-bold text-rose-500">Rs. {entry.due.toLocaleString()}</span>
+                        <button onClick={() => handleDeleteInvoice(entry.invoice)}
+                          className="ml-1 px-2 py-1 rounded-lg text-[10px] font-bold text-rose-600 bg-rose-50 border border-rose-100 hover:bg-rose-100 transition"
+                          title="Delete invoice (only if no payments/refunds)">Delete</button>
                       </div>
                     </div>
                     <div className="overflow-x-auto">
-                      <table className="w-full text-[10px]">
+                      <table className="cute-table w-full text-[10px]"><caption className="cute-caption">📋 Student Invoices</caption>
                         <thead className="border-b border-slate-100">
                           <tr>
                             <Th className="py-1.5">Month</Th>

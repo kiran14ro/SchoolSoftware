@@ -319,7 +319,7 @@ export default function PaySalaryPage() {
                 </div>
               } />
             <div className="overflow-x-auto">
-              <table className="w-full text-xs">
+              <table className="cute-table w-full text-xs"><caption className="cute-caption">📋 Pay Staff Salary</caption>
                 <thead className="border-b border-slate-100 bg-slate-50/60">
                   <tr>
                     <Th dense>S.N.</Th>

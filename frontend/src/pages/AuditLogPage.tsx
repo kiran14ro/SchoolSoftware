@@ -146,7 +146,7 @@ export default function AuditLogPage() {
                 hint="Sign-ins and sign-outs will be listed here as soon as they happen." />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Audit Log</caption>
                   <thead className="border-b border-slate-100 bg-slate-50/60">
                     <tr>
                       <Th>User</Th>

@@ -133,7 +133,7 @@ export default function BankTransferPage() {
               actionLabel="New Transfer" onAction={openCreate} />
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Bank Transfers</caption>
                 <thead className="border-b border-slate-100 bg-slate-50/60">
                   <tr>
                     <Th>Voucher #</Th>

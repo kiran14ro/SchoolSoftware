@@ -599,3 +599,49 @@ class PayrollGridQueryBudgetTests(TestCase):
                 deduction_engine.q(net), deduction_engine.q(_net),
                 f'{code} month {month}: the grid promises {net}, the engine '
                 f'works out {_net}')
+
+
+class DeductionCatalogueWriteValidationTests(TestCase):
+    """The catalogue form caps rate/amount; the API must not be looser.
+
+    A bad row saved through the API reaches the payroll engine, where a >100%
+    rate or a percentage with a "fixed" base produces either an absurd payslip
+    or no deduction at all. Both are silent failures, so pin the boundary here.
+    """
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = get_user_model().objects.create_superuser(
+            username='deduction-validator', email='d@example.com', password='x')
+
+    def setUp(self):
+        self.client = APIClient()
+        self.client.force_authenticate(self.user)
+
+    def _payload(self, **extra):
+        return {
+            'name': 'Validation Probe', 'code': 'VALIDATION_PROBE',
+            'category': 'statutory', 'calculation_base': 'basic',
+            'is_percentage': True, 'default_rate': 5, 'default_amount': 0,
+            **extra,
+        }
+
+    def test_rate_above_100_is_rejected(self):
+        res = self.client.post(
+            '/api/hr/deductions/', self._payload(default_rate=101), format='json')
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('default_rate', res.data)
+        self.assertFalse(Deduction.objects.filter(code='VALIDATION_PROBE').exists())
+
+    def test_negative_amount_is_rejected(self):
+        res = self.client.post(
+            '/api/hr/deductions/', self._payload(default_amount=-1), format='json')
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('default_amount', res.data)
+
+    def test_percentage_with_fixed_base_is_rejected(self):
+        res = self.client.post(
+            '/api/hr/deductions/', self._payload(calculation_base='fixed'),
+            format='json')
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('calculation_base', res.data)

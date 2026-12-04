@@ -374,7 +374,7 @@ const buildSlip = (
       <div class="col-title detail-title">
         MONTH BY MONTH &mdash; WHICH MONTH, HOW MUCH GROSSED, HOW MUCH HELD BACK, HOW MUCH PAID
       </div>
-      <table class="grid-table month-table">
+      <table class="cute-table grid-table month-table">
         <thead>
           <tr>
             <th class="lbl-h">Month (BS)</th>
@@ -401,7 +401,7 @@ const buildSlip = (
       <div class="col-title detail-title">
         EARNINGS &mdash; EVERY MONTH ACROSS, EVERY HEADING DOWN &mdash; ${esc(periodCovered)}
       </div>
-      <table class="grid-table">
+      <table class="cute-table grid-table">
         <thead>
           <tr>
             <th class="rowhead">Head</th>
@@ -431,7 +431,7 @@ const buildSlip = (
           <div class="col-title detail-title">
             DEDUCTIONS &mdash; EVERY MONTH ACROSS, EVERY HEADING DOWN
           </div>
-          <table class="grid-table">
+          <table class="cute-table grid-table">
             <thead>
               <tr>
                 <th class="rowhead">Head</th>
@@ -470,7 +470,7 @@ const buildSlip = (
           <div class="col-title detail-title">
             DEDUCTION DETAIL &mdash; WHAT KIND, WHY, AND IN WHICH MONTH
           </div>
-          <table class="grid-table detail-table">
+          <table class="cute-table grid-table detail-table">
             <thead>
               <tr>
                 <th class="lbl-h">Head</th>

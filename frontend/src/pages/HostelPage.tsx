@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { hostelApi, students } from '../api';
+import { hostelApi, students, academicYears } from '../api';
 import { useActiveAcademicYear } from '../context/AcademicYearContext';
 import type {
   HostelBuilding, HostelRoom, HostelBed,
-  HostelFoodMenu, HostelAttendance, Student, PaginatedResponse
+  HostelFoodMenu, HostelAttendance, Student, PaginatedResponse, AcademicYear,
 } from '../types';
+import { pickSessionWithData } from '../utils/sessionFallback';
 import toast from 'react-hot-toast';
 import NepaliDateField from '../components/NepaliDateField';
 import SearchableSelect from '../components/SearchableSelect';
@@ -95,11 +96,13 @@ export default function HostelPage() {
   const [showAllocForm, setShowAllocForm] = useState(false);
   const [allocForm, setAllocForm] = useState<any>({ is_active: true });
   const [studentList, setStudentList] = useState<Student[]>([]);
-  /** How many beds are still free. Counted live from the occupancy report
-   *  rather than from the bed flags, which go stale when a student moves out.
-   *  Kept here because the setup screen warns about vacancies and the bed list
-   *  offers a "Vacant" filter. */
+  /** Bed counts come from the occupancy report, not the stored `is_occupied`
+   *  flag, which goes stale when a student moves out. Residents belong to a
+   *  session, so the counts are for the session that actually holds them. */
   const [vacantBeds, setVacantBeds] = useState(0);
+  const [liveOccupiedBeds, setLiveOccupiedBeds] = useState(0);
+  const [occupancyYear, setOccupancyYear] = useState('');
+  const [yearNotice, setYearNotice] = useState('');
 
   const [foods, setFoods] = useState<HostelFoodMenu[]>([]);
   const [foodLoading, setFoodLoading] = useState(true);
@@ -186,16 +189,27 @@ export default function HostelPage() {
     finally { setSavingBed(false); }
   };
 
-  /** Vacancy count, read from the occupancy report. Refreshed whenever a bed is
-   *  added or removed so the warning and the "Vacant" filter stay honest. */
-  const loadVacancy = useCallback(() => {
-    const yearId = currentYear?.id;
-    if (!yearId) return;
-    hostelApi.occupancy(yearId)
-      .then(r => setVacantBeds(r.data.available || 0))
-      .catch(() => setVacantBeds(0));
+  /** Live occupancy, refreshed whenever a bed is added or removed. The
+   *  globally current session can have no residents while another session has
+   *  them, so pick the one that does before counting. */
+  const loadVacancy = useCallback(async () => {
+    if (!currentYear) return;
+    try {
+      const years = (await academicYears.list()).data.results || [];
+      const pick = await pickSessionWithData(years, currentYear, async y =>
+        (await hostelApi.occupancy(y)).data.occupied || 0, 'occupied beds');
+      const yearId = pick?.yearId ?? currentYear.id;
+      setOccupancyYear(years.find(y => y.id === yearId)?.name || '');
+      setYearNotice(pick?.notice || '');
+      const occ = await hostelApi.occupancy(yearId);
+      setVacantBeds(occ.data.available || 0);
+      setLiveOccupiedBeds(occ.data.occupied || 0);
+    } catch {
+      setVacantBeds(0);
+      setLiveOccupiedBeds(0);
+    }
   }, [currentYear?.id]);
-  useEffect(() => { loadVacancy(); }, [loadVacancy, beds.length]);
+  useEffect(() => { void loadVacancy(); }, [loadVacancy, beds.length]);
 
   const loadFood = () => { setFoodLoading(true); hostelApi.foodMenu.list().then(r => setFoods(r.data.results || [])).finally(() => setFoodLoading(false)); };
   useEffect(() => { loadFood(); }, []);
@@ -242,13 +256,12 @@ export default function HostelPage() {
       if (tab === 0) await hostelApi.buildings.delete(deleteId);
       else if (tab === 1) await hostelApi.rooms.delete(deleteId);
       else if (tab === 2) await hostelApi.beds.delete(deleteId);
-      else if (tab === 3) await hostelApi.allocations.delete(deleteId);
-      else if (tab === 4) await hostelApi.foodMenu.delete(deleteId);
-      else if (tab === 5) await hostelApi.attendance.delete(deleteId);
+      else if (tab === 3) await hostelApi.foodMenu.delete(deleteId);
+      else if (tab === 4) await hostelApi.attendance.delete(deleteId);
       showToast('Deleted successfully');
       setShowDelete(false);
       if (tab === 0) loadBuildings(); else if (tab === 1) loadRooms(); else if (tab === 2) loadBeds();
-      else if (tab === 3) loadFood(); else loadAttendance();
+      else if (tab === 3) loadFood(); else if (tab === 4) loadAttendance();
     } catch (err: any) { showToast(err?.response?.data?.detail || 'Error deleting'); }
     finally { setDeleting(false); }
   };
@@ -259,7 +272,6 @@ export default function HostelPage() {
     if (tab === 0) { setBldForm({ is_active: true }); setShowBldForm(true); }
     else if (tab === 1) { setRoomForm({ has_attached_bathroom: false, is_active: true }); setShowRoomForm(true); }
     else if (tab === 2) { setBedForm({}); setShowBedForm(true); }
-    else if (tab === 3) { setAllocForm({ is_active: true }); setShowAllocForm(true); }
     else if (tab === 3) { setFoodForm({}); setShowFoodForm(true); }
     else { setAttForm({}); setShowAttForm(true); }
   };
@@ -290,12 +302,14 @@ export default function HostelPage() {
   const bedRows = useMemo(() => {
     const q = bedSearch.trim().toLowerCase();
     return beds.filter(b => {
-      if (bedFilter === 'occupied' && !b.is_occupied) return false;
-      if (bedFilter === 'vacant' && b.is_occupied) return false;
+      const occupied = b.is_free === undefined ? !!b.is_occupied : !b.is_free;
+      if (bedFilter === 'occupied' && !occupied) return false;
+      if (bedFilter === 'vacant' && occupied) return false;
       if (!q) return true;
-      return `${b.bed_no} ${b.room_name || ''}`.toLowerCase().includes(q);
+      const room = rooms.find(r => r.id === b.room);
+      return `${b.bed_no} ${room?.room_no || ''} ${room?.building_name || ''} ${b.student_name || ''}`.toLowerCase().includes(q);
     });
-  }, [beds, bedSearch, bedFilter]);
+  }, [beds, bedSearch, bedFilter, rooms]);
 
   const foodRows = useMemo(() => {
     const q = foodSearch.trim().toLowerCase();
@@ -315,7 +329,7 @@ export default function HostelPage() {
     });
   }, [attendance, attSearch, attFilter]);
 
-  const occupiedBeds = beds.filter(b => b.is_occupied).length;
+  const occupiedBeds = liveOccupiedBeds;
   const anyLoading = bldLoading || roomLoading || bedLoading || foodLoading || attLoading;
 
   const activeCount = tab === 0 ? buildings.length : tab === 1 ? rooms.length : tab === 2 ? beds.length : tab === 3 ? foods.length : attendance.length;
@@ -358,7 +372,8 @@ export default function HostelPage() {
         <StatCard dense theme={theme} emoji="🏢" label="Buildings" value={bldLoading ? '—' : buildings.length} tint="bg-sky-400" hint={bldLoading ? undefined : `${buildings.filter(b => b.is_active).length} active`} />
         <StatCard dense theme={theme} emoji="🚪" label="Rooms" value={roomLoading ? '—' : rooms.length} tint="bg-indigo-400" hint={roomLoading ? undefined : `${rooms.reduce((s, r) => s + Number(r.capacity || 0), 0)} bed slots`} />
         <StatCard dense theme={theme} emoji="🛏️" label="Beds" value={bedLoading ? '—' : beds.length} tint="bg-violet-400" hint={bedLoading ? undefined : `${occupiedBeds} occupied`} />
-        <StatCard dense theme={theme} emoji="✅" label="Free Beds" value={vacantBeds} tint="bg-emerald-400" hint="ready to allot" />
+        <StatCard dense theme={theme} emoji="✅" label="Free Beds" value={vacantBeds} tint="bg-emerald-400"
+          hint={occupancyYear ? `in ${occupancyYear}` : 'ready to allot'} />
         <StatCard dense theme={theme} emoji="📅" label="Attendance" value={attLoading ? '—' : attendance.length} tint="bg-rose-400" hint={attLoading ? undefined : `${attendance.filter(a => a.status === 'Present').length} present`} />
       </div>
 
@@ -371,6 +386,8 @@ export default function HostelPage() {
           No hostel buildings yet — add your first one and start filling it with rooms &amp; beds.
         </NoticeBar>
       )}
+
+      {yearNotice && <NoticeBar tone="sky" emoji="📆">{yearNotice}</NoticeBar>}
 
       {!!vacantBeds && !bedLoading && (
         <NoticeBar tone="emerald" emoji="🛏️">
@@ -402,7 +419,7 @@ export default function HostelPage() {
                 : !bldRows.length ? <EmptyState theme={theme} emoji="🔍" title="No matches found"
                     hint="Try another search term or clear the filters." />
                   : <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
+                    <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Hostel Management</caption>
                       <thead className="border-b border-slate-100 bg-slate-50/60">
                         <tr>
                           <Th>Name</Th>
@@ -475,7 +492,7 @@ export default function HostelPage() {
                 : !roomRows.length ? <EmptyState theme={theme} emoji="🔍" title="No matches found"
                     hint="Try another search term or clear the filters." />
                   : <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
+                    <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Hostel Management</caption>
                       <thead className="border-b border-slate-100 bg-slate-50/60">
                         <tr>
                           <Th>Room</Th>
@@ -545,7 +562,7 @@ export default function HostelPage() {
                 : !bedRows.length ? <EmptyState theme={theme} emoji="🔍" title="No matches found"
                     hint="Try another search term or clear the filters." />
                   : <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
+                    <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Hostel Management</caption>
                       <thead className="border-b border-slate-100 bg-slate-50/60">
                         <tr>
                           <Th>Room</Th>
@@ -555,25 +572,31 @@ export default function HostelPage() {
                         </tr>
                       </thead>
                       <tbody>
-                        {bedRows.map(b => (
+                        {bedRows.map(b => {
+                          const room = rooms.find(r => r.id === b.room);
+                          const occupied = b.is_free === undefined ? !!b.is_occupied : !b.is_free;
+                          return (
                           <Tr key={b.id} theme={theme}>
                             <td className="px-3 py-2.5">
                               <div className="flex items-center gap-2.5">
                                 <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-violet-100 to-indigo-100 flex items-center justify-center text-sm shrink-0">🛏️</span>
-                                <span className="font-bold text-slate-700 truncate">{b.room_name || '—'}</span>
+                                <div className="min-w-0">
+                                  <span className="font-bold text-slate-700 truncate block">{room ? `${room.room_no} - ${room.building_name || ''}` : `Room #${b.room}`}</span>
+                                  {occupied && b.student_name && <span className="text-[11px] text-slate-400 truncate block">{b.student_name}</span>}
+                                </div>
                               </div>
                             </td>
                             <td className="px-3 py-2.5"><span className="font-mono text-[11px] px-2 py-0.5 rounded-lg bg-slate-100 text-slate-600">{b.bed_no}</span></td>
                             <td className="px-3 py-2.5">
-                              <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${b.is_occupied ? statusColors.Occupied : statusColors.Vacant}`}>
-                                {statusEmoji[b.is_occupied ? 'Occupied' : 'Vacant']} {b.is_occupied ? 'Occupied' : 'Vacant'}
+                              <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${occupied ? statusColors.Occupied : statusColors.Vacant}`}>
+                                {statusEmoji[occupied ? 'Occupied' : 'Vacant']} {occupied ? 'Occupied' : 'Vacant'}
                               </span>
                             </td>
                             <td className="px-3 py-2.5">
                               <RowActions onEdit={() => { setBedForm(b); setShowBedForm(true); }} onDelete={() => openDelete(b.id)} />
                             </td>
                           </Tr>
-                        ))}
+                        );})}
                       </tbody>
                     </table>
                   </div>}
@@ -601,7 +624,7 @@ export default function HostelPage() {
                 : !foodRows.length ? <EmptyState theme={theme} emoji="🔍" title="No matches found"
                     hint="Try another search term or clear the filters." />
                   : <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
+                    <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Hostel Management</caption>
                       <thead className="border-b border-slate-100 bg-slate-50/60">
                         <tr>
                           <Th>Day of Week</Th>
@@ -652,7 +675,7 @@ export default function HostelPage() {
                 : !attRows.length ? <EmptyState theme={theme} emoji="🔍" title="No matches found"
                     hint="Try another search term or clear the filters." />
                   : <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
+                    <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Hostel Management</caption>
                       <thead className="border-b border-slate-100 bg-slate-50/60">
                         <tr>
                           <Th>Date</Th>
@@ -748,7 +771,7 @@ export default function HostelPage() {
               <Field label="Rent per Bed (Rs.)"><input type="number" className={inp} value={roomForm.rent_per_bed || ''} onChange={e => setRoomForm({ ...roomForm, rent_per_bed: Number(e.target.value) })} /></Field>
               <Field label="Room Type">
                 <SearchableSelect className={inp} value={roomForm.room_type || ''} onChange={(val) => setRoomForm({ ...roomForm, room_type: val })}
-                  options={[{ value: '', label: 'Select' }, { value: 'Dormitory', label: '🛌 Dormitory' }, { value: 'Single', label: '🛏️ Single' }, { value: 'Double', label: '🛏️ Double' }, { value: 'Triple', label: '🛏️ Triple' }, { value: 'VIP', label: '👑 VIP' }]} />
+                  options={[{ value: '', label: 'Select' }, { value: 'Single', label: '🛏️ Single' }, { value: 'Shared', label: '🛏️ Shared' }, { value: 'Dormitory', label: '🛌 Dormitory' }]} />
               </Field>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

@@ -1,3 +1,4 @@
+import { apiError } from '../../utils/apiError';
 import { useEffect, useState, useCallback } from 'react';
 import toast from 'react-hot-toast';
 import { libraryApi } from '../../api';
@@ -158,7 +159,7 @@ export default function LibraryLostDamagedPage() {
       setLostForm({}); setCopyQuery(''); setMemberQuery(''); setSelectedCopyInfo(null); setSelectedMemberInfo(null);
       fetchLost(lostPage);
     } catch (err: any) {
-      toast.error(err?.response?.data ? Object.values(err.response.data).flat().join(', ') : 'Failed to report');
+      toast.error(apiError(err, 'Failed to report'));
     } finally { setSavingLost(false); }
   };
 
@@ -179,7 +180,7 @@ export default function LibraryLostDamagedPage() {
       setDamageForm({}); setCopyQuery(''); setMemberQuery(''); setSelectedCopyInfo(null); setSelectedMemberInfo(null);
       fetchDamage(damagePage);
     } catch (err: any) {
-      toast.error(err?.response?.data ? Object.values(err.response.data).flat().join(', ') : 'Failed to report');
+      toast.error(apiError(err, 'Failed to report'));
     } finally { setSavingDamage(false); }
   };
 
@@ -334,7 +335,7 @@ export default function LibraryLostDamagedPage() {
                 actionLabel="Report Lost" onAction={() => setShowLostForm(true)} />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Lost & Damaged</caption>
                   <thead className="border-b border-slate-100 bg-slate-50/60"><tr>
                     <Th>Report ID</Th>
                     <Th>Book Copy</Th>
@@ -378,7 +379,7 @@ export default function LibraryLostDamagedPage() {
               actionLabel="Report Damage" onAction={() => setShowDamageForm(true)} />
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Lost & Damaged</caption>
                 <thead className="border-b border-slate-100 bg-slate-50/60"><tr>
                   <Th>Report ID</Th>
                   <Th>Book Copy</Th>

@@ -18,6 +18,10 @@ import { BENEFIT_TYPES } from '../types';
 const BENEFIT_LABEL: Record<string, string> = Object.fromEntries(
   BENEFIT_TYPES.map(b => [b.value, b.label]),
 );
+/** Escape API/user text before injecting it into a generated print window. */
+const escapeHtml = (value: unknown): string => String(value ?? '').replace(/[&<>"']/g, ch => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+}[ch] as string));
 import {
   THEMES, type Theme, PageHeader, StatCard, NoticeBar, SearchInput, Chips, Panel,
   SectionTitle, Th, Tr, LoadingState, EmptyState, Badge, Money, Field,
@@ -81,7 +85,7 @@ function PaymentHistoryRow({ payment, getModeLabel, onDelete, onPrint }: { payme
       {open && items.length > 0 && (
         <div className="border-t border-sky-100 bg-sky-50/30">
           <div className="overflow-x-auto">
-          <table className="w-full text-[10px]">
+          <table className="cute-table w-full text-[10px]"><caption className="cute-caption">📋 Fee Collection</caption>
             <thead>
               <tr className="border-b border-sky-100">
                 <Th align="left" className="py-1.5 px-3">Fee Head</Th>
@@ -127,10 +131,20 @@ export default function FeeCollectionPage() {
   // single student.
   const [monthlyData, setMonthlyData] = useState<{ month: string; gross: number; discount: number; fine: number; paid: number; net: number; due: number }[]>([]);
   const [loading, setLoading] = useState(false);
+  // Set when an authoritative money source cannot be read. Submission is
+  // blocked while this is non-empty — zero-on-error would hide real dues.
+  const [feesLoadError, setFeesLoadError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   // React does not flush setState between two same-tick clicks — lock
   // synchronously so a double-click cannot create two payments.
   const submittingRef = useRef(false);
+  // One idempotency key per LOGICAL payment attempt. A random key was generated
+  // on every click, so a retry after a lost response became a second real
+  // payment. Keep the key until the form is reset/changed; a confirmed replay
+  // (pd.duplicate) is handled as a successful receipt.
+  const idempotencyKeyRef = useRef<string | null>(null);
+  // Rapid student clicks used to let an older slow load overwrite a newer one.
+  const selectStudentRequestRef = useRef(0);
   const [generating, setGenerating] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [resetPrompt, setResetPrompt] = useState<null | {
@@ -395,6 +409,12 @@ export default function FeeCollectionPage() {
   }), [allStudents, filterClass, filterSection, filterStatus, filterScholarship, searchQuery, studentFeeMap]);
 
   const totalPages = Math.ceil(filteredStudents.length / PAGE_SIZE);
+  // Deleting/filtering students can leave the page index past the end, which
+  // rendered an empty table with "Showing 41-20 of 20".
+  useEffect(() => {
+    const maxPage = Math.max(1, totalPages);
+    if (tablePage > maxPage) setTablePage(maxPage);
+  }, [tablePage, totalPages]);
   const pagedStudents = useMemo(() => filteredStudents.slice((tablePage - 1) * PAGE_SIZE, tablePage * PAGE_SIZE), [filteredStudents, tablePage]);
 
   const feeStats = studentFeeStats;
@@ -546,13 +566,24 @@ export default function FeeCollectionPage() {
   // goCollect:false => data matra refresh (payment pachi receipt mai basne,
   // collect form stale hudaina — next bill preview fresh dues ma banchha).
   const selectStudent = async (s: any, opts?: { goCollect?: boolean }) => {
+    const requestId = ++selectStudentRequestRef.current;
+    const isCurrent = () => requestId === selectStudentRequestRef.current;
+    // Switching students must never leave the previous student's receipt
+    // printable, nor reuse that student's idempotency key for a new payment.
+    // A same-student refresh (after a payment) keeps both intact.
+    if (selectedStudent?.id !== s.id) {
+      setReceiptData(null);
+      idempotencyKeyRef.current = null;
+    }
     setSelectedStudent(s);
     setSearchQuery('');
     setDeleteMode(false);
     setDeleteSel(new Set());
+    setFeesLoadError('');
     setLoadingFees(true);
     try {
       const invRes = await invoices.list({ student: s.id, academic_year: currentYear?.id, page_size: 100 });
+      if (!isCurrent()) return;
       const allInv = invRes.data.results || [];
       const processed: InvoiceRow[] = [];
       const realItems: FeeLine[] = [];
@@ -594,6 +625,7 @@ export default function FeeCollectionPage() {
             invoices.examMonths(currentYear.id),
           ]);
           const structList = (structsRes.status === 'fulfilled' ? structsRes.value.data.results || [] : []) as any[];
+          if (!isCurrent()) return;
           const fetchedExamMonths = examMonthsRes.status === 'fulfilled' ? (examMonthsRes.value.data.exam_months || []) : [];
           setExamMonths(fetchedExamMonths);
           const flatStructs: FeeStructureFlat[] = structList
@@ -615,19 +647,29 @@ export default function FeeCollectionPage() {
            try {
               const outstandingRes = await invoices.studentOutstanding(s.id, currentYear.id, currentMonthName);
               setOutstandingData(outstandingRes.data);
-            } catch (err: any) { setOutstandingData(null); }
+            } catch (err: any) {
+              setOutstandingData(null);
+              setFeesLoadError('Outstanding dues could not be loaded. Payment is paused until refresh succeeds.');
+            }
 
             let feeCalcData: any = null;
             try {
               const feeCalcRes = await invoices.feeCalculation(s.id, currentYear.id, currentMonthName);
               feeCalcData = feeCalcRes.data;
               setFeeCalculationData(feeCalcData);
-            } catch (err: any) { setFeeCalculationData(null); }
+            } catch (err: any) {
+              setFeeCalculationData(null);
+              setFeesLoadError('Fee calculation could not be loaded. Payment is paused until refresh succeeds.');
+            }
 
             try {
               const billRes = await invoices.studentBill(s.id, currentYear.id, { billing_month: currentMonthName });
               setBillData(billRes.data);
-            } catch (err: any) { setBillData(null); }
+            } catch (err: any) {
+              setBillData(null);
+              setFeesLoadError('Authoritative bill could not be loaded. Payment is paused until refresh succeeds.');
+            }
+            if (!isCurrent()) return;
 
            const expandedItems: FeeLine[] = [];
            const calcHeads = feeCalcData?.fee_heads && feeCalcData.fee_heads.length > 0 ? feeCalcData.fee_heads : null;
@@ -717,6 +759,7 @@ export default function FeeCollectionPage() {
         setAllFeeItems(realItems.map(ri => ({ ...ri, selected: ri.due > 0 && isMonthCurrentOrPast(ri.month) })));
       }
 
+      if (!isCurrent()) return;
       try { const hr = await payments.list({ student: s.id, academic_year: currentYear?.id, page_size: 50 }); setPaymentHistory(hr.data.results || []); } catch (err: any) { setPaymentHistory([]); }
       try { const rf = await refunds.list({ invoice__student: s.id, invoice__academic_year: currentYear?.id, page_size: 100 }); setRefundHistory(rf.data.results || []); } catch (err: any) { setRefundHistory([]); }
       let scholarshipDiscount = 0;
@@ -751,14 +794,20 @@ export default function FeeCollectionPage() {
           setCarryForwardDues([]);
           setCarryForwardTotal(0);
         }
-      } catch (err: any) { setCarryForwardDues([]); setCarryForwardTotal(0); }
+      } catch (err: any) {
+        // Zeroing arrears on a failed fetch could silently drop real old
+        // dues from the bill. Keep them unavailable and block submission.
+        setCarryForwardDues([]); setCarryForwardTotal(0);
+        setFeesLoadError('Previous-session dues could not be loaded. Payment is paused until refresh succeeds.');
+      }
+      if (!isCurrent()) return;
 
       if (opts?.goCollect !== false) setStep('collect');
       setDiscount(0); setFixedDiscount(0); setFine(0); setPaymentMode('cash'); setRemarks(''); setTransactionId('');
       setDateBs(getCurrentBsFormatted());
       setDateAd(getCurrentAdFormatted());
       setReceivedTouched(false);
-    } catch (err: any) { toast.error(err?.response?.data?.detail || 'Failed to load student data'); } finally { setLoadingFees(false); }
+    } catch (err: any) { toast.error(err?.response?.data?.detail || 'Failed to load student data'); } finally { if (isCurrent()) setLoadingFees(false); }
   };
 
   const isMonthCurrentOrPast = (_month: string) => {
@@ -768,7 +817,10 @@ export default function FeeCollectionPage() {
     return monthIdx <= bsMonthIdx + 1;
   };
 
-  // Previous-month dues (strictly before the current collection month) are mandatory
+  // Previous-month dues (strictly before the current collection month) are optional:
+  // the backend's golden rule lets a family pay the current month and leaves the
+  // older debt untouched. Force-selecting them here made that valid payment
+  // impossible from the main fee screen.
   const collectionMonthIdx0 = remainingMonthName ? getMonthIndex(remainingMonthName) - 1 : bsMonthIdx;
   // Fee Due box: strictly dues up to the running month (oldest first).
   // Blank-month rows (carry-forward) are always past dues, future months never.
@@ -844,10 +896,10 @@ export default function FeeCollectionPage() {
 
   const toggleFeeHeadAll = (feeHeadName: string) => {
     setAllFeeItems(prev => {
-      const headItems = prev.filter(i => i.fee_head_name === feeHeadName && i.due > 0 && !isPreviousDueItem(i) && !isFutureMonthItem(i.month));
+      const headItems = prev.filter(i => i.fee_head_name === feeHeadName && i.due > 0 && !isFutureMonthItem(i.month));
       const allSel = headItems.length > 0 && headItems.every(i => i.selected);
       return prev.map(item => {
-        if (item.fee_head_name !== feeHeadName || item.due <= 0 || isPreviousDueItem(item) || isFutureMonthItem(item.month)) return item;
+        if (item.fee_head_name !== feeHeadName || item.due <= 0 || isFutureMonthItem(item.month)) return item;
         return { ...item, selected: !allSel };
       });
     });
@@ -856,7 +908,7 @@ export default function FeeCollectionPage() {
     const trimmedMonth = month.trim();
     if (isFutureMonthItem(trimmedMonth)) return;
     setAllFeeItems(prev => prev.map(item =>
-      item.fee_head_name === feeHeadName && item.month === trimmedMonth && item.due > 0 && !isPreviousDueItem(item)
+      item.fee_head_name === feeHeadName && item.month === trimmedMonth && item.due > 0
         ? { ...item, selected: !item.selected }
         : item
     ));
@@ -878,10 +930,10 @@ export default function FeeCollectionPage() {
     }));
   };
   const toggleAll = () => {
-    const toggleable = allFeeItems.filter(i => i.due > 0 && !isPreviousDueItem(i) && !isFutureMonthItem(i.month));
+    const toggleable = allFeeItems.filter(i => i.due > 0 && !isFutureMonthItem(i.month));
     const allSel = toggleable.length > 0 && toggleable.every(i => i.selected);
     setAllFeeItems(prev => prev.map(i => {
-      if (i.due <= 0 || isPreviousDueItem(i) || isFutureMonthItem(i.month)) return i;
+      if (i.due <= 0 || isFutureMonthItem(i.month)) return i;
       return { ...i, selected: !allSel };
     }));
   };
@@ -914,6 +966,7 @@ export default function FeeCollectionPage() {
             amount: sum(x => Number(x.amount || 0)),
             discount: sum(x => Number(x.discount || 0)),
             fine: sum(x => Number(x.fine || 0)),
+            fine_waived: sum(x => Number(x.fine_waived || 0)),
             paid: sum(x => Number(x.paid || 0)),
             due: sum(x => Number(x.due || 0)),
           });
@@ -939,11 +992,14 @@ export default function FeeCollectionPage() {
 
   const selectedItems = allFeeItems.filter(i => i.selected && i.due > 0);
   const totalSelected = selectedItems.reduce((s, i) => s + i.due, 0);
-  const prevDueLockedItems = allFeeItems.filter(isPreviousDueItem);
-  const prevDueLockedTotal = prevDueLockedItems.reduce((s, i) => s + i.due, 0);
+  // All old dues are shown for context, but only the SELECTED ones enter this
+  // transaction. Older charges the cashier leaves unchecked stay due.
+  const prevDueItems = allFeeItems.filter(isPreviousDueItem);
+  const prevDueSelectedItems = selectedItems.filter(isPreviousDueItem);
+  const prevDueSelectedTotal = prevDueSelectedItems.reduce((s, i) => s + i.due, 0);
   const advanceSelItems = selectedItems.filter(i => isFutureMonthItem(i.month));
   const advanceSelTotal = advanceSelItems.reduce((s, i) => s + i.due, 0);
-  const currentSelTotal = totalSelected - prevDueLockedTotal - advanceSelTotal;
+  const currentSelTotal = totalSelected - prevDueSelectedTotal - advanceSelTotal;
   const discountPctClamped = Math.min(100, Math.max(0, Number(discount) || 0));
   const fixedDiscountClamped = Math.max(0, Number(fixedDiscount) || 0);
   // Preview only — the backend recomputes authoritatively on submit.
@@ -952,11 +1008,13 @@ export default function FeeCollectionPage() {
   const discountPctAmt = totalSelected > 0
     ? percentOf(totalSelected, discountPctClamped)
     : 0;
-  const discountAmt = Math.min(totalSelected, discountPctAmt + fixedDiscountClamped);
   // Fixed discount may never exceed the billable (total fee left after %
-  // discount). Backend rejects it too — this is the upfront check.
+  // discount). Backend rejects it too — this is the upfront check. Clamp the
+  // PREVIEW to be consistent with what the backend will actually allow, so a
+  // typo can no longer print a 100% discount beside a positive "net payable".
   const billableForFixed = Math.max(totalSelected - discountPctAmt, 0);
   const fixedExceedsBillable = fixedDiscountClamped > billableForFixed;
+  const discountAmt = Math.min(totalSelected, discountPctAmt + Math.min(fixedDiscountClamped, billableForFixed));
   const fineClamped = Math.max(0, Math.round(Number(fine) || 0));
   // Cross-session arrears are paid FIRST by the backend, so they must be part
   // of what the cashier is asked to collect — otherwise the bill says 1500 but
@@ -964,9 +1022,27 @@ export default function FeeCollectionPage() {
   const netPayable = Math.max(0, totalSelected - discountAmt + fineClamped + carryForwardTotal);
   // Prior advance is auto-applied by the backend (oldest dues first), so the
   // cash to collect defaults to net payable minus available advance.
-  const advanceBalance = Number((feeCalculationData as any)?.advance?.balance || (billData as any)?.advance_balance || 0);
+  const advanceBalance = Number((billData as any)?.advance_balance ?? (feeCalculationData as any)?.advance?.balance ?? 0);
+  // The backend never lets old advance pay a NEW fine (services.py: adv_cap =
+  // net_due - fine). Mirror that here, otherwise a Rs 100 fine on a student
+  // with Rs 1,000 advance shows "pay Rs 0" and the submit button is disabled.
+  const basePayable = Math.max(0, totalSelected - discountAmt + carryForwardTotal);
+  const advanceApplicable = Math.min(advanceBalance, basePayable);
+  const amountToCollect = Math.max(0, basePayable - advanceApplicable) + fineClamped;
   // Advance is applied by the backend, so include it when showing the change.
-  const balance = receivedAmount + Math.min(advanceBalance, netPayable) - netPayable;
+  const balance = receivedAmount + advanceApplicable - (basePayable + fineClamped);
+  // A blocked cashier input must disable the button too. Previously the page
+  // showed "Max billable ... exceeds total fee!" beside a positive Net Payable
+  // and still let the cashier submit/print a contradictory receipt.
+  const paymentInputInvalid = fixedExceedsBillable
+    // A fixed discount is allocated to selected invoice lines; the backend has
+    // nothing to reduce when only cross-session arrears are being settled.
+    || (fixedDiscountClamped > 0 && totalSelected === 0)
+    // A fine attaches to a selected invoice line; the backend rejects a fine
+    // on a carry-forward-only payment, so block it before opening the receipt.
+    || (fineClamped > 0 && totalSelected === 0)
+    || !Number.isFinite(discountPctClamped) || discountPctClamped < 0 || discountPctClamped > 100
+    || !Number.isFinite(fineClamped) || fineClamped < 0;
   // ---- Authoritative consolidated bill (backend single source of truth) ----
   // Gross -> Discount -> Fine -> Previous Due -> TOTAL PAYABLE -> Remaining.
   // Fee heads stay tracked separately inside billData.fee_breakdown; the
@@ -986,9 +1062,11 @@ export default function FeeCollectionPage() {
         let hg = 0, hd = 0, hf = 0, hp = 0;
         const months: string[] = [];
         for (const ln of (h.months || [])) {
-          const net = Number(ln.amount || 0) - Number(ln.discount || 0) + Number(ln.fine || 0);
+          const waived = Number((ln as any).fine_waived || 0);
+          const netFine = Math.max(Number(ln.fine || 0) - waived, 0);
+          const net = Number(ln.amount || 0) - Number(ln.discount || 0) + netFine;
           if (ln.is_future) { if (net > 0) futExcluded += net; continue; }
-          hg += Number(ln.amount || 0); hd += Number(ln.discount || 0); hf += Number(ln.fine || 0); hp += Number(ln.paid || 0);
+          hg += Number(ln.amount || 0); hd += Number(ln.discount || 0); hf += netFine; hp += Number(ln.paid || 0);
           sessDue += Math.max(net - Number(ln.paid || 0), 0);
           months.push(ln.month);
         }
@@ -1003,7 +1081,12 @@ export default function FeeCollectionPage() {
       const curDue = Number(fc.current_month_due || 0);
       const billTotal = gross - (disc + discountAmt) + (fn + fineClamped);
       const unpaid = Math.max(billTotal - paid, 0);
-      const totalPayable = Math.max(sessDue + cf - adv + (fineClamped - discountAmt), 0);
+      // Prior advance settles existing dues only — never the NEW cashier fine,
+      // which the backend always collects in cash (adv_cap = net_due - fine).
+      const basePayable = Math.max(sessDue + cf - discountAmt, 0);
+      const usableAdvance = Math.min(adv, basePayable);
+      const totalPayable = Math.max(basePayable - usableAdvance, 0) + fineClamped;
+      const cashIn = Number(receivedAmount) || 0;
       return {
         gross_fee: gross, discount: disc + discountAmt, fine: fn + fineClamped,
         after_discount: gross - (disc + discountAmt),
@@ -1012,7 +1095,8 @@ export default function FeeCollectionPage() {
         previous_due_total: prev, current_month_due: curDue,
         carry_forward_remaining: cf, advance_balance: adv,
         total_payable: totalPayable,
-        remaining_due: Math.max(totalPayable - (Number(receivedAmount) || 0), 0),
+        remaining_due: Math.max(totalPayable - cashIn, 0),
+        advance_after: Math.max(cashIn - totalPayable, 0),
         fee_breakdown: breakdown,
         future_excluded_total: futExcluded, balanced: true, fallback: true,
       };
@@ -1030,7 +1114,9 @@ export default function FeeCollectionPage() {
     const sessPaid = Number(b.session_paid || 0);
     const unpaid = (b.unpaid_current !== undefined && b.unpaid_current !== null)
       ? Number(b.unpaid_current) : Math.max(currentBill - sessPaid, 0);
-    const totalPayable = Math.max(sessDue + cf - adv + (fineClamped - discountAmt), 0);
+    const basePayable = Math.max(sessDue + cf - discountAmt, 0);
+    const usableAdvance = Math.min(adv, basePayable);
+    const totalPayable = Math.max(basePayable - usableAdvance, 0) + fineClamped;
     const received = Number(receivedAmount) || 0;
     return {
       gross_fee: gross, discount: disc, fine: fn,
@@ -1052,14 +1138,22 @@ export default function FeeCollectionPage() {
   // Auto-fill received only until the user manually types a value
   const [receivedTouched, setReceivedTouched] = useState(false);
   useEffect(() => {
-    if (!receivedTouched) setReceivedAmount(Math.max(netPayable - advanceBalance, 0));
-  }, [netPayable, advanceBalance, receivedTouched]);
+    // Prior advance cannot pay a newly added fine, so default to the amount
+    // that is actually collectible as cash — not netPayable minus the whole
+    // advance balance.
+    if (!receivedTouched) setReceivedAmount(amountToCollect);
+  }, [amountToCollect, receivedTouched]);
 
 
 
   const handleReceivePayment = async () => {
     if (!selectedStudent) { toast.error('Select a student'); return; }
-    if (selectedItems.length === 0) { toast.error('Select at least one fee'); return; }
+    if (feesLoadError) { toast.error(`${feesLoadError} Click Refresh below and try again.`); return; }
+    // Carry-forward-only dues are real money the backend settles even with an
+    // empty invoice_items list (services._settle_carry_forward). Blocking them
+    // here used to make a valid old-session collection impossible.
+    const carryForwardOnly = selectedItems.length === 0 && carryForwardTotal > 0;
+    if (selectedItems.length === 0 && !carryForwardOnly) { toast.error('Select at least one fee'); return; }
     if (receivedAmount <= 0) { toast.error('Enter received amount'); return; }
     if (!dateBs) { toast.error('Payment date required'); return; }
     if (!dateAd) { toast.error('Payment date required'); return; }
@@ -1068,27 +1162,39 @@ export default function FeeCollectionPage() {
       toast.error('Enter the reference / transaction ID for this payment mode'); return;
     }
     if (submittingRef.current) return;
+    // Lock SYNCHRONOUSLY, before window.open and any await. React does not
+    // flush setState between two same-tick clicks, so the state flag alone let
+    // a fast double-click reach the API twice with two different keys.
+    submittingRef.current = true;
+    setSubmitting(true);
+    const releaseSubmitLock = () => { setSubmitting(false); submittingRef.current = false; };
 
     // Hard discount/fine rules (backend enforces these too):
     // % never above 100, fixed never above the total billable fee.
     if (!Number.isFinite(discountPctClamped) || discountPctClamped < 0 || discountPctClamped > 100) {
-      toast.error('Discount % must be between 0 and 100'); return;
+      toast.error('Discount % must be between 0 and 100'); releaseSubmitLock(); return;
     }
     if (fixedExceedsBillable) {
-      toast.error(`Fixed discount Rs. ${fixedDiscountClamped.toLocaleString()} exceeds the total billable fee Rs. ${billableForFixed.toLocaleString()}`); return;
+      toast.error(`Fixed discount Rs. ${fixedDiscountClamped.toLocaleString()} exceeds the total billable fee Rs. ${billableForFixed.toLocaleString()}`); releaseSubmitLock(); return;
+    }
+    if (fixedDiscountClamped > 0 && totalSelected === 0) {
+      toast.error('Fixed discount needs at least one selected invoice charge.'); releaseSubmitLock(); return;
+    }
+    if (fineClamped > 0 && totalSelected === 0) {
+      toast.error('Fine needs at least one selected invoice charge.'); releaseSubmitLock(); return;
     }
     if (!Number.isFinite(fineClamped) || fineClamped < 0) {
-      toast.error('Fine must be 0 or more'); return;
+      toast.error('Fine must be 0 or more'); releaseSubmitLock(); return;
     }
 
     // Cashier typo guardrail: fine/discount yati thulo chha bhane confirm gara.
     // (System le discount > billable lai backend ma reject garchha, tara
     //  15-rupee line ma 200 fine jasto typo rokna yo confirm chahinchha.)
     if (totalSelected > 0 && fineClamped > 0.25 * totalSelected) {
-      if (!window.confirm(`Fine Rs. ${fineClamped.toLocaleString()} selected dues Rs. ${totalSelected.toLocaleString()} ko 25% bhanda dherai chha. Sure continue?`)) return;
+      if (!window.confirm(`Fine Rs. ${fineClamped.toLocaleString()} selected dues Rs. ${totalSelected.toLocaleString()} ko 25% bhanda dherai chha. Sure continue?`)) { releaseSubmitLock(); return; }
     }
     if (totalSelected > 0 && discountAmt > 0.5 * totalSelected) {
-      if (!window.confirm(`Discount Rs. ${discountAmt.toLocaleString()} selected dues Rs. ${totalSelected.toLocaleString()} ko 50% bhanda dherai chha. Sure continue?`)) return;
+      if (!window.confirm(`Discount Rs. ${discountAmt.toLocaleString()} selected dues Rs. ${totalSelected.toLocaleString()} ko 50% bhanda dherai chha. Sure continue?`)) { releaseSubmitLock(); return; }
     }
 
     // Opened HERE, while the click handler is still synchronous. A popup opened
@@ -1101,33 +1207,45 @@ export default function FeeCollectionPage() {
       toast.error('Browser le popup block garyo — address bar bata popup allow garun, aile print garna sakincha.');
     }
 
-    // Previous-dues lock lai FRESH backend data le guard gara (stale
-    // allFeeItems/client-month le bypass huna nadine): past-month dues
-    // (backend outstanding) selection ma fully cover hunu parchha.
+    // Re-check exactly the lines this payment will touch against FRESH backend
+    // data. The backend permits paying only the current month, so unselected
+    // older dues are intentionally left out; they remain outstanding and are
+    // shown again after the payment. A second cashier changing one of the
+    // SELECTED lines still fails closed.
+    let freshCheckPassed = false;
     try {
       const freshRes = await invoices.studentOutstanding(selectedStudent.id, currentYear.id, BS_MONTHS_ENGLISH[bsMonthIdx]);
       const fresh = freshRes.data;
       setOutstandingData(fresh);
-      const fCur = BS_MONTHS_ENGLISH.indexOf(fresh?.current_month || BS_MONTHS_ENGLISH[bsMonthIdx]);
-      let freshPast = 0;
+      const freshDueByKey = new Map<string, number>();
       for (const it of (fresh?.items || [])) {
         const m = String(it.month || '').trim();
-        const mi = m ? BS_MONTHS_ENGLISH.indexOf(m) : -1;
-        if ((mi >= 0 ? mi < fCur : true) && Number(it.due || 0) > 0) freshPast += Number(it.due || 0);
+        freshDueByKey.set(`${Number(it.fee_head_id || 0)}|${m}`, Number(it.due || 0));
       }
-      const selPrev = allFeeItems.filter(i => i.selected && isPreviousDueItem(i)).reduce((s, i) => s + Number(i.due || 0), 0);
-      if (freshPast - selPrev > 0.005) {
-        toast.error(`Past dues Rs. ${freshPast.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} fully include gara — Rs. ${(freshPast - selPrev).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} chhuteko chha. Refresh garera feri try gara.`);
+      let staleSelection = false;
+      for (const item of selectedItems) {
+        const key = `${Number(item.fee_head_id || 0)}|${String(item.month || '').trim()}`;
+        const freshDue = freshDueByKey.has(key) ? Number(freshDueByKey.get(key) || 0) : 0;
+        if (Math.abs(freshDue - Number(item.due || 0)) > 0.005) { staleSelection = true; break; }
+      }
+      if (staleSelection) {
+        toast.error('Selected dues changed since this screen was opened. Refresh garera feri try gara.');
         await selectStudent(selectedStudent, { goCollect: false });
-        // Nothing will be written into it, so do not leave the cashier staring at
-        // a blank tab wondering which student it was for.
         printWindow?.close();
+        releaseSubmitLock();
         return;
       }
-    } catch (err: any) { /* fresh check unavailable — stale lock below still applies */ }
+      freshCheckPassed = true;
+    } catch (err: any) {
+      // Fail CLOSED: if the authoritative refresh cannot be read, do not
+      // submit against a stale selection.
+      toast.error('Could not re-check dues with the server. Refresh garera feri try gara.');
+      printWindow?.close();
+      releaseSubmitLock();
+      return;
+    }
+    if (!freshCheckPassed) { printWindow?.close(); releaseSubmitLock(); return; }
 
-    submittingRef.current = true;
-    setSubmitting(true);
     try {
       const virtualItems = selectedItems.filter(i => i.invoice_id === 0);
       const realSelectedItems = selectedItems.filter(i => i.invoice_id > 0);
@@ -1188,7 +1306,7 @@ export default function FeeCollectionPage() {
           }).join(', ');
           if (realSelectedItems.length === 0) {
             toast.error(`Bill banauna milena: ${names}`);
-            setSubmitting(false); submittingRef.current = false;
+            releaseSubmitLock();
             printWindow?.close();
             return;
           }
@@ -1217,7 +1335,7 @@ export default function FeeCollectionPage() {
             processed.push({ id: inv.id, invoice_no: inv.invoice_no, status: inv.status, total, paid, due: total - paid, items, expanded: inv.status !== 'paid' });
           }
           setStudentInvoices(processed);
-        } catch (e) { toast.error('Failed to generate invoices for virtual items'); setSubmitting(false); submittingRef.current = false; printWindow?.close(); return; }
+        } catch (e) { toast.error('Failed to generate invoices for virtual items'); releaseSubmitLock(); printWindow?.close(); return; }
       }
 
       const priorityOrder: Record<string, number> = {
@@ -1253,13 +1371,22 @@ export default function FeeCollectionPage() {
         };
       }).filter(i => i.invoice_id > 0);
 
-      if (invoiceItems.length === 0) { toast.error('No valid invoice items to pay'); setSubmitting(false); submittingRef.current = false; printWindow?.close(); return; }
+      // Carry-forward-only payments legitimately have no invoice items; the
+      // backend settles old-session dues from a cash-only payment.
+      if (invoiceItems.length === 0 && !carryForwardOnly) {
+        toast.error('No valid invoice items to pay'); releaseSubmitLock(); printWindow?.close(); return;
+      }
 
-      // Idempotency: one key per collect attempt — double-click / retry /
-      // network replay can never create a second payment.
-      const idempotencyKey = (typeof crypto !== 'undefined' && (crypto as any).randomUUID)
-        ? (crypto as any).randomUUID()
-        : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      // Idempotency: generate ONE key per logical attempt and reuse it on
+      // retry. A fresh key on every click meant a lost response + retry could
+      // create a second real payment; the backend can only replay when it sees
+      // the same key again. The key is cleared on Reset / student change.
+      if (!idempotencyKeyRef.current) {
+        idempotencyKeyRef.current = (typeof crypto !== 'undefined' && (crypto as any).randomUUID)
+          ? (crypto as any).randomUUID()
+          : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      }
+      const idempotencyKey = idempotencyKeyRef.current;
       // Backend authority: send WHAT was chosen (lines + discount BASIS +
       // fine). The backend recomputes every rupee from database state;
       // the frontend-computed discountAmt below is preview only.
@@ -1273,6 +1400,12 @@ export default function FeeCollectionPage() {
       });
 
       const pd = result.data;
+      // Backend replay of a previously committed payment (same idempotency key)
+      // already carries its authoritative receipt. Treat it as success — do
+      // not record it twice or show a misleading "failed" toast.
+      const wasDuplicateReplay = Boolean((pd as any).duplicate);
+      if (wasDuplicateReplay) toast.success('Y payment before nai record bhayeko thiyo — receipt dekhairako chu.');
+      idempotencyKeyRef.current = null;
       let freshHistory: any[] = [];
       try { const hr = await payments.list({ student: selectedStudent.id, academic_year: currentYear?.id, page_size: 50 }); freshHistory = (hr.data.results || []).filter((p: any) => p.status !== 'Reversed' && !p.is_reversed); } catch (err: any) {}
 
@@ -1288,6 +1421,7 @@ export default function FeeCollectionPage() {
         discount_type: 'none',
         discount_value: 0,
         fine: 0,
+        fine_waived: 0,
         net: Number(r.due_before || 0),
         total: Number(r.due_before || 0),
         paid: Number(r.settled_before || 0) + Number(r.paid_now || 0),
@@ -1308,13 +1442,14 @@ export default function FeeCollectionPage() {
         counter_discount: Number(r.discount_applied_this_payment || 0),
         fine: Number(r.fine || 0),
         fine_added: Number(r.fine_added || 0),
+        fine_waived: Number((r as any).fine_waived || 0),
         fine_covered_this_payment: Number((r as any).fine_covered_this_payment || 0),
-        // net = gross - discount + fine, matching InvoiceItem.net_amount on the
-        // server. Copying the gross into this field is what made the printed
-        // receipt's Net column, Total Payable and Remaining Due contradict the
-        // Due column beside them on a fully settled bill.
-        net: Number(r.gross || 0) - Number(r.discount || 0) + Number(r.fine || 0)
-          - Number((r as any).fine_waived || 0),
+        // Prefer the backend's immutable net snapshot: it already carries the
+        // line's fine minus waiver exactly as recorded. Re-deriving it from
+        // gross used to disagree with the server on older/estimated rows,
+        // making the receipt table contradict its own Total Payable.
+        net: Number(r.net ?? (Number(r.gross || 0) - Number(r.discount || 0) + Number(r.fine || 0)
+          - Number((r as any).fine_waived || 0))),
         total: Number(r.gross || 0),
         paid: Number(r.paid_before || 0) + Number(r.paid_now || 0),
         paid_now: Number(r.paid_now || 0),
@@ -1344,7 +1479,9 @@ export default function FeeCollectionPage() {
           discount: Number(a.discount || 0),
           discount_type: a.discount_type || 'fixed',
           discount_value: Number(a.discount_value || 0),
+          counter_discount: Number(a.discount_applied_this_payment || 0),
           fine: Number(a.fine || 0),
+          fine_waived: Number(a.fine_waived || 0),
           net: Number(a.net || 0),
           total: Number(a.gross || a.amount || 0),
           paid: Number(a.amount || 0) + Number(a.fine || 0),
@@ -1373,8 +1510,17 @@ export default function FeeCollectionPage() {
         })();
       }
 
-      const appliedDiscount = rz ? Number(rz.summary?.discount || 0) : Number(pd.discount || 0);
-      const appliedFine = rz ? Number(rz.summary?.fine || 0) : Number(pd.fine || 0);
+      // The backend receipt is authoritative. Keep three DIFFERENT discount
+      // meanings apart: `summary.discount` is what the counter keyed in for
+      // this transaction; the lines carry every concession on the charge, and
+      // the receipt table must add up to `summary.total_payable`.
+      const counterDiscount = rz ? Number(rz.summary?.discount || 0) : Number(pd.discount || 0);
+      const receiptDiscountTotal = receiptItems.reduce((s: number, i: any) => s + Number(i.discount || 0), 0);
+      const receiptFineTotal = receiptItems.reduce((s: number, i: any) => s + Number(i.fine || 0), 0);
+      const receiptFineWaivedTotal = receiptItems.reduce((s: number, i: any) => s + Number(i.fine_waived || 0), 0);
+      const receiptPayableTotal = rz?.summary?.total_payable != null
+        ? Number(rz.summary.total_payable)
+        : receiptItems.reduce((s: number, i: any) => s + Math.max(Number(i.net || 0), 0), 0);
 
       // Allocation split for the receipt: past-month dues vs current-month
       // vs advance months, from the authoritative rows (paid_now = total
@@ -1409,7 +1555,13 @@ export default function FeeCollectionPage() {
         payment_time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
         items: receiptItems,
         total_due: receiptItems.reduce((s, i) => s + (Number(i.total) || 0), 0),
-        discount: appliedDiscount, fine: appliedFine, net_payable: netPayable, received: receivedCash, balance,
+        discount: receiptDiscountTotal,
+        counter_discount: counterDiscount,
+        fine: receiptFineTotal,
+        fine_waived: receiptFineWaivedTotal,
+        total_payable: receiptPayableTotal,
+        net_payable: receiptPayableTotal,
+        received: receivedCash, balance,
         advance: newAdvance,
         advance_consumed: consumedAdvance,
         carry_forward_settled: Number(pd.carry_forward_settled || 0),
@@ -1450,7 +1602,10 @@ export default function FeeCollectionPage() {
           school_phone: school?.phone || '',
           receipt_no: receiptNo,
           payment_no: pd.payment_no,
-          status: (receiptData as any)?.status || 'Active',
+          // Use THIS payment's own status. Reading stale `receiptData.status`
+          // printed a fresh, active payment with the previous receipt's VOID
+          // badge (or vice versa).
+          status: pd.status || (pd.is_reversed ? 'Reversed' : 'Active'),
           receipt_footer: school?.receipt_footer || '',
           date_bs: dateBs,
           payment_time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
@@ -1462,17 +1617,17 @@ export default function FeeCollectionPage() {
           roll_no: selectedStudent?.roll_no,
           items: receiptItems,
           total_fee: receiptItems.reduce((s: number, i: any) => s + (Number(i.total || 0)), 0),
-          fine: appliedFine,
-          // From the lines, not from the payment header: `payment.discount` is
-          // what this one transaction keyed in, the lines carry the concession
-          // each charge was raised with, and on a part payment those differ.
-          discount: receiptItems.reduce((s: number, i: any) => s + Number(i.discount || 0), 0),
-          fine_waived: receiptItems.reduce((s: number, i: any) => s + Number(i.fine_waived || 0), 0),
-          total_payable: receiptItems.reduce(
-            (s: number, i: any) => s + Math.max(Number(i.net || 0), 0), 0),
+          // Full line-level figures from the backend receipt. The payment
+          // header only describes what THIS transaction keyed in; a part
+          // payment or an older fine would otherwise make the summary rows
+          // disagree with their own item table.
+          fine: receiptFineTotal,
+          discount: receiptDiscountTotal,
+          fine_waived: receiptFineWaivedTotal,
+          total_payable: receiptPayableTotal,
           received: receivedCash,
           amount: receivedCash,
-          amount_in_words: receiptItems.length > 0 ? undefined : undefined,
+          amount_in_words: rz?.amount_in_words,
           bill_remaining_due: Math.max(billRemainingDue, 0),
           received_by_name: user?.full_name || user?.username,
           remarks,
@@ -1498,7 +1653,16 @@ export default function FeeCollectionPage() {
         }
       }, 300);
     } catch (err: any) {
-      toast.error(err?.response?.data?.detail || 'Payment failed');
+      const data = err?.response?.data;
+      // DRF field errors ({ date: ['...'], ... }) have no `detail`; collapsing
+      // them to "Payment failed" hides why the cashier's input was rejected.
+      let message = data?.detail || 'Payment failed';
+      if (!message && data && typeof data === 'object') {
+        message = Object.entries(data)
+          .map(([field, val]) => `${field}: ${Array.isArray(val) ? val.join(' ') : String(val)}`)
+          .join(' · ');
+      }
+      toast.error(message);
       // The payment never happened, so there is no receipt to show. Close the tab
       // we opened on click rather than leaving a blank one behind.
       printWindow?.close();
@@ -1506,19 +1670,24 @@ export default function FeeCollectionPage() {
   };
 
   const resetAll = async () => {
-    setStep('search'); setSelectedStudent(null); setStudentInvoices([]); setAllFeeItems([]); setStudentFeeStructures([]); setReceiptData(null); setPaymentHistory([]); setRefundHistory([]); setCarryForwardDues([]); setCarryForwardTotal(0); setFeeCalculationData(null); setBillData(null); setDiscount(0); setFixedDiscount(0); setScholarshipHint(''); setFine(0);
+    setStep('search'); setSelectedStudent(null); setStudentInvoices([]); setAllFeeItems([]); setStudentFeeStructures([]); setReceiptData(null); setPaymentHistory([]); setRefundHistory([]); setCarryForwardDues([]); setCarryForwardTotal(0); setFeeCalculationData(null); setBillData(null); setOutstandingData(null); setDiscount(0); setFixedDiscount(0); setScholarshipHint(''); setFine(0); setReceivedTouched(false); setReceivedAmount(0); setFeesLoadError('');
+    // A reset is a new logical payment; an old idempotency key must not follow
+    // the cashier into the next student's collection.
+    idempotencyKeyRef.current = null;
+    selectStudentRequestRef.current += 1;
     try {
       const [studentsRes, statsRes] = await Promise.allSettled([
         students.list({ page_size: 500, academic_year: currentYear?.id }),
         invoices.stats({ academic_year: currentYear?.id }),
       ]);
       if (studentsRes.status === 'fulfilled') setAllStudents((studentsRes.value.data.results || []).filter((s: any) => s.is_active));
+      else setFeesLoadError('Student list could not be refreshed.');
       if (statsRes.status === 'fulfilled') {
         const d = statsRes.value.data;
         setStudentFeeMap(d.students || {});
         setMonthlyData(d.monthly || []);
-      }
-    } catch (err: any) {}
+      } else setFeesLoadError('Fee summary could not be refreshed — money totals may be stale.');
+    } catch (err: any) { setFeesLoadError('Fee data could not be refreshed — money totals may be stale.'); }
   };
 
   // Full wipe of ONE student's financial records (invoices, payments,
@@ -1598,6 +1767,13 @@ export default function FeeCollectionPage() {
   };
 
   const printStudentFees = async (s: any) => {
+    // Opened before the awaits: a popup created after the API round trip is
+    // blocked by Chrome as unsolicited, so the summary silently never printed.
+    const win = window.open('', '_blank', 'width=900,height=700');
+    if (!win) {
+      toast.error('Browser le popup block garyo — popup allow garera feri print gara.');
+      return;
+    }
     const sch = school;
     const yearId = currentYear?.id;
 
@@ -1646,10 +1822,10 @@ export default function FeeCollectionPage() {
         months: parseCollectionMonths(fs.fee_head_collection_months || '', fs.fee_head_condition, printExamMonths),
       }));
 
-    const headMap: Record<string, { months: Record<string, { amount: number; discount: number; fine: number; paid: number; due: number }>; total: number; totalDiscount: number; totalFine: number; totalPaid: number; totalDue: number }> = {};
+    const headMap: Record<string, { months: Record<string, { amount: number; discount: number; fine: number; fineWaived: number; paid: number; due: number }>; total: number; totalDiscount: number; totalFine: number; totalFineWaived: number; totalPaid: number; totalDue: number }> = {};
     const ensureMonth = (headName: string, month: string) => {
-      if (!headMap[headName]) headMap[headName] = { months: {}, total: 0, totalDiscount: 0, totalFine: 0, totalPaid: 0, totalDue: 0 };
-      if (!headMap[headName].months[month]) headMap[headName].months[month] = { amount: 0, discount: 0, fine: 0, paid: 0, due: 0 };
+      if (!headMap[headName]) headMap[headName] = { months: {}, total: 0, totalDiscount: 0, totalFine: 0, totalFineWaived: 0, totalPaid: 0, totalDue: 0 };
+      if (!headMap[headName].months[month]) headMap[headName].months[month] = { amount: 0, discount: 0, fine: 0, fineWaived: 0, paid: 0, due: 0 };
     };
 
     // ---- Row builder -----------------------------------------------------
@@ -1659,12 +1835,13 @@ export default function FeeCollectionPage() {
     // invoices alone — and then dropping every month with paid <= 0 — printed an
     // empty "No fee records found" page wearing a green PAID badge while the
     // collect screen beside it showed Rs. 42,250 due.
-    const addRow = (headName: string, month: string, amount: number, discount: number, fineAmt: number, paid: number) => {
+    const addRow = (headName: string, month: string, amount: number, discount: number, fineAmt: number, paid: number, fineWaived = 0) => {
       ensureMonth(headName, month);
       const md = headMap[headName].months[month];
       md.amount += amount;
       md.discount += discount;
       md.fine += fineAmt;
+      md.fineWaived += fineWaived;
       md.paid += paid;
     };
 
@@ -1680,7 +1857,7 @@ export default function FeeCollectionPage() {
         // so the summary can say they exist instead of silently omitting them.
         if (m.is_future) { futureTotal += Number(m.due || 0); continue; }
         engineUsed = true;
-        addRow(headName, (m.month || '').trim(), amount, Number(m.discount || 0), Number(m.fine || 0), paid);
+        addRow(headName, (m.month || '').trim(), amount, Number(m.discount || 0), Number(m.fine || 0), paid, Number((m as any).fine_waived || 0));
       }
     }
 
@@ -1698,7 +1875,7 @@ export default function FeeCollectionPage() {
         if (condition === 'exam' && printExamMonthsSet.size > 0 && month && !printExamMonthsSet.has(month)) continue;
         // Engine already owns this head+month — never count a charge twice.
         if (engineUsed && headMap[headName]?.months?.[month]) continue;
-        addRow(headName, month, Number(item.amount || 0), Number(item.discount || 0), Number(item.fine || 0), Number(item.amount_paid || 0));
+        addRow(headName, month, Number(item.amount || 0), Number(item.discount || 0), Number(item.fine || 0), Number(item.amount_paid || 0), Number((item as any).fine_waived || 0));
       }
     }
 
@@ -1706,19 +1883,23 @@ export default function FeeCollectionPage() {
     let totalFee = 0;
     let totalDiscount = 0;
     let totalFine = 0;
+    let totalFineWaived = 0;
     let totalPaid = 0;
     for (const headName of Object.keys(headMap)) {
       const hd = headMap[headName];
-      let ht = 0, hdisc = 0, hfine = 0, hp = 0;
+      let ht = 0, hdisc = 0, hfine = 0, hwaived = 0, hp = 0;
       for (const m of Object.keys(hd.months)) {
         const md = hd.months[m];
-        md.due = Math.max(0, md.amount - md.discount + md.fine - md.paid);
-        ht += md.amount; hdisc += md.discount; hfine += md.fine; hp += md.paid;
+        // A waived fine was written off by the school; charging it here would
+        // show a due amount the backend will never collect.
+        md.due = Math.max(0, md.amount - md.discount + md.fine - md.fineWaived - md.paid);
+        ht += md.amount; hdisc += md.discount; hfine += md.fine; hwaived += md.fineWaived; hp += md.paid;
       }
-      hd.total = ht; hd.totalDiscount = hdisc; hd.totalFine = hfine; hd.totalPaid = hp; hd.totalDue = Math.max(0, ht - hdisc + hfine - hp);
-      totalFee += ht; totalDiscount += hdisc; totalFine += hfine; totalPaid += hp;
+      hd.total = ht; hd.totalDiscount = hdisc; hd.totalFine = hfine; hd.totalFineWaived = hwaived; hd.totalPaid = hp;
+      hd.totalDue = Math.max(0, ht - hdisc + hfine - hwaived - hp);
+      totalFee += ht; totalDiscount += hdisc; totalFine += hfine; totalFineWaived += hwaived; totalPaid += hp;
     }
-    const totalDue = Math.max(0, totalFee - totalDiscount + totalFine - totalPaid);
+    const totalDue = Math.max(0, totalFee - totalDiscount + totalFine - totalFineWaived - totalPaid);
     // An empty table used to fall through to "PAID" (totalDue is 0 when there
     // are no rows at all) — a student who owes everything wore a green badge.
     const hasRows = Object.keys(headMap).length > 0;
@@ -1735,9 +1916,13 @@ export default function FeeCollectionPage() {
       return aOrd - bOrd;
     });
 
-    const win = window.open('', '_blank', 'width=900,height=700');
-    if (!win) return;
-    win.document.write(`<!DOCTYPE html><html><head><title>Fee Summary - ${s.full_name}</title><style>
+    win.document.write(`<!DOCTYPE html><html><head><title>Fee Summary - ${escapeHtml(s.full_name)}</title><style>
+  .cute-table{border-collapse:separate;border-spacing:0 6px}
+  .cute-table th{background:transparent!important;border:0!important;padding:3px 6px!important;color:#fb7185;font-size:9px;letter-spacing:.08em;text-transform:uppercase}
+  .cute-table td{background:rgba(255,255,255,.92);border:1px solid rgba(251,113,133,.18);padding:3px 6px!important}
+  .cute-table tbody td:first-child{border-radius:9px 0 0 9px}
+  .cute-table tbody td:last-child{border-radius:0 9px 9px 0}
+
       @page { size: A4 portrait; margin: 0 !important; }
       * { margin: 0; padding: 0; box-sizing: border-box; }
       html, body { margin: 0 !important; padding: 0 !important; width: 100%; }
@@ -1813,10 +1998,10 @@ export default function FeeCollectionPage() {
     </style></head><body>
       <div class="header">
         <div class="school-left">
-          <div class="school-logo">${(sch?.name || 'S').charAt(0)}</div>
+          <div class="school-logo">${escapeHtml((sch?.name || 'S').charAt(0))}</div>
           <div>
-            <div class="school-name">${sch?.name || 'School Name' }</div>
-            <div class="school-sub">${sch?.address || ''}${sch?.phone ? ' | ' + sch.phone : ''}</div>
+            <div class="school-name">${escapeHtml(sch?.name || 'School Name')}</div>
+            <div class="school-sub">${escapeHtml(sch?.address || '')}${sch?.phone ? ' | ' + escapeHtml(sch.phone) : ''}</div>
           </div>
         </div>
         <div class="header-right">
@@ -1831,16 +2016,16 @@ export default function FeeCollectionPage() {
       </div>
 
       <div class="student-grid">
-        <div class="info-card"><div class="label">Student Name</div><div class="value">${s.full_name || '-' }</div></div>
-        <div class="info-card"><div class="label">Class / Section</div><div class="value">${s.class_room_name || '-' }${s.section_name ? ' - ' + s.section_name : ''}</div></div>
-        <div class="info-card"><div class="label">Admission No</div><div class="value">${s.admission_no || '-' }</div></div>
-        <div class="info-card"><div class="label">Roll No</div><div class="value">${s.roll_no || '-' }</div></div>
+        <div class="info-card"><div class="label">Student Name</div><div class="value">${escapeHtml(s.full_name || '-')}</div></div>
+        <div class="info-card"><div class="label">Class / Section</div><div class="value">${escapeHtml(s.class_room_name || '-')}${s.section_name ? ' - ' + escapeHtml(s.section_name) : ''}</div></div>
+        <div class="info-card"><div class="label">Admission No</div><div class="value">${escapeHtml(s.admission_no || '-')}</div></div>
+        <div class="info-card"><div class="label">Roll No</div><div class="value">${escapeHtml(s.roll_no || '-')}</div></div>
       </div>
 
       <div class="section-title"><div class="icon">📋</div> Fee Breakdown by Head & Month</div>
 
           ${sortedHeads.filter(([,hd]) => hd.total > 0 || hd.totalPaid > 0).length > 0 ? `
-      <table class="fee-table">
+      <table class="cute-table fee-table">
         <thead>
           <tr>
             <th class="text-left" style="width:22%;">Fee Head</th>
@@ -1864,20 +2049,20 @@ export default function FeeCollectionPage() {
             const headStatus = headData.totalDue <= 0 && headData.totalPaid > 0 ? 'paid' : (headData.totalPaid > 0 ? 'partial' : 'due');
             const headStatusColor = headStatus === 'paid' ? '#059669' : (headStatus === 'partial' ? '#d97706' : '#dc2626');
             let rows = `<tr class="head-row">
-              <td colspan="9">${headName} <span class="head-badge">${months.length} month${months.length > 1 ? 's' : ''} · ${months.filter(([,md]) => md.paid > 0).length} paid</span></td>
+              <td colspan="9">${escapeHtml(headName)} <span class="head-badge">${months.length} month${months.length > 1 ? 's' : ''} · ${months.filter(([,md]) => md.paid > 0).length} paid</span></td>
             </tr>`;
             for (const [month, mData] of months) {
               if (mData.amount <= 0 && mData.paid <= 0) continue;
-              const net = mData.amount - mData.discount + mData.fine;
+              const net = mData.amount - mData.discount + mData.fine - mData.fineWaived;
               const mStatus = mData.due <= 0 && mData.paid > 0 ? 'paid' : (mData.paid > 0 ? 'partial' : (mData.amount > 0 ? 'unpaid' : 'none'));
               const mStatusText = mStatus === 'paid' ? '✓ Paid' : (mStatus === 'partial' ? '◐ Partial' : (mStatus === 'unpaid' ? '✗ Unpaid' : '-'));
               const mStatusClass = mStatus === 'paid' ? 'paid' : (mStatus === 'partial' ? 'partial' : 'due');
               rows += `<tr>
-                <td style="padding-left:16px; color:#64748b; font-weight:400;">${headName}</td>
-                <td>${month}</td>
+                <td style="padding-left:16px; color:#64748b; font-weight:400;">${escapeHtml(headName)}</td>
+                <td>${escapeHtml(month)}</td>
                 <td class="text-right">Rs. ${mData.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                 <td class="text-right" style="color:${mData.discount > 0 ? '#059669' : '#94a3b8'};">${mData.discount > 0 ? '- Rs. ' + mData.discount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '-'}</td>
-                <td class="text-right" style="color:${mData.fine > 0 ? '#dc2626' : '#94a3b8'};">${mData.fine > 0 ? '+ Rs. ' + mData.fine.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '-'}</td>
+                <td class="text-right" style="color:${mData.fine > 0 ? '#dc2626' : '#94a3b8'};">${mData.fine > 0 ? '+ Rs. ' + mData.fine.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '-'}${mData.fineWaived > 0 ? `<div style="color:#059669; font-size:7px;">- Rs. ${mData.fineWaived.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} waived</div>` : ''}</td>
                 <td class="text-right" style="font-weight:600;">Rs. ${net.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                 <td class="text-right paid">Rs. ${mData.paid.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                 <td class="text-right due">Rs. ${mData.due.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
@@ -1885,11 +2070,11 @@ export default function FeeCollectionPage() {
               </tr>`;
             }
             rows += `<tr style="background:linear-gradient(135deg, #e0e7ff, #c7d2fe) !important;">
-              <td style="padding-left:16px; font-weight:900; color:#312e81;" colspan="2">Subtotal: ${headName}</td>
+              <td style="padding-left:16px; font-weight:900; color:#312e81;" colspan="2">Subtotal: ${escapeHtml(headName)}</td>
               <td class="text-right" style="font-weight:900; color:#1e1b4b;">Rs. ${headData.total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
               <td class="text-right" style="font-weight:900; color:#059669;">${headData.totalDiscount > 0 ? '- Rs. ' + headData.totalDiscount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '-'}</td>
-              <td class="text-right" style="font-weight:900; color:#dc2626;">${headData.totalFine > 0 ? '+ Rs. ' + headData.totalFine.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '-'}</td>
-              <td class="text-right" style="font-weight:900; color:#4338ca;">Rs. ${(headData.total - headData.totalDiscount + headData.totalFine).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+              <td class="text-right" style="font-weight:900; color:#dc2626;">${headData.totalFine > 0 ? '+ Rs. ' + headData.totalFine.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '-'}${headData.totalFineWaived > 0 ? `<div style="color:#059669; font-size:7px;">- Rs. ${headData.totalFineWaived.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} waived</div>` : ''}</td>
+              <td class="text-right" style="font-weight:900; color:#4338ca;">Rs. ${(headData.total - headData.totalDiscount + headData.totalFine - headData.totalFineWaived).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
               <td class="text-right" style="font-weight:900; color:#059669;">Rs. ${headData.totalPaid.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
               <td class="text-right" style="font-weight:900; color:#dc2626;">Rs. ${headData.totalDue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
               <td style="font-weight:900; color:${headStatusColor}; font-size:8px;">${headStatus === 'paid' ? '✓ PAID' : (headStatus === 'partial' ? '◐ PARTIAL' : '✗ DUE') }</td>
@@ -1902,8 +2087,8 @@ export default function FeeCollectionPage() {
             <td colspan="2" style="font-weight:900; color:#312e81;">GRAND TOTAL</td>
             <td class="text-right" style="color:#312e81; font-weight:900;">Rs. ${totalFee.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
             <td class="text-right" style="color:#059669; font-weight:900;">${totalDiscount > 0 ? '- Rs. ' + totalDiscount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '-'}</td>
-            <td class="text-right" style="color:#dc2626; font-weight:900;">${totalFine > 0 ? '+ Rs. ' + totalFine.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '-'}</td>
-            <td class="text-right" style="color:#4338ca; font-weight:900;">Rs. ${(totalFee - totalDiscount + totalFine).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+            <td class="text-right" style="color:#dc2626; font-weight:900;">${totalFine > 0 ? '+ Rs. ' + totalFine.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '-'}${totalFineWaived > 0 ? `<div style="color:#059669; font-size:7px;">- Rs. ${totalFineWaived.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} waived</div>` : ''}</td>
+            <td class="text-right" style="color:#4338ca; font-weight:900;">Rs. ${(totalFee - totalDiscount + totalFine - totalFineWaived).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
             <td class="text-right paid" style="font-weight:900;">Rs. ${totalPaid.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
             <td class="text-right due" style="font-weight:900;">Rs. ${totalDue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
             <td style="font-weight:900; color:${statusColor};">${statusLabel}</td>
@@ -1918,7 +2103,8 @@ export default function FeeCollectionPage() {
           <div class="sum-row"><span>Base Fee Total</span><span>Rs. ${totalFee.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
           ${totalDiscount > 0 ? `<div class="sum-row" style="color:#059669;"><span>Total Discount</span><span>- Rs. ${totalDiscount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>` : ''}
           ${totalFine > 0 ? `<div class="sum-row" style="color:#dc2626;"><span>Total Fine</span><span>+ Rs. ${totalFine.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>` : ''}
-          <div class="sum-row" style="font-weight:700; border-top:1px solid #e2e8f0; padding-top:4px; margin-top:4px;"><span>Net Payable</span><span>Rs. ${(totalFee - totalDiscount + totalFine).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
+          ${totalFineWaived > 0 ? `<div class="sum-row" style="color:#059669;"><span>Fine Waiver</span><span>- Rs. ${totalFineWaived.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>` : ''}
+          <div class="sum-row" style="font-weight:700; border-top:1px solid #e2e8f0; padding-top:4px; margin-top:4px;"><span>Net Payable</span><span>Rs. ${(totalFee - totalDiscount + totalFine - totalFineWaived).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
           <div class="sum-row green"><span>Total Paid</span><span>- Rs. ${totalPaid.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
           <div class="sum-row red"><span>Outstanding Due</span><span>Rs. ${totalDue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
           <div class="sum-row total"><span>Payment Status</span><span style="color:${statusColor};">${statusLabel}</span></div>
@@ -1927,13 +2113,13 @@ export default function FeeCollectionPage() {
         <div class="summary-box">
           <h4>Payment History (${paymentList.length} payment${paymentList.length !== 1 ? 's' : ''})</h4>
           ${paymentList.length > 0 ? `
-          <table class="payment-table">
+          <table class="cute-table payment-table">
             <thead><tr><th>Receipt No</th><th>Date</th><th>Mode</th><th style="text-align:right;">Amount</th></tr></thead>
             <tbody>
               ${paymentList.filter((p: any) => p.status !== 'Reversed' && !p.is_reversed).slice(0, 10).map((p: any) => `<tr>
-                <td style="font-weight:600; font-family:monospace;">${p.payment_no || '-' }</td>
-                <td>${formatBsDisplayShort(p.date_bs || adToBs(p.date)) || p.date_bs || p.date || '-' }</td>
-                <td>${({cash:'Cash',bank:'Bank',esewa:'eSewa',khalti:'Khalti',fonepay:'FonePay',cheque:'Cheque' } as Record<string,string>)[p.payment_mode] || p.payment_mode}</td>
+                <td style="font-weight:600; font-family:monospace;">${escapeHtml(p.payment_no || '-')}</td>
+                <td>${escapeHtml(formatBsDisplayShort(p.date_bs || adToBs(p.date)) || p.date_bs || p.date || '-')}</td>
+                <td>${escapeHtml(({cash:'Cash',bank:'Bank',esewa:'eSewa',khalti:'Khalti',fonepay:'FonePay',cheque:'Cheque' } as Record<string,string>)[p.payment_mode] || p.payment_mode)}</td>
                 <td>Rs. ${Number(p.amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
               </tr>`).join('') }
             </tbody>
@@ -1960,16 +2146,16 @@ export default function FeeCollectionPage() {
       const n = res?.data?.refunds_deleted || 0;
       toast.success(`Payment ${payNo} reversed${n ? ` (${n} refund${n > 1 ? 's' : ''} deleted)` : ''}`);
       setPaymentHistory(prev => prev.filter((p: any) => p.id !== payId));
+      // If the on-screen receipt is this payment, mark it VOID immediately.
+      setReceiptData((prev: any) => prev?.payment_no === payNo ? { ...prev, status: 'Reversed' } : prev);
       // Reversed money must drop out of Today's Collection immediately.
       try { const tr = await payments.todayCollection(); setTodayData(tr.data); } catch (err: any) {}
       if (selectedStudent) {
-        const prevForm = { discount, fixedDiscount, fine, paymentMode, remarks, transactionId, receivedAmount, receivedTouched };
+        // Reload authoritative dues and let the auto-fill recompute from them.
+        // Restoring the old discount/fine/received fields here used to leave
+        // stale cashier inputs beside fresh post-reversal dues.
         try { const hr = await payments.list({ student: selectedStudent.id, academic_year: currentYear?.id, page_size: 50 }); setPaymentHistory(hr.data.results || []); } catch (err: any) {}
-        await selectStudent(selectedStudent);
-        setDiscount(prevForm.discount); setFixedDiscount(prevForm.fixedDiscount); setFine(prevForm.fine);
-        setPaymentMode(prevForm.paymentMode); setRemarks(prevForm.remarks); setTransactionId(prevForm.transactionId);
-        setReceivedTouched(prevForm.receivedTouched);
-        if (prevForm.receivedTouched) setReceivedAmount(prevForm.receivedAmount);
+        await selectStudent(selectedStudent, { goCollect: false });
       }
     } catch (err: any) { toast.error(err?.response?.data?.detail || 'Failed to reverse'); }
   };
@@ -2040,22 +2226,22 @@ export default function FeeCollectionPage() {
     const curIdx1 = getMonthIndex(currentMonthName);
     const mIdxOf = (m: any) => getMonthIndex(String(m || ''));
     const lineNet = (i: any) => {
-      // Net per line = gross - discount (the fee amount only). Fine is NOT baked
-      // in here: it belongs in the summary as its own "+ Fine" row, or the line
-      // table can never reconcile (a tuition line showed Net 2,095 / Paid 95 and
-      // a parent gets no idea where the 2,000 went). Total Payable re-adds the
-      // fine below, so Gross - Discount + Fine = Payable still holds.
+      // Use the backend's per-line net snapshot when present. It already
+      // includes the charge's fine minus any waiver, so the item table sums to
+      // summary.total_payable. Re-deriving gross - discount here used to make
+      // the table disagree with its own Total Payable row whenever a fine was
+      // charged (or waived) on the line.
+      if (i.net !== undefined && i.net !== null) return Math.max(Number(i.net) || 0, 0);
       const gross = Number(i.total || i.amount) || 0;
       const discount = Number(i.discount || 0) || 0;
-      return Math.max(gross - discount, 0);
+      const netFine = Math.max(Number(i.fine || 0) - Number(i.fine_waived || 0), 0);
+      return Math.max(gross - discount + netFine, 0);
     };
     const rowPaidNow = (i: any) => Number(i.paid_now ?? i.paid ?? i.amount ?? 0);
-    // Display-paid = money taken for the FEE only (fine stripped out, so the shot
-    // lines up with Net). The fine itself is shown once, in the summary.
-    // Only THIS payment's fine is inside `paid_now` — subtracting the line's
-    // cumulative fine understated what was actually collected on repeat lines.
-    const linePaidDisp = (i: any) => Math.max(rowPaidNow(i)
-      - Number(i.fine_covered_this_payment ?? i.fine_added ?? 0), 0);
+    // "Paid This Time" is the FULL amount applied by this transaction, including
+    // any fine cash. Stripping the fine out used to understate the collection
+    // and left prior fines looking like unpaid base fees.
+    const linePaidDisp = (i: any) => Math.max(rowPaidNow(i), 0);
     const rowDueLeft = (i: any) => {
       if (i.remaining !== undefined && i.remaining !== null) return Math.max(Number(i.remaining) || 0, 0);
       return Math.max(lineNet(i) - rowPaidNow(i), 0);
@@ -2266,7 +2452,7 @@ export default function FeeCollectionPage() {
           {allSectionRowsGrouped.length > 0 && (
             <>
               <div className="rcp-section-title" style={{ background:'#fef2f2', color:'#b91c1c', borderLeft:'4px solid #dc2626', padding:'4px 8px', fontWeight:800, fontSize: forPrint ? '8px' : '10px', letterSpacing:'0.5px', marginTop: 6 }}>FEE DETAILS</div>
-              <table className="rcp-table">
+              <table className="cute-table rcp-table"><caption className="cute-caption">📋 Fee Collection</caption>
                 <thead>
                   <tr>
                     <th className="rcp-th-center">#</th>
@@ -2323,61 +2509,6 @@ export default function FeeCollectionPage() {
         </div>
       )}
 
-      {/* ====== DESTRUCTIVE RESET CONFIRMATION ====== */}
-      {resetPrompt && selectedStudent && (
-        <Modal
-          theme={T}
-          emoji={resetPrompt.stage === 1 ? '⚠️' : '🛑'}
-          title={resetPrompt.stage === 1
-            ? (resetPrompt.mode === 'student' ? 'Delete all financial records?' : 'Delete ALL sessions?')
-            : 'Last confirmation'}
-          subtitle={`${selectedStudent.full_name} (${selectedStudent.admission_no})`}
-          onClose={() => { setResetPrompt(null); setResetting(false); }}
-          footer={
-            <ModalFooter
-              theme={T}
-              saving={resetting}
-              onCancel={() => { setResetPrompt(null); setResetting(false); }}
-              onSubmit={() => {
-                if (resetPrompt.stage === 1) setResetPrompt({ ...resetPrompt, stage: 2 });
-                else runResetDelete(resetPrompt.mode);
-              }}
-              submitLabel={resetPrompt.stage === 1 ? 'Continue' : 'Yes, delete permanently'}
-            />
-          }
-        >
-          {resetPrompt.stage === 1 ? (
-            <div className="space-y-3">
-              <NoticeBar tone="red" emoji="🗑️">
-                {resetPrompt.mode === 'student'
-                  ? 'Yo action le sabai financial record (bills, payments, advances, refunds, ledger) permanent delete garcha.'
-                  : 'Yo action le SABAI SESSION ko financial record (bills, payments, advances, refunds, ledger) permanent delete garcha.'}
-              </NoticeBar>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                <StatCard dense theme={T} emoji="🧾" label="Bills" value={String(resetPrompt.invoices)} tint="bg-sky-400" />
-                <StatCard dense theme={T} emoji="💰" label="Payments" value={String(resetPrompt.payments)} tint="bg-emerald-400" />
-                <StatCard dense theme={T} emoji="⏩" label="Advances" value={String(resetPrompt.advances)} tint="bg-amber-400" />
-              </div>
-              <p className="text-[11px] text-slate-500 leading-relaxed">
-                <span className="font-extrabold text-slate-700">Records to delete:</span> {resetPrompt.parts.join(', ')}.
-                {' '}Previously Paid, Receipts ra Advance sabai empty huncha. Yo action undo hune chhaina.
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              <NoticeBar tone="red" emoji="🛑">
-                {resetPrompt.mode === 'student'
-                  ? `LAST CONFIRM: ${resetPrompt.payments} payment ra ${resetPrompt.invoices} bill sahit sabai record udaune? Yo action undo hune chhaina!`
-                  : `LAST CONFIRM: ALL SESSIONS — ${resetPrompt.payments} payment ra ${resetPrompt.invoices} bill sahit sabai record udaune? Yo action undo hune chhaina!`}
-              </NoticeBar>
-              <p className="text-[11px] text-slate-500 leading-relaxed">
-                <span className="font-extrabold text-red-600">Yo last step ho.</span> Button thappechha bhane {selectedStudent.full_name} ko sabai financial history permanently uddhauchha — undo garna milchhaina.
-              </p>
-            </div>
-          )}
-        </Modal>
-      )}
-
           </div>
           <div className="rcp-summary-right">
             {(() => {
@@ -2387,12 +2518,18 @@ export default function FeeCollectionPage() {
               // while the lines carry the concession each charge was raised with - on
               // a part payment those differ, and mixing them produced a Total Payable
               // that had nothing to do with the table printed beside it.
-              const billFine = allSectionRowsGrouped.reduce((s: number, i: any) => s + (Number(i.fine_added ?? i.fine ?? 0) || 0), 0);
-              const fineWaived = allSectionRowsGrouped.reduce((s: number, i: any) => s + (Number(i.fine_waived || 0) || 0), 0);
-              // Net column no longer contains the fine, so Total Payable must
-              // add it back on: Fee Net (gross - discount) + Fine = payable,
-              // which keeps the printed table and its summary reconciled.
-              const totalPayable = allSectionRowsGrouped.reduce((s: number, i: any) => s + lineNet(i), 0) + billFine;
+              // Full line-level fine (including a fine charged by an earlier
+              // payment), with waived fine shown separately. `fine_added` is
+              // only the NEW fine from this transaction and hid prior fines.
+              const billFine = allSectionRowsGrouped.reduce((s: number, i: any) => s + Number(i.fine || 0), 0);
+              const fineWaived = allSectionRowsGrouped.reduce((s: number, i: any) => s + Number(i.fine_waived || 0), 0);
+              // The backend's validated total is authoritative. Net column now
+              // carries the same fine-minus-waiver, so the item table sums to it
+              // and the explanatory Fine row is not added a second time.
+              const lineNetTotal = allSectionRowsGrouped.reduce((s: number, i: any) => s + lineNet(i), 0);
+              const totalPayable = receiptData.total_payable != null
+                ? Number(receiptData.total_payable)
+                : lineNetTotal;
               const received = Number(receiptData.received || 0);
               /**
                * The reductions, one row each, grouped by WHY.
@@ -2444,11 +2581,6 @@ export default function FeeCollectionPage() {
               // Discount ekai line ma — pura concession (plain + named). Named
               // benefits tala "of which" note ko roop ma matra (feri ghatdaina).
               const totalDiscount = plainDiscount + reductionRows.reduce((s, r) => s + r.total, 0);
-              // The backend's validated remainder, not totalPayable - received.
-              // That subtraction is only right for a full settlement: a part payment
-              // is less than the bill by design, and re-deriving the remainder in the
-              // browser reported the shortfall as still owed.
-              const remainingDue = Math.max(Number(receiptData.bill_remaining_due || 0), 0);
               const showAlloc = Number(receiptData.past_paid || 0) > 0 || Number(receiptData.current_month_paid || 0) > 0 || Number(receiptData.advance_paid || 0) > 0;
               return <>
                 <div className="rcp-sum-row"><span>Total Fee</span><span className="rcp-mono">NPR {totalFee.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
@@ -2477,18 +2609,14 @@ export default function FeeCollectionPage() {
                   </>
                 )}
                 {Number(receiptData.bill_remaining_due || 0) > 0 && (
-                  <div className="rcp-sum-row rcp-sum-red"><span>This Bill Remaining Due</span><span className="rcp-mono">NPR {Number(receiptData.bill_remaining_due).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
+                  <div className="rcp-sum-row rcp-sum-red">
+                    <span>This Bill Remaining Due{receiptData.current_bs_month ? ` (${receiptData.current_bs_month})` : ''}</span>
+                    <span className="rcp-mono">NPR {Number(receiptData.bill_remaining_due).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                  </div>
                 )}
                 {Number(receiptData.other_unpaid_dues || 0) > 0 && (
                   <div className="rcp-sum-row rcp-sum-red"><span>Other Unpaid Charges (not in this bill)</span><span className="rcp-mono">NPR {Number(receiptData.other_unpaid_dues).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
                 )}
-                {remainingDue > 0 ? (() => {
-                  // Named by month where the bill covers one month, so a parent sees
-                  // WHICH month is short rather than an unexplained balance.
-                  const dueMonths = [...new Set(sortedItems.filter((i: any) => Number(i.remaining || 0) > 0).map((i: any) => String(i.month || '').trim()).filter(Boolean))];
-                  const label = dueMonths.length === 1 ? `${dueMonths[0]} Month Due` : dueMonths.length > 1 ? `Remaining Due (${dueMonths.join(', ')})` : 'Remaining Due';
-                  return <div className="rcp-sum-row rcp-sum-red"><span>{label}</span><span className="rcp-mono">NPR {remainingDue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>;
-                })() : null}
               </>;
             })()}
           </div>
@@ -2498,7 +2626,7 @@ export default function FeeCollectionPage() {
         {(showHistory || historyForPrint) && (
           <div className="rcp-history">
             <div className="rcp-history-title">PAYMENT HISTORY</div>
-            <table className="rcp-table rcp-history-table">
+            <table className="cute-table rcp-table rcp-history-table"><caption className="cute-caption">📋 Fee Collection</caption>
               <thead>
                 <tr>
                   <th className="rcp-th-center">#</th>
@@ -2555,8 +2683,21 @@ export default function FeeCollectionPage() {
     );
   };
 
+const handlePrintCurrentReceipt = () => {
+  if (!printCompactReceipt(receiptData, school)) {
+    toast.error('Popup block bhayeko huna sakchha — popup allow garera feri print gara.');
+  }
+};
+
 const printPaymentReceipt = async (payment: any) => {
     if (!payment) return;
+    // Opened synchronously inside the click handler. A popup first opened after
+    // the receipt API await is treated as unsolicited and blocked by Chrome.
+    const printWindow = window.open('', '_blank', 'width=950,height=850');
+    if (!printWindow) {
+      toast.error('Browser le popup block garyo — address bar bata popup allow garun.');
+      return;
+    }
     const student = selectedStudent;
     const sch = school;
     let rz: any = null;
@@ -2589,7 +2730,9 @@ allItems.push({
           fee_head: r.fee_head || 'Fee',
           month: r.month || '',
           gross: g,
-          net: g - d + f - Number(r.fine_waived || 0),
+          // Prefer the snapshot: it carries the line's fine (and waiver) exactly
+          // as it stood at payment time, even if the invoice has since changed.
+          net: Number(r.net ?? (g - d + f - Number(r.fine_waived || 0))),
           paid_now: Number(r.paid_now || 0),
           remaining: Number(r.due_after || 0),
           discount: d,
@@ -2597,6 +2740,8 @@ allItems.push({
           benefit_label: r.benefit_label || '',
           counter_discount: Number(r.discount_applied_this_payment || 0),
           fine: f,
+          fine_added: Number(r.fine_added || 0),
+          fine_covered_this_payment: Number(r.fine_covered_this_payment || 0),
           fine_waived: Number(r.fine_waived || 0),
         });
       }
@@ -2607,8 +2752,9 @@ allItems.push({
           fee_head: r.fee_head_name || 'Fee',
           month: r.month || '',
           gross: g,
-          net: g - Number(r.discount || 0) + Number(r.fine || 0) - Number(r.fine_waived || 0),
-          paid_now: Number(r.amount || 0),
+          net: Number(r.net_payable ?? (g - Number(r.discount || 0) + Number(r.fine || 0) - Number(r.fine_waived || 0))),
+          // Same basis as the backend receipt: cash + consumed advance + fine.
+          paid_now: Number(r.amount || 0) + Number(r.advance_amount || 0) + Number(r.fine || 0),
           remaining: Number(r.due_after ?? 0),
           discount: Number(r.discount || 0),
           // The payment list endpoint does not carry the benefit identity, so a
@@ -2622,12 +2768,15 @@ allItems.push({
       }
     }
     const sum = rz?.summary || {};
-    printCompactReceipt({
+    const printed = printCompactReceipt({
       school_name: sch?.name || 'School',
       school_address: sch?.address || '',
       school_phone: sch?.phone || '',
       receipt_no: rz?.receipt_no || payment.receipt_no || payment.payment_no,
       payment_no: payment.payment_no,
+      // Reprints must show the payment's own status. Using the logged-in
+      // user's current name here used to misattribute the cashier too.
+      status: rz?.status || payment.status || (payment.is_reversed ? 'Reversed' : 'Active'),
       date_bs: formatBsDisplayShort(payment.date_bs || adToBs(payment.date)) || payment.date_bs || payment.date || '',
       payment_time: payment.created_at ? new Date(payment.created_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) : '',
       payment_mode: getModeLabel(payment.payment_mode),
@@ -2645,12 +2794,14 @@ allItems.push({
       // contradicts.
       discount: allItems.reduce((s, i) => s + Number(i.discount || 0), 0),
       fine: allItems.reduce((s, i) => s + Number(i.fine || 0), 0),
-      total_payable: allItems.reduce((s, i) => s + Number(i.net || 0), 0),
+      fine_waived: Number(sum.fine_waived ?? allItems.reduce((s, i) => s + Number(i.fine_waived || 0), 0)),
+      total_payable: Number(sum.total_payable ?? allItems.reduce((s, i) => s + Number(i.net || 0), 0)),
       received: Number(sum.cash_received ?? payment.amount ?? 0),
       amount: Number(sum.cash_received ?? payment.amount ?? 0),
+      amount_in_words: rz?.amount_in_words,
       bill_remaining_due: Number(sum.remaining_due || 0),
-      received_by_name: user?.full_name || user?.username || '',
-      remarks: payment.remarks || '',
+      received_by_name: rz?.received_by || payment.received_by_name || '',
+      remarks: rz?.remarks || payment.remarks || '',
     }, sch ? {
       name: sch.name,
       address: sch.address,
@@ -2660,7 +2811,8 @@ allItems.push({
       accountant_signature: (sch as any).accountant_signature,
       accountant_name: (sch as any).accountant_name,
       receipt_footer: sch.receipt_footer,
-    } : null);
+    } : null, printWindow);
+    if (!printed) toast.error('Receipt render bhayena — popup close bhayeko huna sakchha.');
   };
 
   return (
@@ -2677,6 +2829,18 @@ allItems.push({
           badge={{ emoji: '🧾', value: loading ? '—' : String(todayData?.payment_count || 0), label: 'Payments Today' }}
           decor={['✨', '💫', '🌸']}
         />
+
+        {feesLoadError && (
+          <div className="no-print flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-[11px] font-bold text-rose-700 shadow-sm">
+            <span>⚠️ {feesLoadError}</span>
+            <button
+              onClick={() => (selectedStudent ? selectStudent(selectedStudent, { goCollect: false }) : resetAll())}
+              className="rounded-xl bg-white px-2.5 py-1.5 text-[10px] font-extrabold text-rose-700 border border-rose-200 hover:bg-rose-100"
+            >
+              🔄 Refresh dues
+            </button>
+          </div>
+        )}
 
 <div className="flex flex-wrap items-center justify-between gap-2.5">
           {step !== 'search' ? (
@@ -2834,7 +2998,7 @@ allItems.push({
                 } />
               {!collapsedSections.has('monthlySummary') && (
               <div className="overflow-x-auto">
-                <table className="w-full text-[11px] border-collapse">
+                <table className="cute-table w-full text-[11px] border-collapse"><caption className="cute-caption">📋 Fee Collection</caption>
                   <thead>
                     <tr className="border-b border-slate-200 text-slate-500">
                       <th className="text-left py-1.5 px-2 text-[9px] font-extrabold uppercase tracking-wide">Month</th>
@@ -2987,7 +3151,7 @@ allItems.push({
 
             {/* Datatable */}
             <div className="mx-4 overflow-x-auto rounded-2xl border border-slate-100 bg-white/60">
-              <table className="w-full text-xs">
+              <table className="cute-table w-full text-xs"><caption className="cute-caption">📋 Fee Collection</caption>
                 <thead className="bg-gradient-to-r from-slate-50/80 to-slate-100/60">
                   <tr>
                     <Th className="w-8 px-2" />
@@ -3438,7 +3602,7 @@ const entries = Object.entries(paidByHead).sort((a, b) => b[1] - a[1]);
                           </div>
                            {!collapsedSections.has('feeBreakdown') && (
                            <div className="overflow-auto max-h-[420px]">
-                            <table className="w-full text-[10px] min-w-[560px]">
+                            <table className="cute-table w-full text-[10px] min-w-[560px]"><caption className="cute-caption">📋 Fee Collection</caption>
                               <thead className="sticky top-0 z-10 bg-sky-50/90 backdrop-blur">
                                  <tr>
                                    <Th>Fee Head</Th>
@@ -3648,7 +3812,7 @@ const entries = Object.entries(paidByHead).sort((a, b) => b[1] - a[1]);
                                     <span className="text-sm">📌</span>
                                     <span className="font-bold text-slate-800 text-[11px]">{headName}</span>
                                     <span className={`text-[8px] font-bold px-2 py-0.5 rounded-full ${freqBadge.color}`}>{freqBadge.label}</span>
-                                    {headItems.some(i => isPreviousDueItem(i)) && <span className="text-[8px] font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-600 border border-red-200" title="Includes previous month dues that must be cleared">🔒 prev due</span>}
+                                    {headItems.some(i => isPreviousDueItem(i)) && <span className="text-[8px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-600 border border-rose-200" title="Previous month dues are optional — select only what this payment should cover">prev due (optional)</span>}
                                     <span className="text-[9px] text-slate-400 bg-white px-2 py-0.5 rounded-full border border-slate-200">{headItems.filter(i => i.due > 0 && !(i.amount <= 0 && i.paid <= 0)).length} due</span>
                                    <span className="flex-1" />
                                     {headPaid > 0 && <span className="text-[10px] text-emerald-600 font-semibold">Paid: Rs. {headPaid.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>}
@@ -3677,7 +3841,7 @@ const entries = Object.entries(paidByHead).sort((a, b) => b[1] - a[1]);
                                               const isPartial = status === 'partial';
                                               const isNotIncluded = status === 'not_included';
                                               const isSelected = item.selected && !isPaid && !isNotIncluded && !isRefunded;
-                                             const isPrevLocked = !deleteMode && !isPaid && !isNotIncluded && isPreviousDueItem(item);
+                                             const isPrevDue = !deleteMode && !isPaid && !isNotIncluded && isPreviousDueItem(item);
                                              const currentMonthForBadge = remainingMonthName ? getMonthIndex(remainingMonthName) : bsMonthIdx + 1;
                                              const isCur = getMonthIndex(itemMonth) === currentMonthForBadge && !isPaid && !isFuture;
                                              // Delete mode: red checkboxes, only unpaid billed rows tickable
@@ -3696,8 +3860,8 @@ const entries = Object.entries(paidByHead).sort((a, b) => b[1] - a[1]);
                                                ? { label: 'NOT INCLUDED', cls: 'bg-slate-100 text-slate-400' }
                                                : isPaid
                                                ? { label: 'PAID', cls: 'bg-emerald-100 text-emerald-600' }
-                                               : isPrevLocked
-                                               ? { label: 'PREV DUE 🔒', cls: 'bg-gradient-to-r from-red-500 to-rose-600 text-white' }
+                                               : isPrevDue
+                                               ? { label: isSelected ? 'PREV ✓' : 'PREV DUE', cls: isSelected ? 'bg-sky-100 text-sky-800' : 'bg-rose-100 text-rose-600' }
                                                : isSelected && isFuture
                                                ? { label: 'ADVANCE', cls: 'bg-sky-100 text-sky-800' }
                                                : isFuture
@@ -3730,10 +3894,10 @@ const entries = Object.entries(paidByHead).sort((a, b) => b[1] - a[1]);
                                              }
                                              return (
                                                <button key={`${item.fee_head_id}-${item.month}-${mIdx}`} type="button"
-                                                disabled={isPaid || isNotIncluded || isPrevLocked || isRefunded}
-                                                title={isRefunded ? 'This fee was refunded' : isPrevLocked ? 'Previous month due must be cleared first' : undefined}
+                                                disabled={isPaid || isNotIncluded || isRefunded}
+                                                title={isRefunded ? 'This fee was refunded' : isPrevDue ? 'Previous month due — optional: click to include in this payment' : undefined}
                                                 onClick={() => toggleItem(headName, itemMonth)}
-                                                className={`relative p-3 rounded-2xl border-2 text-center transition-all min-h-[52px] ${isRefunded ? 'bg-violet-50 border-violet-200 cursor-not-allowed opacity-60' : isNotIncluded ? 'bg-slate-50 border-slate-200 cursor-not-allowed opacity-50' : isPaid ? 'bg-emerald-50 border-emerald-200 cursor-not-allowed opacity-60' : isPrevLocked ? 'bg-gradient-to-br from-rose-50 to-amber-50 border-rose-300 cursor-not-allowed shadow-sm ring-2 ring-rose-100' : isSelected ? 'bg-gradient-to-br from-sky-50 to-indigo-50 border-sky-400 shadow-md ring-2 ring-sky-200 cursor-pointer' : isFuture ? 'bg-slate-50 border-slate-200 cursor-pointer opacity-70' : 'bg-white border-slate-200 hover:border-sky-300 cursor-pointer' }`}>
+                                                className={`relative p-3 rounded-2xl border-2 text-center transition-all min-h-[52px] ${isRefunded ? 'bg-violet-50 border-violet-200 cursor-not-allowed opacity-60' : isNotIncluded ? 'bg-slate-50 border-slate-200 cursor-not-allowed opacity-50' : isPaid ? 'bg-emerald-50 border-emerald-200 cursor-not-allowed opacity-60' : isPrevDue && !isSelected ? 'bg-gradient-to-br from-rose-50 to-amber-50 border-rose-200 hover:border-sky-300 cursor-pointer' : isSelected ? 'bg-gradient-to-br from-sky-50 to-indigo-50 border-sky-400 shadow-md ring-2 ring-sky-200 cursor-pointer' : isFuture ? 'bg-slate-50 border-slate-200 cursor-pointer opacity-70' : 'bg-white border-slate-200 hover:border-sky-300 cursor-pointer' }`}>
                                                 <div className="flex items-center justify-between mb-1">
                                                   <span className={`text-[7px] font-bold px-1 py-0.5 rounded ${badge.cls}`}>{badge.label}</span>
                                                   <div className={`w-4 h-4 rounded-lg flex items-center justify-center transition-all shrink-0 ${isPaid ? 'bg-emerald-500' : isRefunded ? 'bg-violet-400' : isSelected ? 'bg-gradient-to-br from-sky-500 to-indigo-500' : 'border-2 border-slate-300 bg-white' }`}>
@@ -3748,7 +3912,7 @@ const entries = Object.entries(paidByHead).sort((a, b) => b[1] - a[1]);
                                                {isFuture && isSelected && <p className="text-[8px] text-[#0284C7] mt-0.5">Advance payment</p>}
                                                {!isFuture && !isPaid && !isNotIncluded && item.paid > 0 && <p className="text-[8px] text-amber-600 mt-0.5">Rs. {item.paid.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} paid</p>}
                                                 {!isFuture && !isPaid && !isNotIncluded && item.due > 0 && <p className="text-[8px] text-red-500 mt-0.5">Due: Rs. {item.due.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>}
-                                                {isPrevLocked && <p className="text-[8px] font-bold text-red-500 mt-0.5">Must clear first</p>}
+                                                {isPrevDue && !isSelected && <p className="text-[8px] font-bold text-rose-500 mt-0.5">Click to include</p>}
                                               {!isFuture && !isPaid && !isNotIncluded && item.invoice_id === 0 && <p className="text-[8px] text-slate-400 mt-0.5">No invoice</p>}
                                            </button>
                                          );
@@ -4000,21 +4164,22 @@ const entries = Object.entries(paidByHead).sort((a, b) => b[1] - a[1]);
                           </div>
                         </NoticeBar>
                       )}
-                      {prevDueLockedTotal > 0 && (() => {
-                        const prevGrouped = groupFeeLines(prevDueLockedItems);
+                      {prevDueItems.length > 0 && (() => {
+                        const prevGrouped = groupFeeLines(prevDueItems);
+                        const prevAvailableTotal = prevDueItems.reduce((s, i) => s + Number(i.due || 0), 0);
                         return (
                           <div className="bg-gradient-to-r from-rose-50 to-orange-50 rounded-2xl p-3 border border-rose-200 relative overflow-hidden">
                             <div className="flex items-center justify-between mb-1.5">
                               <span className="text-[10px] font-bold text-rose-600 uppercase tracking-wider">Previous Outstanding Dues</span>
-                              <Badge tone="rose">🔒 Must Pay</Badge>
+                              <Badge tone="rose">Optional — select to pay</Badge>
                             </div>
                             {remainingMonthName && (
                               <p className="text-[9px] text-red-500/80 font-medium mb-1">
-                                Baisakh – {BS_MONTHS_ENGLISH[Math.max(0, getMonthIndex(remainingMonthName) - 2)]} samma ko baki · {remainingMonthName} (current month) tala Selected Charges ma cha
+                                Baisakh – {BS_MONTHS_ENGLISH[Math.max(0, getMonthIndex(remainingMonthName) - 2)]} samma ko baki · unselected dues remain payable
                               </p>
                             )}
                             <div className="overflow-x-auto rounded-xl border border-rose-100 bg-white/80">
-                            <table className="w-full text-[10px] mb-1 min-w-[300px] tabular-nums">
+                            <table className="cute-table w-full text-[10px] mb-1 min-w-[300px] tabular-nums"><caption className="cute-caption">📋 Fee Collection</caption>
                               <thead className="bg-rose-50/60">
                                 <tr>
                                   <Th className="px-2">Fee Head</Th>
@@ -4026,7 +4191,7 @@ const entries = Object.entries(paidByHead).sort((a, b) => b[1] - a[1]);
                               </thead>
                               <tbody>
                                 {prevGrouped.map((it, idx) => {
-                                  const net = Number(it.amount || 0) - Number(it.discount || 0) + Number(it.fine || 0);
+                                  const net = Number(it.amount || 0) - Number(it.discount || 0) + Number(it.fine || 0) - Number(it.fine_waived || 0);
                                   return (
                                     <Tr key={idx} theme={T}>
                                       <td className="py-2 px-2 text-rose-900 font-semibold whitespace-nowrap">{it.fee_head_name}</td>
@@ -4041,8 +4206,8 @@ const entries = Object.entries(paidByHead).sort((a, b) => b[1] - a[1]);
                             </table>
                             </div>
                             <div className="flex items-center justify-between pt-2 mt-0.5 border-t border-rose-200">
-                              <span className="text-[10px] font-bold text-rose-700">Previous Due Total</span>
-                              <span className="text-sm font-extrabold text-rose-700">Rs. {prevDueLockedTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                              <span className="text-[10px] font-bold text-rose-700">Previous Due Available</span>
+                              <span className="text-sm font-extrabold text-rose-700">Rs. {prevAvailableTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                             </div>
                           </div>
                         );
@@ -4053,7 +4218,7 @@ const entries = Object.entries(paidByHead).sort((a, b) => b[1] - a[1]);
                         const curGrouped = groupFeeLines(curItems);
                         const curBase = curItems.reduce((s, i) => s + Number(i.amount || 0), 0);
                         const curDisc = curItems.reduce((s, i) => s + Number(i.discount || 0), 0);
-                        const curFine = curItems.reduce((s, i) => s + Number(i.fine || 0), 0);
+                        const curFine = curItems.reduce((s, i) => s + Number(i.fine || 0) - Number((i as any).fine_waived || 0), 0);
                         const curNet = curBase - curDisc + curFine;
                         return (
                           <Panel className="p-3">
@@ -4062,7 +4227,7 @@ const entries = Object.entries(paidByHead).sort((a, b) => b[1] - a[1]);
                               <Badge tone="sky">{curGrouped.length} line{curGrouped.length > 1 ? 's' : ''} · {curItems.length} mos</Badge>
                             </div>
                             <div className="overflow-x-auto rounded-xl border border-slate-100 bg-white/80">
-                            <table className="w-full text-[10px] min-w-[300px] tabular-nums">
+                            <table className="cute-table w-full text-[10px] min-w-[300px] tabular-nums"><caption className="cute-caption">📋 Fee Collection</caption>
                               <thead className="bg-sky-50/60">
                                 <tr>
                                   <Th className="px-2">Fee Head</Th>
@@ -4075,7 +4240,7 @@ const entries = Object.entries(paidByHead).sort((a, b) => b[1] - a[1]);
                               </thead>
                               <tbody>
                                 {curGrouped.map((it, idx) => {
-                                  const net = Number(it.amount || 0) - Number(it.discount || 0) + Number(it.fine || 0);
+                                  const net = Number(it.amount || 0) - Number(it.discount || 0) + Number(it.fine || 0) - Number(it.fine_waived || 0);
                                   return (
                                     <Tr key={idx} theme={T}>
                                       <td className="py-2 px-2 text-slate-700 font-semibold whitespace-nowrap">{it.fee_head_name}</td>
@@ -4106,7 +4271,7 @@ const entries = Object.entries(paidByHead).sort((a, b) => b[1] - a[1]);
                               <Badge tone="slate">{advGrouped.length} lines · dues ma count hundaina</Badge>
                             </div>
                             <div className="overflow-x-auto rounded-xl border border-slate-100 bg-white/80">
-                            <table className="w-full text-[10px] min-w-[300px] tabular-nums">
+                            <table className="cute-table w-full text-[10px] min-w-[300px] tabular-nums"><caption className="cute-caption">📋 Fee Collection</caption>
                               <tbody>
                                 {advGrouped.map((it, idx) => (
                                   <Tr key={idx} theme={T}>
@@ -4123,8 +4288,8 @@ const entries = Object.entries(paidByHead).sort((a, b) => b[1] - a[1]);
                       })()}
                       <div className="bg-gradient-to-r from-sky-50 to-indigo-50 rounded-2xl p-3.5 border border-sky-200 space-y-1.5">
                         <div className="flex items-center justify-between text-[10px]">
-                          <span className="font-bold text-slate-600">Previous Due</span>
-                          <span className="font-mono font-bold text-red-600">+ Rs. {prevDueLockedTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                          <span className="font-bold text-slate-600">Previous Due (selected)</span>
+                          <span className="font-mono font-bold text-red-600">+ Rs. {prevDueSelectedTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                         </div>
                         <div className="flex items-center justify-between text-[10px]">
                           <span className="font-bold text-slate-600">Current Charges ({remainingMonthName || BS_MONTHS_ENGLISH[bsMonthIdx]})</span>
@@ -4252,16 +4417,16 @@ const entries = Object.entries(paidByHead).sort((a, b) => b[1] - a[1]);
                           <p className="text-[9px] text-rose-500 font-bold uppercase mb-0.5">Fine</p>
                           <p className="text-sm font-extrabold text-rose-600">+ Rs. {fineClamped.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
                         </div>}
-                        <div className="bg-gradient-to-r from-sky-500 to-indigo-500 rounded-2xl p-3.5 text-center col-span-2 shadow-lg shadow-sky-200">
-                          <p className="text-[9px] text-sky-50 font-bold uppercase mb-0.5">Net Payable</p>
-                          <p className="text-lg font-extrabold text-white drop-shadow-sm">NPR {netPayable.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+                        <div className={`rounded-2xl p-3.5 text-center col-span-2 shadow-lg ${paymentInputInvalid ? 'bg-gradient-to-r from-rose-500 to-red-500 shadow-rose-200' : 'bg-gradient-to-r from-sky-500 to-indigo-500 shadow-sky-200'}`}>
+                          <p className="text-[9px] text-white/90 font-bold uppercase mb-0.5">Net Payable (cash to collect)</p>
+                          <p className="text-lg font-extrabold text-white drop-shadow-sm">NPR {amountToCollect.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
                         </div>
-                        <div className={`rounded-2xl p-3 text-center col-span-2 border ${Math.max(netPayable - advanceBalance - receivedAmount, 0) > 0 ? 'bg-gradient-to-r from-rose-50 to-amber-50 border-rose-200' : 'bg-gradient-to-r from-emerald-50 to-teal-50 border-emerald-200'}`}>
+                        <div className={`rounded-2xl p-3 text-center col-span-2 border ${Math.max(amountToCollect - receivedAmount, 0) > 0 ? 'bg-gradient-to-r from-rose-50 to-amber-50 border-rose-200' : 'bg-gradient-to-r from-emerald-50 to-teal-50 border-emerald-200'}`}>
                           <p className="text-[9px] font-bold uppercase mb-0.5 text-slate-500">{remainingMonthName || BS_MONTHS_ENGLISH[bsMonthIdx]} Month Due After Payment</p>
-                          <p className={`text-sm font-extrabold ${Math.max(netPayable - advanceBalance - receivedAmount, 0) > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
-                            NPR {Math.max(netPayable - advanceBalance - receivedAmount, 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                            {advanceBalance > 0 && <span className="text-sky-600"> (Advance applied: NPR {Math.min(advanceBalance, netPayable).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })})</span>}
-                            {receivedAmount - (netPayable - Math.min(advanceBalance, netPayable)) > 0 && <span className="text-emerald-600"> (New advance: NPR {(receivedAmount - (netPayable - Math.min(advanceBalance, netPayable))).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })})</span>}
+                          <p className={`text-sm font-extrabold ${Math.max(amountToCollect - receivedAmount, 0) > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                            NPR {Math.max(amountToCollect - receivedAmount, 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            {advanceApplicable > 0 && <span className="text-sky-600"> (Advance applied: NPR {advanceApplicable.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })})</span>}
+                            {Math.max(receivedAmount - amountToCollect, 0) > 0 && <span className="text-emerald-600"> (New advance: NPR {Math.max(receivedAmount - amountToCollect, 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })})</span>}
                           </p>
                         </div>
                       </div>
@@ -4292,10 +4457,13 @@ const entries = Object.entries(paidByHead).sort((a, b) => b[1] - a[1]);
 
                       <div className="grid grid-cols-2 gap-2.5">
                         <Field label="Discount %" hint={`0–100% only · ${discountPctClamped}% of selected dues`}>
-                          <input type="number" step="1" className={`${inp} text-xs min-h-[40px]`} value={discount || ''} onChange={e => {
-                            const raw = Math.round(Number(e.target.value) || 0);
-                            if (raw > 100) { toast.error('Discount % cannot exceed 100%'); setDiscount(100); }
-                            else setDiscount(Math.max(0, raw));
+                          <input type="number" step="0.01" className={`${inp} text-xs min-h-[40px]`} value={discount || ''} onChange={e => {
+                            const raw = Number(e.target.value);
+                            if (!Number.isFinite(raw) || raw <= 0) { setDiscount(0); return; }
+                            if (raw > 100) { toast.error('Discount % cannot exceed 100%'); setDiscount(100); return; }
+                            // Keep two decimals: 7.5% used to be silently rounded
+                            // to 8%, changing the concession by a whole rupee.
+                            setDiscount(Math.round(raw * 100) / 100);
                           }} min={0} max={100} placeholder="0 (max 100%)" />
                           {scholarshipHint && (
                             <div className="mt-1.5 flex items-center justify-between gap-2 rounded-xl border border-violet-100 bg-violet-50/70 px-2.5 py-1.5">
@@ -4349,12 +4517,12 @@ const entries = Object.entries(paidByHead).sort((a, b) => b[1] - a[1]);
                     </div>
 
                     <div className="space-y-2.5 px-4 pb-4">
-                      <button onClick={handleReceivePayment} disabled={submitting || netPayable <= 0 || selectedItems.length === 0 || receivedAmount <= 0}
+                      <button onClick={handleReceivePayment} disabled={submitting || paymentInputInvalid || !!feesLoadError || amountToCollect <= 0 || (selectedItems.length === 0 && carryForwardTotal <= 0) || receivedAmount <= 0}
                         className="w-full py-3.5 bg-gradient-to-r from-sky-500 via-indigo-500 to-violet-500 text-white text-sm font-extrabold rounded-2xl hover:from-sky-600 hover:via-indigo-600 hover:to-violet-600 transition-all shadow-xl shadow-sky-200 disabled:opacity-50 flex items-center justify-center gap-2 min-h-[50px]">
                         {submitting ? <><div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> Processing...</> : '💰 Receive Payment' }
                       </button>
                       <div className="grid grid-cols-2 gap-2.5">
-                        <button onClick={() => printCompactReceipt(receiptData, school)} disabled={!receiptData} title={!receiptData ? 'Record a payment first' : 'Print receipt'}
+                        <button onClick={handlePrintCurrentReceipt} disabled={!receiptData} title={!receiptData ? 'Record a payment first' : 'Print receipt'}
   className="py-2.5 bg-white/80 hover:bg-sky-50 border border-sky-100 text-sky-700 text-[11px] font-bold rounded-xl transition-all min-h-[40px] shadow-sm disabled:opacity-40 disabled:cursor-not-allowed">🖨️ Print</button>
 <button onClick={resetAll} className="py-2.5 bg-white/80 hover:bg-slate-50 border border-slate-200 text-slate-600 text-[11px] font-bold rounded-xl transition-all min-h-[40px] shadow-sm">🔄 Reset</button>
                       </div>
@@ -4391,7 +4559,7 @@ const entries = Object.entries(paidByHead).sort((a, b) => b[1] - a[1]);
 
           {/* Action Buttons */}
           <div className="flex gap-2.5 no-print">
-            <button onClick={() => printCompactReceipt(receiptData, school)} disabled={!receiptData}
+            <button onClick={handlePrintCurrentReceipt} disabled={!receiptData}
   className="flex-1 py-3 bg-gradient-to-r from-sky-500 to-indigo-500 hover:from-sky-600 hover:to-indigo-600 text-white text-xs font-extrabold rounded-2xl transition-all shadow-lg shadow-sky-200 flex items-center justify-center gap-2 min-h-[44px] disabled:opacity-40 disabled:cursor-not-allowed">
                🖨️ Print Receipt (A4)
             </button>
@@ -4780,6 +4948,64 @@ const entries = Object.entries(paidByHead).sort((a, b) => b[1] - a[1]);
           #receipt-print { display: none !important; }
         }
       `}</style>
+
+      {/* Destructive reset confirmation must be a TOP-LEVEL modal. It used to
+          live inside renderReceiptCopy(), so on the collect step the confirm
+          button had no mounted modal to drive and the page got stuck on
+          "Deleting…". */}
+      {resetPrompt && selectedStudent && (
+        <Modal
+          theme={T}
+          emoji={resetPrompt.stage === 1 ? '⚠️' : '🛑'}
+          title={resetPrompt.stage === 1
+            ? (resetPrompt.mode === 'student' ? 'Delete all financial records?' : 'Delete ALL sessions?')
+            : 'Last confirmation'}
+          subtitle={`${selectedStudent.full_name} (${selectedStudent.admission_no})`}
+          onClose={() => { setResetPrompt(null); setResetting(false); }}
+          footer={
+            <ModalFooter
+              theme={T}
+              saving={resetting}
+              onCancel={() => { setResetPrompt(null); setResetting(false); }}
+              onSubmit={() => {
+                if (resetPrompt.stage === 1) setResetPrompt({ ...resetPrompt, stage: 2 });
+                else runResetDelete(resetPrompt.mode);
+              }}
+              submitLabel={resetPrompt.stage === 1 ? 'Continue' : 'Yes, delete permanently'}
+            />
+          }
+        >
+          {resetPrompt.stage === 1 ? (
+            <div className="space-y-3">
+              <NoticeBar tone="red" emoji="🗑️">
+                {resetPrompt.mode === 'student'
+                  ? 'Yo action le sabai financial record (bills, payments, advances, refunds, ledger) permanent delete garcha.'
+                  : 'Yo action le SABAI SESSION ko financial record (bills, payments, advances, refunds, ledger) permanent delete garcha.'}
+              </NoticeBar>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                <StatCard dense theme={T} emoji="🧾" label="Bills" value={String(resetPrompt.invoices)} tint="bg-sky-400" />
+                <StatCard dense theme={T} emoji="💰" label="Payments" value={String(resetPrompt.payments)} tint="bg-emerald-400" />
+                <StatCard dense theme={T} emoji="⏩" label="Advances" value={String(resetPrompt.advances)} tint="bg-amber-400" />
+              </div>
+              <p className="text-[11px] text-slate-500 leading-relaxed">
+                <span className="font-extrabold text-slate-700">Records to delete:</span> {resetPrompt.parts.join(', ')}.
+                {' '}Previously Paid, Receipts ra Advance sabai empty huncha. Yo action undo hune chhaina.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <NoticeBar tone="red" emoji="🛑">
+                {resetPrompt.mode === 'student'
+                  ? `LAST CONFIRM: ${resetPrompt.payments} payment ra ${resetPrompt.invoices} bill sahit sabai record udaune? Yo action undo hune chhaina!`
+                  : `LAST CONFIRM: ALL SESSIONS — ${resetPrompt.payments} payment ra ${resetPrompt.invoices} bill sahit sabai record udaune? Yo action undo hune chhaina!`}
+              </NoticeBar>
+              <p className="text-[11px] text-slate-500 leading-relaxed">
+                <span className="font-extrabold text-red-600">Yo last step ho.</span> Button thappechha bhane {selectedStudent.full_name} ko sabai financial history permanently uddhauchha — undo garna milchhaina.
+              </p>
+            </div>
+          )}
+        </Modal>
+      )}
     </div>
   );
 }

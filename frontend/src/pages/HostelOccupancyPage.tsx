@@ -6,6 +6,7 @@ import {
   THEMES, type Theme, PageHeader, StatCard, Panel, SectionTitle,
   Badge, LoadingState, EmptyState, themeInputCls, NoticeBar,
 } from '../components/CuteUI';
+import { pickSessionWithData } from '../utils/sessionFallback';
 
 const theme: Theme = THEMES.sky;
 const inp = themeInputCls(theme);
@@ -24,6 +25,8 @@ export default function HostelOccupancyPage() {
   const { currentYear } = useActiveAcademicYear();
   const [years, setYears] = useState<AcademicYear[]>([]);
   const [selectedYear, setSelectedYear] = useState<number | ''>('');
+  const [autoPicked, setAutoPicked] = useState(false);
+  const [yearNotice, setYearNotice] = useState('');
   const [data, setData] = useState<HostelOccupancy | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -31,9 +34,22 @@ export default function HostelOccupancyPage() {
     academicYears.list().then(r => setYears(r.data.results || [])).catch(() => setYears([]));
   }, []);
 
+  // Residents belong to a session. If the current one has nobody living here,
+  // open the session that does so the occupancy bars reflect reality.
   useEffect(() => {
-    if (currentYear && !selectedYear) setSelectedYear(currentYear.id);
-  }, [currentYear?.id]);
+    if (autoPicked || !years.length || !currentYear) return;
+    setAutoPicked(true);
+    pickSessionWithData(years, currentYear, async y =>
+      (await hostelApi.occupancy(y)).data.occupied || 0,
+    'occupied beds').then(pick => {
+      if (pick) {
+        setSelectedYear(pick.yearId);
+        setYearNotice(pick.notice);
+      } else {
+        setSelectedYear(currentYear.id);
+      }
+    }).catch(() => setSelectedYear(currentYear.id));
+  }, [autoPicked, years, currentYear]);
 
   const load = useCallback(async (year: number) => {
     setLoading(true);
@@ -61,11 +77,13 @@ export default function HostelOccupancyPage() {
         badge={{ emoji: '📆', value: yearName, label: 'Session' }} />
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-        <StatCard dense theme={theme} emoji="🛏️" label="Total Beds" value={data?.capacity ?? 0} tint="bg-sky-400" />
-        <StatCard dense theme={theme} emoji="🏠" label="Occupied" value={data?.occupied ?? 0} tint="bg-emerald-400" />
-        <StatCard dense theme={theme} emoji="✅" label="Available" value={data?.available ?? 0} tint="bg-amber-400" />
-        <StatCard dense theme={theme} emoji="📊" label="Fullness" value={`${pct}%`} tint="bg-violet-400" />
+        <StatCard dense theme={theme} emoji="🛏️" label="Total Beds" value={data?.capacity ?? 0} tint="bg-sky-400" hint="school-wide" />
+        <StatCard dense theme={theme} emoji="🏠" label="Occupied" value={data?.occupied ?? 0} tint="bg-emerald-400" hint={`in ${yearName}`} />
+        <StatCard dense theme={theme} emoji="✅" label="Available" value={data?.available ?? 0} tint="bg-amber-400" hint={`in ${yearName}`} />
+        <StatCard dense theme={theme} emoji="📊" label="Fullness" value={`${pct}%`} tint="bg-violet-400" hint={yearName} />
       </div>
+
+      {yearNotice && <NoticeBar tone="sky" emoji="📆">{yearNotice}</NoticeBar>}
 
       <Panel>
         <div className="p-4 flex items-center gap-3 flex-wrap">

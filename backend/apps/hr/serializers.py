@@ -260,6 +260,34 @@ class DeductionSerializer(serializers.ModelSerializer):
         model = Deduction
         fields = '__all__'
 
+    def validate_default_rate(self, value):
+        # The screen caps this at 100 and labels it "Rate (%)". Keep the API
+        # honest too: 150% of basic is not a percentage a payroll can apply.
+        if value < 0 or value > 100:
+            raise serializers.ValidationError('Rate must be between 0 and 100.')
+        return value
+
+    def validate_default_amount(self, value):
+        if value < 0:
+            raise serializers.ValidationError('Amount cannot be negative.')
+        return value
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        instance = self.instance
+        is_pct = attrs.get(
+            'is_percentage', instance.is_percentage if instance else False)
+        base = attrs.get(
+            'calculation_base', instance.calculation_base if instance else 'fixed')
+        # A percentage with "fixed" base is silently skipped by the payroll
+        # engine (_base_amount returns None), so reject it at the door instead
+        # of producing a payslip with a missing deduction.
+        if is_pct and base == 'fixed':
+            raise serializers.ValidationError({
+                'calculation_base': 'Choose a salary base for a percentage deduction.',
+            })
+        return attrs
+
 
 class StaffDeductionSerializer(serializers.ModelSerializer):
     employee_name = serializers.CharField(source='employee.full_name', read_only=True)

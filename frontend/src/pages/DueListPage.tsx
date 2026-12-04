@@ -177,29 +177,34 @@ export default function DueListPage() {
       <Panel>
         <div className="p-4">
           <SectionTitle emoji="🎛️" title="Filters" sub="Slice the due list by session, class or section" />
-          <div className="mt-3 grid grid-cols-1 sm:grid-cols-6 gap-2 items-end">
-            <div>
+          <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3 items-end">
+            <div className="xl:col-span-2">
+              <p className="text-[10px] font-bold text-slate-500 mb-1">Search</p>
               <SearchInput value={searchQuery} onChange={setSearchQuery} placeholder="Search student or adm no..." />
             </div>
-            <select value={filterYear} onChange={e => setFilterYear(e.target.value)}
-              className={themeInputCls(THEMES.sky)}>
-              <option value="">All Sessions</option>
-              {yearList.map(y => <option key={y.id} value={String(y.id)}>{y.name}{y.is_current ? ' (Current)' : ''}</option>)}
-            </select>
-            <select value={filterClass} onChange={e => setFilterClass(e.target.value)}
-              className={themeInputCls(THEMES.sky)}>
-              <option value="">All Classes</option>
-              {uniqueClasses.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
-            <select value={filterSection} onChange={e => setFilterSection(e.target.value)}
-              className={themeInputCls(THEMES.sky)}>
-              <option value="">All Sections</option>
-              {sectionList.map(s => <option key={s} value={s}>Section {s}</option>)}
-            </select>
-            <div className="text-[10px] text-slate-400 flex items-center justify-center">
-              {filtered.length} students with dues
+            <div>
+              <p className="text-[10px] font-bold text-slate-500 mb-1">Session</p>
+              <select value={filterYear} onChange={e => setFilterYear(e.target.value)} className={`w-full ${themeInputCls(THEMES.sky)}`}>
+                <option value="">All Sessions</option>
+                {yearList.map(y => <option key={y.id} value={String(y.id)}>{y.name}{y.is_current ? ' (Current)' : ''}</option>)}
+              </select>
+            </div>
+            <div>
+              <p className="text-[10px] font-bold text-slate-500 mb-1">Class</p>
+              <select value={filterClass} onChange={e => setFilterClass(e.target.value)} className={`w-full ${themeInputCls(THEMES.sky)}`}>
+                <option value="">All Classes</option>
+                {uniqueClasses.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <p className="text-[10px] font-bold text-slate-500 mb-1">Section</p>
+              <select value={filterSection} onChange={e => setFilterSection(e.target.value)} className={`w-full ${themeInputCls(THEMES.sky)}`}>
+                <option value="">All Sections</option>
+                {sectionList.map(s => <option key={s} value={s}>Section {s}</option>)}
+              </select>
             </div>
           </div>
+          <div className="mt-3 text-[11px] font-semibold text-slate-500">{filtered.length} students with dues</div>
         </div>
       </Panel>
 

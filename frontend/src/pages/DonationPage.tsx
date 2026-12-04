@@ -1,3 +1,4 @@
+import { apiError } from '../utils/apiError';
 import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import * as XLSX from 'xlsx';
@@ -27,14 +28,18 @@ const PAYMENT_METHODS = [
   { label: 'Other', value: 'Other' },
 ];
 
+// These must match Income.SOURCE_TYPE_CHOICES. The old Individual/Alumni
+// options were not valid choices, so selecting them returned no donations.
 const DONOR_TYPES = [
-  { label: 'Individual Donor', value: 'Individual' },
   { label: 'Donor', value: 'Donor' },
+  { label: 'Parent', value: 'Parent' },
   { label: 'Organization', value: 'Organization' },
   { label: 'Sponsor', value: 'Sponsor' },
   { label: 'Government', value: 'Government' },
-  { label: 'Parent', value: 'Parent' },
-  { label: 'Alumni', value: 'Alumni' },
+  { label: 'Student', value: 'Student' },
+  { label: 'Bank', value: 'Bank' },
+  { label: 'Tenant', value: 'Tenant' },
+  { label: 'Customer', value: 'Customer' },
   { label: 'Other', value: 'Other' },
 ];
 
@@ -150,7 +155,7 @@ export default function DonationPage() {
       setShowForm(false);
       fetchData();
     } catch (err: any) {
-      const msg = err.response?.data?.detail || (err.response?.data ? Object.values(err.response.data).flat().join(', ') : 'Failed to save');
+      const msg = apiError(err, 'Failed to save');
       toast.error(msg);
     } finally { setSaving(false); }
   };
@@ -186,10 +191,11 @@ export default function DonationPage() {
   };
 
   return (
-    <div className="animate-fadeIn space-y-3.5">
+    <div className="donation-page animate-fadeIn space-y-3.5">
       <PageHeader dense theme={THEMES.sky} emoji="🎁" title="Donations"
         subtitle="Track every generous donation your school receives — thank you! 💙"
-        badge={{ emoji: '💝', value: fmt(totals.total), label: 'Total Donations' }} />
+        badge={{ emoji: '💝', value: fmt(totals.total), label: 'Total Donations' }}
+        decor={['🎁', '✨', '💝']} />
 
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
         <StatCard dense theme={THEMES.sky} emoji="📅" label="Today" value={fmt(totals.today)} tint="bg-sky-400" />
@@ -200,32 +206,33 @@ export default function DonationPage() {
       </div>
 
       <Panel>
-        <div className="p-3 flex flex-wrap items-center gap-2">
-          <div className="flex-1 min-w-[180px] max-w-xs">
+        <div className="donation-filters grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-[minmax(220px,1.5fr)_repeat(3,minmax(150px,1fr))_auto] items-end gap-2 p-3">
+          <div className="w-full">
             <SearchInput value={search} onChange={setSearch} placeholder="Search receipt, donor, title..." />
           </div>
-          <select value={donorType} onChange={e => setDonorType(e.target.value)} className={themeInputCls(THEMES.sky)}>
+          <select value={donorType} onChange={e => setDonorType(e.target.value)} className={`${themeInputCls(THEMES.sky)} w-full`}>
             <option value="">All Donor Types</option>
             {DONOR_TYPES.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
-          <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className={themeInputCls(THEMES.sky)}>
+          <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className={`${themeInputCls(THEMES.sky)} w-full`}>
             {STATUS_OPTIONS.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
           </select>
-          <select value={methodFilter} onChange={e => setMethodFilter(e.target.value)} className={themeInputCls(THEMES.sky)}>
+          <select value={methodFilter} onChange={e => setMethodFilter(e.target.value)} className={`${themeInputCls(THEMES.sky)} w-full`}>
             <option value="">All Payment Methods</option>
             {PAYMENT_METHODS.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
           </select>
-          <div className="flex-1" />
-          <button onClick={exportExcel}
-            className="px-3 py-2.5 text-xs font-bold text-slate-600 bg-white border border-slate-200 rounded-2xl hover:bg-slate-50 transition-all flex items-center gap-1.5">
-            📥 Export
-          </button>
-          {!READ_ONLY && (
-            <button onClick={openAdd}
-              className="px-3.5 py-2.5 bg-gradient-to-r from-sky-500 to-indigo-500 text-white text-xs font-bold rounded-2xl shadow-lg shadow-sky-200/50 hover:shadow-xl hover:scale-105 active:scale-95 transition-all">
-              ➕ Add Donation
+          <div className="donation-filter-actions flex items-center justify-end gap-2 sm:col-span-2 xl:col-span-1">
+            <button onClick={exportExcel}
+              className="px-3 py-2.5 text-xs font-bold text-slate-600 bg-white border border-slate-200 rounded-2xl hover:bg-slate-50 transition-all flex items-center gap-1.5">
+              📥 Export
             </button>
-          )}
+            {!READ_ONLY && (
+              <button onClick={openAdd}
+                className="px-3.5 py-2.5 bg-gradient-to-r from-sky-500 to-indigo-500 text-white text-xs font-bold rounded-2xl shadow-lg shadow-sky-200/50 hover:shadow-xl hover:scale-105 active:scale-95 transition-all">
+                ➕ Add Donation
+              </button>
+            )}
+          </div>
         </div>
       </Panel>
 
@@ -252,7 +259,7 @@ export default function DonationPage() {
             actionLabel={!READ_ONLY ? '＋ Add Donation' : undefined} onAction={!READ_ONLY ? openAdd : undefined} />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-xs">
+            <table className="cute-table w-full text-xs"><caption className="cute-caption">📋 Donations</caption>
               <thead className="border-b border-slate-100 bg-slate-50/60">
                 <tr>
                   <Th className="w-10">#</Th>

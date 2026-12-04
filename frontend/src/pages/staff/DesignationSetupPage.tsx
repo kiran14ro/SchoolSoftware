@@ -3,6 +3,7 @@ import toast from 'react-hot-toast';
 import { hrApi } from '../../api';
 import type { Designation, Department, StaffType } from '../../types';
 import DeleteConfirmModal from '../../components/DeleteConfirmModal';
+import CuteDataTable, { type CuteColumn } from '../../components/CuteDataTable';
 import {
   THEMES, PageHeader, Panel, SearchInput, SectionTitle, AddButton, RowActions,
   Field, ToggleRow, Modal, ModalFooter, StatusPill, Badge, LoadingState, EmptyState,
@@ -23,7 +24,6 @@ export default function DesignationSetupPage() {
   const [departments, setDepartments] = useState<Department[]>([]);
   const [staffTypes, setStaffTypes] = useState<StaffType[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
   const [modal, setModal] = useState(false);
   const [editing, setEditing] = useState<number | null>(null);
   const [form, setForm] = useState<Partial<Designation>>(emptyForm());
@@ -48,14 +48,6 @@ export default function DesignationSetupPage() {
   }, []);
 
   useEffect(() => { load(); }, [load]);
-
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return items;
-    return items.filter(i =>
-      [i.name, i.code, i.grade, i.department_name, i.description]
-        .filter(Boolean).some(v => String(v).toLowerCase().includes(q)));
-  }, [items, search]);
 
   const typeName = (id?: number | null) =>
     staffTypes.find(t => t.id === Number(id))?.name;
@@ -110,85 +102,36 @@ export default function DesignationSetupPage() {
     } finally { setDeleting(false); }
   };
 
+  const columns: CuteColumn[] = [
+    { key: 'name', label: 'Name', emoji: '🏷️' },
+    { key: 'code', label: 'Code', type: 'code' },
+    { key: 'department_name', label: 'Department' },
+    { key: 'staff_type', label: 'Staff type', render: (v: any) => typeName(v) || '—' },
+    { key: 'grade', label: 'Grade' },
+    { key: 'employee_count', label: 'Staff', type: 'number' },
+    { key: 'is_active', label: 'Status', type: 'status' },
+  ];
+
   return (
     <div className="animate-fadeIn space-y-2.5">
       <PageHeader dense theme={THEMES.sky} emoji="🏷️" title="Designations"
         subtitle="Job titles staff are appointed to 🧑‍💼"
         badge={{ emoji: '🏷️', value: items.length, label: 'Designations' }} />
 
-      <div className="flex items-center justify-between gap-3 flex-wrap">
-        <SectionTitle emoji="🏷️" title="Designations"
-          sub={`${items.length} designation${items.length === 1 ? '' : 's'} configured`} />
-        <div className="flex items-center gap-2 flex-wrap">
-          <SearchInput value={search} onChange={setSearch} placeholder="Search designations…" />
-          <AddButton theme={THEMES.sky} onClick={() => openModal()} label="Add Designation" />
-        </div>
-      </div>
-
-      <Panel>
-        {loading ? (
-          <LoadingState theme={THEMES.sky} label="Loading designations…" />
-        ) : filtered.length === 0 ? (
-          <EmptyState theme={THEMES.sky} emoji={items.length ? '🔍' : '🏷️'}
-            title={items.length ? 'No matching designations' : 'No designations yet'}
-            hint={items.length
-              ? 'Try a different search term.'
-              : 'Add job titles such as Head Teacher, Assistant Teacher, Accountant…'}
-            actionLabel={items.length ? undefined : 'Add Designation'}
-            onAction={items.length ? undefined : () => openModal()} />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs">
-              <thead className="border-b border-slate-100 bg-slate-50/60">
-                <tr>
-                  <Th dense className="w-12">#</Th>
-                  <Th dense>Name</Th>
-                  <Th dense>Code</Th>
-                  <Th dense>Department</Th>
-                  <Th dense>Staff type</Th>
-                  <Th dense>Grade</Th>
-                  <Th dense align="right">Staff</Th>
-                  <Th dense>Status</Th>
-                  <Th dense align="right" />
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((d, idx) => {
-                  const st = typeName(d.staff_type);
-                  return (
-                    <Tr key={d.id} theme={THEMES.sky}>
-                      <td className="px-2.5 py-1.5">
-                        <span className={`w-8 h-8 rounded-xl flex items-center justify-center text-[11px] font-extrabold ${d.is_active ? 'bg-gradient-to-br from-sky-500 to-indigo-500 text-white shadow-md' : 'bg-slate-100 text-slate-400'}`}>
-                          {String(idx + 1).padStart(2, '0')}
-                        </span>
-                      </td>
-                      <td className="px-2.5 py-1.5">
-                        <div className="flex items-center gap-2">
-                          <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-sky-100 to-indigo-100 flex items-center justify-center text-sm shrink-0">🏷️</span>
-                          <span className="font-bold text-slate-700 truncate">{d.name}</span>
-                        </div>
-                      </td>
-                      <td className="px-2.5 py-1.5"><Badge tone="indigo">{d.code || '—'}</Badge></td>
-                      <td className="px-2.5 py-1.5 text-xs text-slate-600 truncate">{d.department_name || '—'}</td>
-                      <td className="px-2.5 py-1.5">
-                        {st ? <Badge tone="sky">{st}</Badge> : <span className="text-xs text-slate-300">—</span>}
-                      </td>
-                      <td className="px-2.5 py-1.5 text-xs text-slate-600">{d.grade || '—'}</td>
-                      <td className="px-2.5 py-1.5 text-right">
-                        <span className="font-mono text-xs font-bold text-slate-600">{d.employee_count ?? 0}</span>
-                      </td>
-                      <td className="px-2.5 py-1.5"><StatusPill active={!!d.is_active} /></td>
-                      <td className="px-2.5 py-1.5">
-                        <RowActions onEdit={() => openModal(d)} onDelete={() => setDeleteTarget(d)} />
-                      </td>
-                    </Tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Panel>
+      <CuteDataTable
+        title="Designations"
+        icon="🏷️"
+        theme={THEMES.sky}
+        rows={items}
+        loading={loading}
+        columns={columns}
+        searchKeys={['name', 'code', 'grade', 'department_name', 'description']}
+        addLabel="Add New"
+        onAdd={() => openModal()}
+        onEdit={(row: any) => openModal(row)}
+        onDelete={(row: any) => setDeleteTarget(row)}
+        emptyHint="Add job titles such as Head Teacher, Assistant Teacher, Accountant…"
+      />
 
       {modal && (
         <Modal theme={THEMES.sky} wide emoji={editing ? '✏️' : '🏷️'}

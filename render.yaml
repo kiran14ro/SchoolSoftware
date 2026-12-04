@@ -1,0 +1,39 @@
+# Render Blueprint — free always-on backend + web UI in one container.
+#
+# 1. Push this repository to GitHub.
+# 2. Render Dashboard -> New -> Blueprint -> pick the repo.
+# 3. Paste the Neon (free Postgres) connection string into DATABASE_URL.
+# 4. Apply. Render builds backend/Dockerfile.render and gives you
+#    https://<service>.onrender.com (API at /api, web UI at /).
+#
+# Free instances sleep after ~15 minutes of inactivity. Point a free uptime
+# monitor (e.g. UptimeRobot) at /health/ every 10 minutes to keep it warm.
+services:
+  - type: web
+    name: schoolsoftware
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerContext: .
+    dockerfilePath: ./backend/Dockerfile.render
+    healthCheckPath: /health/
+    autoDeploy: true
+    envVars:
+      - key: DJANGO_SETTINGS_MODULE
+        value: config.settings_production
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DEBUG
+        value: "False"
+      - key: ALLOWED_HOSTS
+        value: ".onrender.com,localhost,127.0.0.1"
+      - key: DATABASE_URL
+        sync: false
+      - key: USE_REDIS_CACHE
+        value: "False"
+      - key: GUNICORN_WORKERS
+        value: "2"
+      # Keep HSTS off on the shared onrender.com domain; enable it only after
+      # pointing a custom domain at the service.
+      - key: SECURE_HSTS_SECONDS
+        value: "0"

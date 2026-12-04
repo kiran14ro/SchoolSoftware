@@ -98,7 +98,7 @@ export default function FacilitiesPage() {
         subtitle="Who uses what — bus, hostel, concession, library and health records across the roll"
         badge={{ emoji: '📆', value: currentYear?.name || '—', label: 'Session' }} />
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-2.5">
+      <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-2.5">
         <StatCard dense theme={theme} emoji="👥" label="Students" value={s?.total ?? '—'} tint="bg-slate-400" />
         <StatCard dense theme={theme} emoji="🚌" label="On a bus" value={s?.transport ?? '—'} tint="bg-sky-400"
           hint={s?.total ? `${Math.round(((s.transport || 0) / s.total) * 100)}% of roll` : undefined} />
@@ -108,6 +108,7 @@ export default function FacilitiesPage() {
         <StatCard dense theme={theme} emoji="💰" label="Discounted" value={s?.discount ?? '—'} tint="bg-emerald-400" />
         <StatCard dense theme={theme} emoji="📚" label="Library" value={s?.library ?? '—'} tint="bg-indigo-400" />
         <StatCard dense theme={theme} emoji="🏥" label="Health record" value={s?.medical ?? '—'} tint="bg-rose-400" />
+        <StatCard dense theme={theme} emoji="✨" label="Other" value={s?.other ?? '—'} tint="bg-teal-400" />
       </div>
 
       <Panel>
@@ -171,7 +172,7 @@ export default function FacilitiesPage() {
               sub={`${rows.length} student${rows.length === 1 ? '' : 's'}${only ? ` using ${FACILITIES.find(f => f.key === only)?.title}` : ''}`} />
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-xs">
+            <table className="cute-table w-full text-xs"><caption className="cute-caption">📋 Student Facilities</caption>
               <thead className="border-b border-slate-100 bg-slate-50/60">
                 <tr>
                   <Th className="w-10 px-2">#</Th>

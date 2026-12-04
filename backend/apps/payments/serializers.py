@@ -1,7 +1,7 @@
 from decimal import Decimal
 
 from rest_framework import serializers
-from .models import Payment, PaymentItem
+from .models import Payment, PaymentItem, PaymentGatewayConfig, OnlinePaymentTransaction
 
 
 def _q2(value):
@@ -79,7 +79,8 @@ class PaymentItemSerializer(serializers.ModelSerializer):
             return Decimal(obj.due_after)
         item = self._line(obj)
         if item:
-            net = Decimal(item.amount or 0) - Decimal(item.discount or 0) + Decimal(item.fine or 0)
+            net = (Decimal(item.amount or 0) - Decimal(item.discount or 0)
+                   + Decimal(item.fine or 0) - Decimal(getattr(item, 'fine_waived', 0) or 0))
             return max(net - Decimal(item.amount_paid or 0), Decimal('0.00'))
         return Decimal('0.00')
 
@@ -338,3 +339,25 @@ class BulkRecordPaymentSerializer(serializers.Serializer):
     transaction_id = serializers.CharField(max_length=80, required=False, default='')
     remarks = serializers.CharField(max_length=200, required=False, default='')
     payments = serializers.ListField(child=BulkStudentPaymentSerializer())
+
+
+class PaymentGatewayConfigSerializer(serializers.ModelSerializer):
+    gateway_display = serializers.CharField(source='get_gateway_display', read_only=True)
+
+    class Meta:
+        model = PaymentGatewayConfig
+        fields = '__all__'
+        read_only_fields = ['created_at', 'updated_at']
+        extra_kwargs = {'secret_key': {'write_only': True}}
+
+
+class OnlinePaymentTransactionSerializer(serializers.ModelSerializer):
+    student_name = serializers.CharField(source='student.full_name', read_only=True, default='')
+    admission_no = serializers.CharField(source='student.admission_no', read_only=True, default='')
+    gateway_display = serializers.CharField(source='get_gateway_display', read_only=True)
+    status_display = serializers.CharField(source='get_status_display', read_only=True)
+
+    class Meta:
+        model = OnlinePaymentTransaction
+        fields = '__all__'
+        read_only_fields = ['created_at', 'updated_at', 'verified_at']

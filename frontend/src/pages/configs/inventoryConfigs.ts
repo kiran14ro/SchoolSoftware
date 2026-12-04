@@ -36,11 +36,13 @@ export const laboratoryConfig = makeInventoryConfig('Laboratory Equipment', 'Tra
 export const depreciationConfig: PageConfig = {
   title: 'Depreciation',
   subtitle: 'Track asset depreciation',
-  endpoint: '/inventory/products/',
+  endpoint: '/inventory/asset-depreciations/',
   fields: [
     { name: 'asset', label: 'Asset', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/inventory/products/', labelField: 'name', valueField: 'id' } },
     { name: 'depreciation_rate', label: 'Rate (%)', type: 'number', required: true, min: 0, max: 100 },
-    { name: 'date', label: 'Date', type: 'nepali-date', required: true },
+    { name: 'date', label: 'Date', type: 'nepali-date', adField: 'date', required: true },
+    { name: 'depreciated_amount', label: 'Depreciated Amount', type: 'number', required: true, min: 0, prefix: 'Rs.' },
+    { name: 'current_value', label: 'Current Value', type: 'number', required: true, min: 0, prefix: 'Rs.' },
     { name: 'remarks', label: 'Remarks', type: 'text' },
   ],
   columns: [
@@ -60,17 +62,19 @@ export const issueItemConfig: PageConfig = {
   title: 'Issue Item',
   subtitle: 'Record item issuances',
   endpoint: '/inventory/stock-movements/',
+  defaultParams: { movement_type: 'Issue' },
   fields: [
     { name: 'product', label: 'Product', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/inventory/products/', labelField: 'name', valueField: 'id' } },
     { name: 'quantity', label: 'Quantity', type: 'number', required: true, min: 1 },
-    { name: 'issued_to', label: 'Issued To', type: 'text', required: true },
+    { name: 'reference_no', label: 'Issued To / Reference', type: 'text', required: true },
     { name: 'remarks', label: 'Remarks', type: 'text' },
   ],
+  buildPayload: (f) => ({ ...f, movement_type: 'Issue', quantity: -Math.abs(Number(f.quantity)) }),
   columns: [
-    { key: 'date', label: 'Date', type: 'date' },
+    { key: 'created_at', label: 'Date' },
     { key: 'product_name', label: 'Product' },
     { key: 'quantity', label: 'Qty', align: 'right' },
-    { key: 'type', label: 'Type', type: 'badge', badgeColors: { OUT: 'bg-rose-100 text-rose-700' } },
+    { key: 'movement_type', label: 'Type', type: 'badge', badgeColors: { Issue: 'bg-rose-100 text-rose-700' } },
     { key: 'remarks', label: 'Remarks' },
   ],
 };
@@ -78,6 +82,7 @@ export const receiveItemConfig: PageConfig = {
   title: 'Receive Item',
   subtitle: 'Record item receipts',
   endpoint: '/inventory/stock-movements/',
+  defaultParams: { movement_type: 'Purchase' },
   fields: [
     { name: 'product', label: 'Product', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/inventory/products/', labelField: 'name', valueField: 'id' } },
     { name: 'quantity', label: 'Quantity', type: 'number', required: true, min: 1 },
@@ -85,11 +90,12 @@ export const receiveItemConfig: PageConfig = {
     { name: 'reference_no', label: 'Reference No', type: 'text' },
     { name: 'remarks', label: 'Remarks', type: 'text' },
   ],
+  buildPayload: (f) => ({ ...f, movement_type: 'Purchase', quantity: Math.abs(Number(f.quantity)) }),
   columns: [
-    { key: 'date', label: 'Date', type: 'date' },
+    { key: 'created_at', label: 'Date' },
     { key: 'product_name', label: 'Product' },
     { key: 'quantity', label: 'Qty', align: 'right' },
-    { key: 'type', label: 'Type', type: 'badge', badgeColors: { IN: 'bg-green-100 text-green-700' } },
+    { key: 'movement_type', label: 'Type', type: 'badge', badgeColors: { Purchase: 'bg-green-100 text-green-700' } },
     { key: 'reference_no', label: 'Reference' },
   ],
 };
@@ -99,15 +105,15 @@ export const stockReportConfig: PageConfig = {
   endpoint: '/inventory/stock-movements/',
   fields: [],
   columns: [
-    { key: 'date', label: 'Date', type: 'date' },
+    { key: 'created_at', label: 'Date' },
     { key: 'product_name', label: 'Product' },
-    { key: 'type', label: 'Type', type: 'badge', badgeColors: { IN: 'bg-green-100 text-green-700', OUT: 'bg-rose-100 text-rose-700', ADJUSTMENT: 'bg-amber-100 text-amber-700' } },
+    { key: 'movement_type', label: 'Type', type: 'badge', badgeColors: { Purchase: 'bg-green-100 text-green-700', Issue: 'bg-rose-100 text-rose-700', Adjustment: 'bg-amber-100 text-amber-700' } },
     { key: 'quantity', label: 'Qty', align: 'right' },
     { key: 'unit_price', label: 'Price', type: 'currency', align: 'right' },
     { key: 'reference_no', label: 'Reference' },
   ],
   filters: [
     { name: 'product', label: 'Product', type: 'search-dropdown', apiOptions: { endpoint: '/inventory/products/', labelField: 'name', valueField: 'id' } },
-    { name: 'type', label: 'Type', type: 'dropdown', options: [{ label: 'All', value: '' }, { label: 'IN', value: 'IN' }, { label: 'OUT', value: 'OUT' }, { label: 'ADJUSTMENT', value: 'ADJUSTMENT' }] },
+    { name: 'movement_type', label: 'Type', type: 'dropdown', options: [{ label: 'All', value: '' }, { label: 'Purchase', value: 'Purchase' }, { label: 'Issue', value: 'Issue' }, { label: 'Adjustment', value: 'Adjustment' }] },
   ],
 };

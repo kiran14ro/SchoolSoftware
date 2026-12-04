@@ -252,7 +252,7 @@ export default function PendingFeesPage() {
             hint="All students are up to date!" />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-xs">
+            <table className="cute-table w-full text-xs"><caption className="cute-caption">📋 Pending Fees</caption>
               <thead className="border-b border-slate-100 bg-slate-50/60">
                 <tr>
                   <Th className="w-10">#</Th>

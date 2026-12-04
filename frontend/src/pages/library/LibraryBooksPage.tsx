@@ -488,7 +488,7 @@ export default function LibraryBooksPage() {
                   <p className="text-xs text-slate-400 text-center py-6">No copies recorded</p>
                 ) : (
                   <div className="overflow-x-auto rounded-2xl border border-slate-100">
-                    <table className="w-full text-xs">
+                    <table className="cute-table w-full text-xs"><caption className="cute-caption">📋 Book Catalogue</caption>
                       <thead className="border-b border-slate-100 bg-slate-50/60"><tr>
                         <Th>Accession #</Th>
                         <Th className="hidden sm:table-cell">Barcode</Th>

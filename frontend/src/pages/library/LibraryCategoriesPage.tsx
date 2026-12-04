@@ -1,3 +1,4 @@
+import { apiError } from '../../utils/apiError';
 import { useEffect, useState } from 'react';
 import { libraryApi } from '../../api';
 import type { LibraryCategory, PaginatedResponse } from '../../types';
@@ -77,7 +78,7 @@ export default function LibraryCategoriesPage() {
       setShowModal(false);
       fetchData();
     } catch (err: any) {
-      const msg = err?.response?.data ? Object.values(err.response.data).flat().join(', ') : 'Failed to save';
+      const msg = apiError(err, 'Failed to save');
       toast.error(msg);
     } finally { setSaving(false); }
   };

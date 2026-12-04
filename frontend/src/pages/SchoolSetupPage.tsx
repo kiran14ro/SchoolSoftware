@@ -4,7 +4,7 @@ import type { SchoolProfile, Holiday, WorkingDay, Session } from '../types';
 import toast from 'react-hot-toast';
 import NepaliDateField from '../components/NepaliDateField';
 import DeleteConfirmModal from '../components/DeleteConfirmModal';
-import { autoNepali } from '../utils/nepaliTranslit';
+import { autoNepali, toNepali } from '../utils/nepaliTranslit';
 import {
   THEMES, PageHeader, StatCard, TabCards, NoticeBar, Panel, SectionTitle,
   EmptyState, LoadingState, AddButton, RowActions, Field, ToggleRow, Modal,
@@ -26,6 +26,7 @@ interface ProfileField {
   col?: string;
   req?: boolean;
   placeholder?: string;
+  help?: string;
   options?: { value: string; label: string }[];
 }
 
@@ -34,8 +35,8 @@ const profileFieldGroups: { title: string; icon: string; fields: ProfileField[] 
     title: 'Basic Information',
     icon: '📋',
     fields: [
-      { label: 'School Name', key: 'name', type: 'text', col: 'sm:col-span-2', req: true, placeholder: 'e.g. Sunshine Secondary School' },
-      { label: 'Nepali Name', key: 'nepali_name', type: 'text', col: 'sm:col-span-2', placeholder: 'स्कूलको नेपाली नाम' },
+      { label: 'School Name', key: 'name', type: 'text', col: 'sm:col-span-2', req: true, placeholder: 'e.g. Sunshine Secondary School', help: 'English मा लेख्दा तलको Nepali Name स्वतः भरिन्छ ✨' },
+      { label: 'Nepali Name', key: 'nepali_name', type: 'text', col: 'sm:col-span-2', placeholder: 'स्कूलको नेपाली नाम', help: 'School Name बाट स्वतः भरिन्छ ✨ यसैमा English लेख्दा पनि Nepali हुन्छ' },
     ],
   },
   {
@@ -43,7 +44,7 @@ const profileFieldGroups: { title: string; icon: string; fields: ProfileField[] 
     icon: '📞',
     fields: [
       { label: 'Address', key: 'address', type: 'text', placeholder: 'e.g. Kathmandu, Nepal' },
-      { label: 'Nepali Address', key: 'nepali_address', type: 'text', placeholder: 'ठेगाना' },
+      { label: 'Nepali Address', key: 'nepali_address', type: 'text', placeholder: 'ठेगाना', help: 'Address बाट स्वतः भरिन्छ ✨' },
       { label: 'Phone', key: 'phone', type: 'text', placeholder: 'e.g. 01-4xxxxxx' },
       { label: 'Email', key: 'email', type: 'email', placeholder: 'school@example.com' },
       { label: 'Website', key: 'website', type: 'text', placeholder: 'https://...' },
@@ -121,6 +122,9 @@ export default function SchoolSetupPage() {
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileSaved, setProfileSaved] = useState(false);
   const profileFormRef = useRef<HTMLDivElement>(null);
+  // Keeps the Roman text typed into a Nepali field so the whole word can be
+  // transliterated (with the word dictionary) on every keystroke.
+  const nepaliSourceRef = useRef<Record<string, string>>({});
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
   const logoInputRef = useRef<HTMLInputElement>(null);
@@ -135,8 +139,30 @@ export default function SchoolSetupPage() {
 
   useEffect(() => {
     schoolSetup.getProfile().then(r => {
-      setProfile(r.data);
-      if (r.data.name) setProfileSaved(true);
+      const data: Partial<SchoolProfile> = r.data || {};
+      // Existing profiles may have an English name but no Nepali name yet —
+      // generate it from the name so the field is never left blank, and
+      // persist it once so other pages (receipts, reports) can use it too.
+      const autoFields: Record<string, string> = {};
+      if (data.name && !data.nepali_name) {
+        autoFields.nepali_name = toNepali(data.name);
+        data.nepali_name = autoFields.nepali_name;
+      }
+      if (data.address && !data.nepali_address) {
+        autoFields.nepali_address = toNepali(data.address);
+        data.nepali_address = autoFields.nepali_address;
+      }
+      setProfile(data);
+      nepaliSourceRef.current = {
+        nepali_name: data.nepali_name || '',
+        nepali_address: data.nepali_address || '',
+      };
+      if (data.name) setProfileSaved(true);
+      if (Object.keys(autoFields).length) {
+        schoolSetup.updateProfile(autoFields).catch((err) => {
+          console.error('Failed to save auto-generated Nepali fields:', err);
+        });
+      }
     }).catch((err) => {
       console.error('Failed to load profile:', err);
     }).finally(() => setProfileLoading(false));
@@ -153,9 +179,15 @@ export default function SchoolSetupPage() {
     if (profileSaving) return;
     setProfileSaving(true);
     try {
+      // Make sure the persisted profile also has the auto-generated Nepali
+      // values, even if the form was never edited by hand.
+      const ready: Partial<SchoolProfile> = { ...profile };
+      if (ready.name && !ready.nepali_name) ready.nepali_name = toNepali(ready.name);
+      if (ready.address && !ready.nepali_address) ready.nepali_address = toNepali(ready.address);
+      setProfile(ready);
       if (logoFile) {
         const formData = new FormData();
-        Object.entries(profile).forEach(([key, val]) => {
+        Object.entries(ready).forEach(([key, val]) => {
           if (val !== null && val !== undefined && key !== 'logo' && key !== 'water_mark' && key !== 'created_at' && key !== 'updated_at') {
             formData.append(key, String(val));
           }
@@ -163,7 +195,7 @@ export default function SchoolSetupPage() {
         formData.append('logo', logoFile);
         await schoolSetup.updateProfile(formData);
       } else {
-        const { logo, water_mark, created_at, updated_at, ...profileData } = profile as any;
+        const { logo, water_mark, created_at, updated_at, ...profileData } = ready as any;
         await schoolSetup.updateProfile(profileData);
       }
       setProfileSaved(true);
@@ -189,8 +221,31 @@ export default function SchoolSetupPage() {
     } else if (key === 'address') {
       updated.nepali_address = autoNepali(String(p.address ?? ''), String(value ?? ''), String(p.nepali_address ?? ''));
     }
+    if (key === 'name') nepaliSourceRef.current.nepali_name = String(updated.nepali_name ?? '');
+    if (key === 'address') nepaliSourceRef.current.nepali_address = String(updated.nepali_address ?? '');
     return updated;
   });
+
+  // Nepali fields also accept Roman typing: "kathmandu nepal" typed into the
+  // Nepali Name box becomes "काठमाडौं नेपाल" as it is typed. We keep the raw
+  // Roman source so each whole word is converted, never just its last letter.
+  const setNepaliField = (key: string, raw: string) => {
+    const prev = String((profile as any)[key] || '');
+    let source = nepaliSourceRef.current[key] || '';
+    if (!raw) {
+      source = ''; // field was cleared
+    } else if (raw.startsWith(prev)) {
+      source += raw.slice(prev.length);
+    } else if (raw.length < prev.length) {
+      source = source.slice(0, -1); // backspace
+    } else if (prev && raw.includes(prev)) {
+      source = source + raw.replace(prev, '');
+    } else {
+      source = raw; // select-all / paste replacement
+    }
+    nepaliSourceRef.current[key] = source;
+    setProfileField(key, source ? toNepali(source) : '');
+  };
 
   const handleLogoChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -327,7 +382,7 @@ export default function SchoolSetupPage() {
   const counts = getCounts();
 
   return (
-    <div className="animate-fadeIn space-y-3.5">
+    <div className="animate-fadeIn space-y-3.5 setup-cute-page">
       <PageHeader dense theme={THEMES.sky} emoji="🏫" title="School Setup"
         subtitle="Profile, academic calendar & schedule — all in one happy place 💙"
         badge={{ emoji: '✅', value: profileLoading ? '—' : (profileSaved ? 'Ready' : 'Draft'), label: profileSaved ? 'Configured' : 'Status' }} />
@@ -414,7 +469,7 @@ export default function SchoolSetupPage() {
                             onChange={v => setProfileField(f.key, v)}
                             title={f.label} sub={f.placeholder} />
                         ) : (
-                          <Field label={f.label} required={f.req} hint={f.type === 'select' ? f.placeholder : undefined}>
+                          <Field label={f.label} required={f.req} hint={f.help || (f.type === 'select' ? f.placeholder : undefined)}>
                             {f.type === 'select' ? (
                               <select value={(profile as any)[f.key] || ''}
                                 onChange={e => setProfileField(f.key, e.target.value)}
@@ -427,7 +482,9 @@ export default function SchoolSetupPage() {
                               <input
                                 type={f.type}
                                 value={(profile as any)[f.key] || ''}
-                                onChange={e => setProfileField(f.key, e.target.value)}
+                                onChange={e => (f.key === 'nepali_name' || f.key === 'nepali_address')
+                                  ? setNepaliField(f.key, e.target.value)
+                                  : setProfileField(f.key, e.target.value)}
                                 placeholder={f.placeholder}
                                 className={themeInputCls(THEMES.sky)}
                               />
@@ -657,7 +714,7 @@ export default function SchoolSetupPage() {
                     actionLabel="Add Session" onAction={() => openSessionModal()} />
                 ) : (
                   <div className="overflow-x-auto -mx-4 -mb-4">
-                    <table className="w-full text-sm">
+                    <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 School Setup</caption>
                       <thead className="border-b border-slate-100 bg-slate-50/60">
                         <tr>
                           <Th className="w-12">#</Th>

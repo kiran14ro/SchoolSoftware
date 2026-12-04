@@ -1,3 +1,4 @@
+import { apiError } from '../../utils/apiError';
 import { useEffect, useState } from 'react';
 import { libraryApi } from '../../api';
 import type { BookCopy, Book, LibraryLocation, LibraryRack, LibraryShelf } from '../../types';
@@ -165,7 +166,7 @@ export default function LibraryCopiesPage() {
       setShowModal(false);
       fetchAllForCrud();
     } catch (err: any) {
-      const msg = err?.response?.data ? Object.values(err.response.data).flat().join(', ') : 'Failed to save';
+      const msg = apiError(err, 'Failed to save');
       toast.error(msg);
     } finally { setSaving(false); }
   };
@@ -212,7 +213,7 @@ export default function LibraryCopiesPage() {
       setShowBulkModal(false);
       fetchAllForCrud();
     } catch (err: any) {
-      const msg = err?.response?.data ? Object.values(err.response.data).flat().join(', ') : 'Failed to generate copies';
+      const msg = apiError(err, 'Failed to generate copies');
       toast.error(msg);
     } finally { setGenerating(false); }
   };
@@ -350,7 +351,7 @@ export default function LibraryCopiesPage() {
               actionLabel="Add Copy" onAction={openCreate} />
           ) : (
             <ChalkTable>
-              <table className="w-full text-sm">
+              <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Book Copies</caption>
                 <thead className="bg-[#f3f0fe]">
                   <tr>
                     <th className={chalkTh}>Accession #</th>

@@ -15,6 +15,7 @@ interface StudentPreview {
   section_id: number; section_name: string; roll_no: string;
   suggested_class_id: number | null; suggested_class_name: string;
   suggested_result: string;
+  already_promoted?: boolean;
 }
 
 interface PromotionEdit {
@@ -69,6 +70,7 @@ export default function PromotionWizardPage() {
   const [toYear, setToYear] = useState<number>(0);
   const [students, setStudents] = useState<StudentPreview[]>([]);
   const [classrooms, setClassrooms] = useState<{ id: number; name: string }[]>([]);
+  const [sections, setSections] = useState<{ id: number; name: string }[]>([]);
   const [edits, setEdits] = useState<Record<number, PromotionEdit>>({});
   const [loading, setLoading] = useState(false);
   const [executing, setExecuting] = useState(false);
@@ -80,8 +82,7 @@ export default function PromotionWizardPage() {
   const [filterSection, setFilterSection] = useState('');
   const [sectionSearch, setSectionSearch] = useState('');
   const [sectionOpen, setSectionOpen] = useState(false);
-  const loadedRef = useRef<number | null>(null);
-  const fromYearRef = useRef<number>(0);
+  const loadedRef = useRef<string | null>(null);
   const classDropdownRef = useRef<HTMLDivElement>(null);
   const sectionDropdownRef = useRef<HTMLDivElement>(null);
 
@@ -96,10 +97,6 @@ export default function PromotionWizardPage() {
       setFromYear(currentYear.id);
     }
   }, [currentYear?.id]);
-
-  useEffect(() => {
-    fromYearRef.current = fromYear;
-  }, [fromYear]);
 
   // Auto-select next year (1 year ahead) when fromYear changes
   useEffect(() => {
@@ -165,16 +162,17 @@ export default function PromotionWizardPage() {
     }
   }, [fromYear, years]);
 
-  // Auto-load on mount and reload when fromYear changes (reset view filters for the new data set)
+  // Reload when either session changes so "already promoted" flags stay accurate.
   useEffect(() => {
-    if (fromYear && loadedRef.current !== fromYear) {
-      loadedRef.current = fromYear;
+    const key = fromYear && toYear ? `${fromYear}:${toYear}` : '';
+    if (key && loadedRef.current !== key) {
+      loadedRef.current = key;
       setFilterClass('');
       setFilterSection('');
       setSearchQuery('');
-      loadPreview();
+      loadPreview(fromYear, toYear);
     }
-  }, [fromYear]);
+  }, [fromYear, toYear]);
 
   // Close dropdowns on outside click
   useEffect(() => {
@@ -190,57 +188,36 @@ export default function PromotionWizardPage() {
     return () => document.removeEventListener('mousedown', handleClick);
   }, []);
 
-  const loadPreview = async () => {
-    const yearId = fromYearRef.current;
-    if (!yearId) return;
+  const errorMessage = (err: any, fallback: string) =>
+    err?.response?.data?.detail || err?.response?.data?.error || err?.message || fallback;
+
+  const loadPreview = async (sourceYear: number, targetYear: number) => {
+    if (!sourceYear || !targetYear) return;
     setLoading(true);
     try {
-      const res = await studentSubApi.promotions.wizardPreview({ from_academic_year: yearId });
+      const res = await studentSubApi.promotions.wizardPreview({
+        from_academic_year: sourceYear,
+        to_academic_year: targetYear,
+      });
       const data = res.data;
       setStudents(data.students);
       setClassrooms(data.classrooms);
+      setSections(data.sections || []);
       const initialEdits: Record<number, PromotionEdit> = {};
       data.students.forEach((s: StudentPreview) => {
         initialEdits[s.id] = {
           student_id: s.id,
           result: s.suggested_result,
           to_class_id: s.suggested_class_id,
-          to_section_id: null,
+          to_section_id: null, // null = keep the student's current section
           remarks: '',
         };
       });
       setEdits(initialEdits);
-    } catch (err: any) { toast.error(err?.response?.data?.detail || 'Failed to load students');
+    } catch (err: any) { toast.error(errorMessage(err, 'Failed to load students'));
     }
     setLoading(false);
   };
-
-  const updateEdit = (studentId: number, field: keyof PromotionEdit, value: any) => {
-    setEdits(prev => ({ ...prev, [studentId]: { ...prev[studentId], [field]: value } }));
-  };
-
-  const applyBulkAction = (field: keyof PromotionEdit, value: any) => {
-    // Apply only to the students visible under the current class/section/search filters
-    setEdits(prev => {
-      const next = { ...prev };
-      filteredStudents.forEach(s => {
-        if (next[s.id]) next[s.id] = { ...next[s.id], [field]: value };
-      });
-      return next;
-    });
-  };
-
-  const stats = useMemo(() => {
-    const vals = Object.values(edits);
-    return {
-      total: vals.length,
-      promoted: vals.filter(e => e.result === 'promoted').length,
-      repeated: vals.filter(e => e.result === 'repeated').length,
-      graduated: vals.filter(e => e.result === 'graduated').length,
-      transferred: vals.filter(e => e.result === 'transferred').length,
-      dropped: vals.filter(e => e.result === 'dropped').length,
-    };
-  }, [edits]);
 
   const filteredStudents = useMemo(() => {
     let result = students;
@@ -259,6 +236,59 @@ export default function PromotionWizardPage() {
     }
     return result;
   }, [students, searchQuery, filterClass, filterSection]);
+
+  const stats = useMemo(() => {
+    // Counts and execution must agree: only students visible under the current
+    // filters are included. With no filters this is every student in the session.
+    const vals = filteredStudents.map(s => edits[s.id]).filter(Boolean);
+    return {
+      total: vals.length,
+      promoted: vals.filter(e => e.result === 'promoted').length,
+      repeated: vals.filter(e => e.result === 'repeated').length,
+      graduated: vals.filter(e => e.result === 'graduated').length,
+      transferred: vals.filter(e => e.result === 'transferred').length,
+      dropped: vals.filter(e => e.result === 'dropped').length,
+    };
+  }, [filteredStudents, edits]);
+
+  // Changing the outcome also resets the destination. "Repeated" must never
+  // keep the suggested next-class value from the preview.
+  const resultDefaults = (student: StudentPreview, result: string) => {
+    if (result === 'repeated') {
+      return { to_class_id: student.current_class_id, to_section_id: null };
+    }
+    if (result === 'promoted') {
+      return { to_class_id: student.suggested_class_id, to_section_id: null };
+    }
+    return { to_class_id: null, to_section_id: null };
+  };
+
+  const updateEdit = (studentId: number, field: keyof PromotionEdit, value: any) => {
+    setEdits(prev => {
+      const current = prev[studentId];
+      if (!current) return prev;
+      const next = { ...current, [field]: value };
+      if (field === 'result') {
+        const student = students.find(s => s.id === studentId);
+        if (student) Object.assign(next, resultDefaults(student, String(value)));
+      }
+      return { ...prev, [studentId]: next };
+    });
+  };
+
+  const applyBulkAction = (field: keyof PromotionEdit, value: any) => {
+    // Apply only to the students visible under the current class/section/search filters
+    setEdits(prev => {
+      const next = { ...prev };
+      filteredStudents.forEach(s => {
+        if (!next[s.id]) return;
+        const updated = { ...next[s.id], [field]: value };
+        if (field === 'result') Object.assign(updated, resultDefaults(s, String(value)));
+        next[s.id] = updated;
+      });
+      return next;
+    });
+  };
 
   const uniqueFilterClasses = useMemo(() => {
     return [...new Set(students.map(s => s.current_class_name).filter(Boolean))].sort(classSort);
@@ -285,9 +315,15 @@ export default function PromotionWizardPage() {
 
   const executePromotion = async () => {
     if (!fromYear || !toYear) { toast.error('Select both academic years'); return; }
+    const selectedStudents = filteredStudents.filter(s => !s.already_promoted);
+    const selected = selectedStudents.map(s => edits[s.id]).filter(Boolean) as PromotionEdit[];
+    if (selected.length === 0) {
+      toast.error(filteredStudents.length ? 'All visible students are already promoted to this session.' : 'No students selected. Clear the filters first.');
+      return;
+    }
     setExecuting(true);
     try {
-      const promotions = Object.values(edits).map(e => ({
+      const promotions = selected.map(e => ({
         student_id: e.student_id,
         result: e.result,
         to_class_id: e.to_class_id || undefined,
@@ -301,14 +337,24 @@ export default function PromotionWizardPage() {
       });
       setResult(res.data);
       setStep(4);
-      toast.success(res.data.message || 'Promotion completed!');
-    } catch (err: any) { toast.error(err?.response?.data?.detail || 'Promotion failed');
+      const skipped = (res.data.errors?.length || 0) + (res.data.skipped_already_promoted || 0)
+        + (res.data.skipped_not_in_source || 0) + (res.data.skipped_invalid || 0);
+      if (skipped > 0) toast.success(`Completed with ${skipped} skipped item${skipped === 1 ? '' : 's'}. See the result below.`);
+      else toast.success(res.data.message || 'Promotion completed!');
+    } catch (err: any) { toast.error(errorMessage(err, 'Promotion failed'));
     }
     setExecuting(false);
   };
 
   const fromYearName = years.find(y => y.id === fromYear)?.name || '';
   const toYearName = years.find(y => y.id === toYear)?.name || '';
+  const sourceYear = years.find(y => y.id === fromYear);
+  const targetYears = useMemo(() => {
+    return years
+      .filter(y => y.id !== fromYear)
+      .filter(y => !sourceYear?.start_date || !y.start_date || y.start_date > sourceYear.start_date)
+      .sort((a, b) => (a.start_date || '').localeCompare(b.start_date || ''));
+  }, [years, fromYear, sourceYear?.start_date]);
 
   return (
     <div className="animate-fadeIn space-y-3.5 max-w-6xl mx-auto">
@@ -380,13 +426,24 @@ export default function PromotionWizardPage() {
                 <span className="text-sm">➡️</span>
               </div>
               <div>
-                <p className="text-[9px] font-extrabold text-emerald-500 uppercase tracking-wider">Promoting To</p>
-                <p className="text-xs font-bold text-emerald-700">{years.find(y => y.id === toYear)?.name || '...' }</p>
-                {years.find(y => y.id === toYear)?.start_date_bs ? (
-                  <p className="text-[9px] text-emerald-400">{years.find(y => y.id === toYear)?.start_date_bs} — {years.find(y => y.id === toYear)?.end_date_bs}</p>
-                ) : years.find(y => y.id === toYear)?.start_date ? (
-                  <p className="text-[9px] text-emerald-400">{years.find(y => y.id === toYear)?.start_date} — {years.find(y => y.id === toYear)?.end_date}</p>
-                ) : null}
+                <label className="text-[9px] font-extrabold text-emerald-500 uppercase tracking-wider mb-1 block">Promoting To</label>
+                <select value={toYear || ''} onChange={e => setToYear(Number(e.target.value))}
+                  className={`${inp} !py-1.5 !text-[11px] min-w-[8rem] border-emerald-200`}>
+                  {targetYears.length === 0 && <option value="">No later session</option>}
+                  {targetYears.map(y => (
+                    <option key={y.id} value={y.id}>{y.name}</option>
+                  ))}
+                  {toYear && !targetYears.some(y => y.id === toYear) && years.find(y => y.id === toYear) && (
+                    <option value={toYear}>{years.find(y => y.id === toYear)!.name}</option>
+                  )}
+                </select>
+                {(() => {
+                  const ty = years.find(y => y.id === toYear);
+                  if (!ty) return null;
+                  const dates = ty.start_date_bs ? `${ty.start_date_bs} — ${ty.end_date_bs}` :
+                    (ty.start_date ? `${ty.start_date} — ${ty.end_date}` : '');
+                  return dates ? <p className="text-[9px] text-emerald-400 mt-1">{dates}</p> : null;
+                })()}
               </div>
             </div>
             <div className="w-48 relative" ref={classDropdownRef}>
@@ -476,8 +533,15 @@ export default function PromotionWizardPage() {
         {/* Bulk Actions */}
         <Panel className="p-3.5">
           <GroupLabel emoji="⚡">Bulk Actions</GroupLabel>
+          <p className="text-[10px] text-slate-400 mt-1">
+            Applies only to the {stats.total} student{stats.total === 1 ? '' : 's'} currently visible. Leave the filters empty to update the whole session at once.
+          </p>
           <div className="flex items-center gap-2 flex-wrap mt-2.5">
-            {RESULT_OPTIONS.map(opt => (
+            <button onClick={() => applyBulkAction('result', 'promoted')}
+              className="flex items-center gap-1.5 px-3.5 py-1.5 text-[11px] font-bold rounded-full border border-sky-200 text-sky-700 bg-gradient-to-r from-sky-50 to-indigo-50 transition-all hover:scale-105 active:scale-95 shadow-sm">
+              🚀 Promote All to Next Class
+            </button>
+            {RESULT_OPTIONS.filter(opt => opt.value !== 'promoted').map(opt => (
               <button key={opt.value} onClick={() => applyBulkAction('result', opt.value)}
                 className={`flex items-center gap-1.5 px-3.5 py-1.5 text-[11px] font-bold rounded-full border transition-all hover:scale-105 active:scale-95 shadow-sm ${opt.border} ${opt.text} bg-gradient-to-r ${opt.gradient}`}>
                 <span>{opt.emoji}</span> {opt.label}
@@ -500,7 +564,7 @@ export default function PromotionWizardPage() {
               hint="Try a different session, class or section filter." />
           ) : (
             <div className="overflow-x-auto max-h-[500px] overflow-y-auto">
-              <table className="w-full text-xs">
+              <table className="cute-table w-full text-xs"><caption className="cute-caption">📋 Promotion Wizard</caption>
                 <thead className="sticky top-0 z-10">
                   <tr className="border-b border-slate-100 bg-slate-50/95">
                     <Th className="w-10">#</Th>
@@ -508,6 +572,7 @@ export default function PromotionWizardPage() {
                     <Th>Current Class</Th>
                     <Th>Result</Th>
                     <Th>To Class</Th>
+                    <Th>To Section</Th>
                     <Th>Remarks</Th>
                   </tr>
                 </thead>
@@ -523,7 +588,7 @@ export default function PromotionWizardPage() {
                             <Badge tone="sky">{items.length}</Badge>
                           </div>
                         </td>
-                        <td colSpan={4}></td>
+                        <td colSpan={5}></td>
                       </tr>
                       {/* Student Rows */}
                       {items.map(({ student: s, edit }, idx) => {
@@ -537,7 +602,10 @@ export default function PromotionWizardPage() {
                                   {s.full_name?.charAt(0) || 'S' }
                                 </div>
                                 <div className="min-w-0">
-                                  <p className="font-semibold text-slate-800 text-[11px] truncate">{s.full_name}</p>
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <p className="font-semibold text-slate-800 text-[11px] truncate">{s.full_name}</p>
+                                    {s.already_promoted && <Badge tone="amber">Already promoted</Badge>}
+                                  </div>
                                   <p className="text-[9px] text-slate-400 font-mono">{s.admission_no}{s.section_name ? ` · ${s.section_name}` : ''}</p>
                                 </div>
                               </div>
@@ -549,17 +617,28 @@ export default function PromotionWizardPage() {
                               </div>
                             </td>
                             <td className="px-3 py-2.5 text-center">
-                              <select value={edit.result} onChange={e => updateEdit(s.id, 'result', e.target.value)}
+                              <select value={edit.result} disabled={s.already_promoted} onChange={e => updateEdit(s.id, 'result', e.target.value)}
                                 className={`px-2.5 py-1.5 border-2 rounded-full text-[10px] font-bold focus:outline-none focus:ring-2 focus:ring-sky-500/20 transition-all cursor-pointer ${resultOpt?.border || 'border-slate-200' } ${resultOpt?.text || ''} bg-gradient-to-r ${resultOpt?.gradient || 'from-white to-white' }`}>
                                 {RESULT_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.emoji} {o.label}</option>)}
                               </select>
                             </td>
                             <td className="px-3 py-2.5">
                               {(edit.result === 'promoted' || edit.result === 'repeated') && (
-                                <select value={edit.to_class_id || ''} onChange={e => updateEdit(s.id, 'to_class_id', Number(e.target.value) || null)}
+                                <select value={edit.to_class_id || ''} disabled={s.already_promoted} onChange={e => updateEdit(s.id, 'to_class_id', Number(e.target.value) || null)}
                                   className="w-full px-2.5 py-1.5 border border-slate-200 rounded-full text-[10px] focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-300 transition-all bg-white">
-                                  {classrooms.sort((a, b) => classSort(a.name, b.name)).map(c => (
+                                  {[...classrooms].sort((a, b) => classSort(a.name, b.name)).map(c => (
                                     <option key={c.id} value={c.id}>{c.name}</option>
+                                  ))}
+                                </select>
+                              )}
+                            </td>
+                            <td className="px-3 py-2.5">
+                              {(edit.result === 'promoted' || edit.result === 'repeated') && (
+                                <select value={edit.to_section_id || ''} disabled={s.already_promoted} onChange={e => updateEdit(s.id, 'to_section_id', Number(e.target.value) || null)}
+                                  className="w-full px-2.5 py-1.5 border border-slate-200 rounded-full text-[10px] focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-300 transition-all bg-white">
+                                  <option value="">Keep {s.section_name || 'current'}</option>
+                                  {sections.map(sec => (
+                                    <option key={sec.id} value={sec.id}>{sec.name}</option>
                                   ))}
                                 </select>
                               )}
@@ -606,7 +685,9 @@ export default function PromotionWizardPage() {
                 <span className="text-xl mt-0.5">⚠️</span>
                 <div>
                   <p className="text-xs font-bold text-amber-800">This action will permanently update student records!</p>
-                  <p className="text-[10px] text-amber-600 mt-1">Please review carefully before confirming. This will update current_class, section, and academic_year for all selected students. Scholarships, transport, and hostel allocations will be carried over to the new year.</p>
+                  <p className="text-[10px] text-amber-600 mt-1">
+                    Only the {stats.total} student{stats.total === 1 ? '' : 's'} currently visible under the filters will be processed. Leave the filters empty to update the whole session. Students already promoted to this target year are skipped automatically. Scholarships, transport and hostel allocations are carried over safely.
+                  </p>
                 </div>
               </div>
             </div>
@@ -679,6 +760,9 @@ export default function PromotionWizardPage() {
             <div>
               <h2 className="font-heading font-bold text-slate-800 text-xl">Promotion Completed!</h2>
               <p className="text-xs text-slate-500 mt-1">{result.message}</p>
+              {result.active_year && (
+                <Badge tone="emerald">Active session: {result.active_year}</Badge>
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-3 max-w-lg mx-auto">
@@ -692,6 +776,15 @@ export default function PromotionWizardPage() {
                 <p className="text-2xl font-bold text-sky-600">{result.students_updated}</p>
                 <p className="text-[10px] font-bold text-sky-700 uppercase tracking-wider mt-0.5">Students Updated</p>
               </div>
+              {(result.skipped_already_promoted > 0 || result.skipped_not_in_source > 0 || result.skipped_invalid > 0) && (
+                <div className="rounded-2xl bg-gradient-to-br from-slate-50 to-amber-50 border border-amber-200 p-3.5 text-center">
+                  <span className="text-2xl">⏭️</span>
+                  <p className="text-2xl font-bold text-amber-600">
+                    {(result.skipped_already_promoted || 0) + (result.skipped_not_in_source || 0) + (result.skipped_invalid || 0)}
+                  </p>
+                  <p className="text-[10px] font-bold text-amber-700 uppercase tracking-wider mt-0.5">Safely Skipped</p>
+                </div>
+              )}
               {result.carry_forward_dues_created > 0 && (
                 <div className="rounded-2xl bg-gradient-to-br from-amber-50 to-orange-50 border border-amber-200 p-3.5 text-center">
                   <span className="text-2xl">⚠️</span>
@@ -747,7 +840,17 @@ export default function PromotionWizardPage() {
               </div>
             )}
 
-            <button onClick={() => { setStep(1); setResult(null); setEdits({}); setStudents([]); setSearchQuery(''); }}
+            <button onClick={() => {
+              setStep(1);
+              setResult(null);
+              setEdits({});
+              setStudents([]);
+              setSearchQuery('');
+              setFilterClass('');
+              setFilterSection('');
+              loadedRef.current = null;
+              loadPreview(fromYear, toYear);
+            }}
               className="px-5 py-2.5 bg-gradient-to-r from-sky-500 to-indigo-500 text-white text-xs font-bold rounded-2xl transition-all shadow-lg shadow-sky-200 hover:shadow-xl hover:scale-105 active:scale-95">
               Start New Promotion
             </button>

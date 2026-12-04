@@ -384,8 +384,17 @@ class Command(BaseCommand):
             Allowance.objects.create(name='Medical Allowance', code='MA', is_percentage=True, default_amount=10)
             created += 3
         if Deduction.objects.count() == 0:
-            Deduction.objects.create(name='Provident Fund', code='PF', is_percentage=True, default_amount=10, is_mandatory=True)
-            Deduction.objects.create(name='Social Security Fund', code='SSF', is_percentage=True, default_amount=1, is_mandatory=True)
+            # Percentages belong in `default_rate`; `default_amount` is only
+            # for fixed deductions. The old values (10 and 1 rupees) made the
+            # catalogue show "Percentage / rate 0 / amount Rs. 10".
+            Deduction.objects.create(name='Provident Fund', code='PF',
+                                     is_percentage=True, default_rate=10,
+                                     default_amount=0, calculation_base='basic',
+                                     is_mandatory=True)
+            Deduction.objects.create(name='Social Security Fund', code='SSF',
+                                     is_percentage=True, default_rate=1,
+                                     default_amount=0, calculation_base='basic',
+                                     is_mandatory=True)
             created += 2
         if LeaveType.objects.count() == 0:
             LeaveType.objects.create(name='Sick Leave', code='SL', days_per_year=15, is_paid=True)

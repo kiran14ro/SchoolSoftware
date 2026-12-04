@@ -130,13 +130,16 @@ class TransportFeeSetupViewSet(viewsets.ModelViewSet):
                 route_amounts[s.route_id] = float(s.amount)
 
         def check_violation(stop, amount):
+            """True means the row must be skipped - callers rely on that."""
             if stop is None or amount <= 0:
-                return
+                return False
             route_fare = route_amounts.get(stop.route_id)
             if route_fare is not None and amount > route_fare:
                 errors.append(
                     f'Stop "{stop.name}" at Rs. {amount:g} is above its whole-route '
                     f'fare of Rs. {route_fare:g}.')
+                return True
+            return False
 
         for row in rows:
             row_id = row.get('id')
@@ -371,7 +374,8 @@ def _unsaved_allocation(student, year, route_id, stop_id):
         try:
             allocation.route = Route.objects.get(id=route_id)
         except (Route.DoesNotExist, ValueError, TypeError):
-            pass
+            from rest_framework.exceptions import ValidationError
+            raise ValidationError({'route': 'Unknown route.'})
     if stop_id:
         try:
             allocation.stop = Stop.objects.get(id=stop_id)

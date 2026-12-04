@@ -31,11 +31,11 @@ interface AISettings {
 }
 
 const PROVIDERS = [
-  { value: 'openai', label: 'OpenAI', models: ['gpt-4o', 'gpt-4o-mini', 'gpt-4-turbo', 'gpt-3.5-turbo'] },
-  { value: 'groq', label: 'Groq', models: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'mixtral-8x7b-32768'] },
-  { value: 'anthropic', label: 'Anthropic', models: ['claude-sonnet-4-20250514', 'claude-3-5-haiku-20241022'] },
-  { value: 'ollama', label: 'Ollama (Local)', models: ['llama3.1', 'mistral', 'codellama'] },
-  { value: 'custom', label: 'Custom Provider', models: [] },
+  { value: 'openai', label: 'OpenAI', hint: 'Paid · needs an API key', models: ['gpt-4o', 'gpt-4o-mini', 'gpt-4-turbo', 'gpt-3.5-turbo'] },
+  { value: 'groq', label: 'Groq', hint: 'Free tier available', models: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'mixtral-8x7b-32768'] },
+  { value: 'anthropic', label: 'Anthropic', hint: 'Paid · needs an API key', models: ['claude-sonnet-4-20250514', 'claude-3-5-haiku-20241022'] },
+  { value: 'ollama', label: 'Ollama (Local)', hint: 'Runs locally · no key needed', models: ['llama3.1', 'mistral', 'codellama'] },
+  { value: 'custom', label: 'Custom Provider', hint: 'OpenAI-compatible endpoint', models: [] },
 ];
 
 const FEATURES = [
@@ -82,7 +82,7 @@ export default function AISettingsPage() {
     setSaving(true);
     try {
       const data = await apiCall('/settings/', {
-        method: 'PATCH',
+        method: 'POST',
         body: JSON.stringify(settings),
       });
       setSettings(data);
@@ -96,26 +96,40 @@ export default function AISettingsPage() {
     setTesting(true);
     setTestResult(null);
     try {
-      // Save settings first, then send a test message
       await apiCall('/settings/', {
-        method: 'PATCH',
+        method: 'POST',
         body: JSON.stringify(settings),
       });
 
-      const data = await apiCall('/conversations/chat/', {
+      const data = await apiCall('/settings/test/', {
         method: 'POST',
-        body: JSON.stringify({ message: 'Hello, this is a connection test. Please respond with "Connection successful" and the model name you are using.' }),
+        body: JSON.stringify(settings),
       });
 
-      if (data.error) {
-        setTestResult({ success: false, message: data.response || 'Connection failed' });
+      if (data.ok) {
+        setTestResult({ success: true, message: `Connected successfully! Model: ${data.model || settings.model}. Response: ${(data.response || '').substring(0, 160)}` });
       } else {
-        setTestResult({ success: true, message: `Connected successfully! Response: "${data.response?.substring(0, 150)}..."` });
+        setTestResult({ success: false, message: data.response || 'Connection failed. Please check provider settings.' });
       }
-    } catch (e) {
-      setTestResult({ success: false, message: 'Failed to connect. Check your API key and network.' });
+    } catch (e: any) {
+      setTestResult({ success: false, message: e?.message || 'Failed to connect. Check your settings and network.' });
     }
     setTesting(false);
+  };
+
+  const autoSetupFreeAI = async () => {
+    if (!settings) return;
+    setSaving(true);
+    try {
+      const next = { ...settings, provider: 'auto', model: 'openai', is_enabled: true };
+      const data = await apiCall('/settings/', { method: 'POST', body: JSON.stringify(next) });
+      setSettings(data);
+      toast.success('Automatic Free AI enabled!');
+      setTestResult({ success: true, message: 'Auto (Free) AI selected. No API key or payment required.' });
+    } catch (e: any) {
+      toast.error(e?.message || 'Failed to enable Auto AI');
+    }
+    setSaving(false);
   };
 
   if (loading) {
@@ -171,20 +185,25 @@ export default function AISettingsPage() {
           <SectionTitle emoji="🔧" title="AI Provider Configuration"
             sub="Pick the brain that powers your school assistant"
             right={
-              <label className="flex items-center gap-2 cursor-pointer px-3.5 py-2 bg-white border border-sky-100 rounded-2xl shadow-sm hover:bg-sky-50 transition-colors">
-                <input type="checkbox" checked={settings.is_enabled}
-                  onChange={(e) => setSettings({ ...settings, is_enabled: e.target.checked })}
-                  className="w-4 h-4 accent-sky-500" />
-                <span className="text-[13px] font-semibold text-slate-600">Enable AI Agent</span>
-              </label>
+              <div className="flex items-center gap-2">
+                <button onClick={autoSetupFreeAI} className={`px-3.5 py-2 rounded-2xl text-[13px] font-bold text-white bg-gradient-to-r ${theme.btn} shadow-sm hover:shadow-md transition-all`}>
+                  ✨ Auto Setup Free AI
+                </button>
+                <label className="flex items-center gap-2 cursor-pointer px-3.5 py-2 bg-white border border-sky-100 rounded-2xl shadow-sm hover:bg-sky-50 transition-colors">
+                  <input type="checkbox" checked={settings.is_enabled}
+                    onChange={(e) => setSettings({ ...settings, is_enabled: e.target.checked })}
+                    className="w-4 h-4 accent-sky-500" />
+                  <span className="text-[13px] font-semibold text-slate-600">Enable AI Agent</span>
+                </label>
+              </div>
             } />
           <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-3">
-            <Field label="🏢 Provider">
+            <Field label="🏢 Provider" hint={selectedProvider?.hint}>
               <select value={settings.provider}
                 onChange={(e) => {
                   const provider = e.target.value;
                   const p = PROVIDERS.find(pr => pr.value === provider);
-                  setSettings({ ...settings, provider, model: p?.models[0] || '' });
+                  setSettings({ ...settings, provider, model: p?.models[0] || settings.model || '' });
                 }}
                 className={inp}>
                 {PROVIDERS.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
@@ -198,20 +217,22 @@ export default function AISettingsPage() {
                 {selectedProvider?.models.length === 0 && <option value={settings.model}>{settings.model}</option>}
               </select>
             </Field>
+            {!['auto','pollinations','ollama'].includes(settings.provider) && (
             <div className="md:col-span-2">
-              <Field label="🔑 API Key" hint={settings.api_key_masked ? `Current: ${settings.api_key_masked}` : undefined}>
+              <Field label="🔑 API Key" hint={settings.api_key_masked ? `Current: ${settings.api_key_masked}` : 'Optional for Auto/Free modes. Required for paid providers.'}>
                 <div className="relative">
-                  <input type={showApiKey ? 'text' : 'password' } value={settings.api_key}
+                  <input type={showApiKey ? 'text' : 'password'} value={settings.api_key}
                     onChange={(e) => setSettings({ ...settings, api_key: e.target.value })}
-                    placeholder="Enter your API key"
+                    placeholder="Enter your API key (leave blank for Auto/Free)"
                     className={`${inp} pr-16`} />
                   <button onClick={() => setShowApiKey(!showApiKey)}
                     className="absolute right-2 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-500 hover:text-sky-600 px-2 py-1 rounded-xl hover:bg-sky-50 transition-colors">
-                    {showApiKey ? 'Hide' : 'Show' }
+                    {showApiKey ? 'Hide' : 'Show'}
                   </button>
                 </div>
               </Field>
             </div>
+            )}
             {(settings.provider === 'ollama' || settings.provider === 'custom') && (
               <div className="md:col-span-2">
                 <Field label="🔗 Custom Endpoint">
@@ -264,7 +285,7 @@ export default function AISettingsPage() {
       </Panel>
 
       {/* Save */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 justify-end">
+      <div className="flex flex-col gap-3">
         {testResult && (
           <div className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-semibold ${
             testResult.success
@@ -275,24 +296,30 @@ export default function AISettingsPage() {
             {testResult.message}
           </div>
         )}
-        <button onClick={testConnection} disabled={testing || !settings?.api_key}
-          className="px-5 py-2.5 bg-white border border-slate-200 text-slate-700 rounded-2xl text-sm font-bold hover:bg-slate-50 hover:border-sky-200 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2">
-          {testing ? (
-            <>
-              <span className="w-4 h-4 border-2 border-sky-500 border-t-transparent rounded-full animate-spin" />
-              Testing...
-            </>
-          ) : <>🔌 Test Connection</> }
-        </button>
-        <button onClick={saveSettings} disabled={saving}
-          className={`px-6 py-2.5 bg-gradient-to-r ${theme.btn} text-white rounded-2xl text-sm font-bold shadow-lg ${theme.btnShadow} hover:shadow-xl hover:scale-105 active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed`}>
-          {saving ? 'Saving...' : '💾 Save Settings' }
-        </button>
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 justify-end">
+          <button onClick={autoSetupFreeAI} disabled={saving}
+            className="px-5 py-2.5 bg-sky-50 border border-sky-200 text-sky-700 rounded-2xl text-sm font-bold hover:bg-sky-100 transition-all disabled:opacity-50">
+            ✨ Use Auto Free AI
+          </button>
+          <button onClick={testConnection} disabled={testing}
+            className="px-5 py-2.5 bg-white border border-slate-200 text-slate-700 rounded-2xl text-sm font-bold hover:bg-slate-50 hover:border-sky-200 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2">
+            {testing ? (
+              <>
+                <span className="w-4 h-4 border-2 border-sky-500 border-t-transparent rounded-full animate-spin" />
+                Testing...
+              </>
+            ) : <>🔌 Test Connection</> }
+          </button>
+          <button onClick={saveSettings} disabled={saving}
+            className={`px-6 py-2.5 bg-gradient-to-r ${theme.btn} text-white rounded-2xl text-sm font-bold shadow-lg ${theme.btnShadow} hover:shadow-xl hover:scale-105 active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed`}>
+            {saving ? 'Saving...' : '💾 Save Settings' }
+          </button>
+        </div>
       </div>
 
-      <p className="text-[11px] text-slate-400 text-center">
+      <div className="text-[11px] text-slate-400 text-center">
         <GroupLabel emoji="🧠">Tip: temperature below 1 keeps factual school answers crisp and predictable.</GroupLabel>
-      </p>
+      </div>
     </div>
   );
 }

@@ -187,7 +187,7 @@ export default function InvoiceDetailPage() {
         <div className="p-4">
           <SectionTitle emoji="📚" title="Fee Breakdown" sub={`${invoice.items?.length || 0} charge${invoice.items?.length === 1 ? '' : 's'} on this invoice`} />
           <div className="mt-3 overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Invoice</caption>
               <thead className="border-b border-slate-100 bg-slate-50/60">
                 <tr>
                   <Th className="w-12">#</Th>

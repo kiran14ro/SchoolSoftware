@@ -7,6 +7,7 @@ import {
   THEMES, PageHeader, StatCard, Panel, SectionTitle, Th, Tr, Badge, NoticeBar,
   SearchInput, LoadingState, EmptyState, themeInputCls,
 } from '../components/CuteUI';
+import { DashSection } from '../components/DashUI';
 
 const CLASS_ORDER = ['PG','Nursery','LKG','UKG','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten'];
 function classSort(a: string, b: string) {
@@ -152,7 +153,7 @@ export default function AccountantDashboard() {
   if (notifications.length === 0) notifications.push({ text: 'All clear! No pending items.', type: 'success', icon: '✅' });
 
   return (
-    <div className="animate-fadeIn space-y-3.5 max-w-7xl mx-auto">
+    <div className="fin-dash animate-fadeIn max-w-7xl mx-auto">
       <PageHeader theme={THEMES.sky} dense emoji="🧮" decor={['☁️', '✨', '💫']}
         title={`${greeting}, ${user?.full_name || 'Accountant'}! 👋`}
         subtitle="Little Angel School — Complete financial overview 💙"
@@ -165,19 +166,23 @@ export default function AccountantDashboard() {
         </Link>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-        {summaryCards.map(card => (
-          <StatCard key={card.label} dense theme={THEMES.sky} emoji={card.icon} label={card.label} tint={card.tint}
-            value={statValue(<AnimatedNumber value={card.value} prefix={card.prefix} />)} />
-        ))}
-      </div>
+      <DashSection emoji="💰" title="Money Today" sub="Cash in, cash out and what's still pending" tone="emerald">
+        <div className="fin-stat-grid">
+          {summaryCards.map(card => (
+            <StatCard key={card.label} dense theme={THEMES.sky} emoji={card.icon} label={card.label} tint={card.tint}
+              value={statValue(<AnimatedNumber value={card.value} prefix={card.prefix} />)} />
+          ))}
+        </div>
+      </DashSection>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-        {statCards.map(s => (
-          <StatCard key={s.label} dense theme={THEMES.sky} emoji={s.icon} label={s.label} tint={s.tint}
-            value={statValue(<AnimatedNumber value={s.value} prefix={s.prefix || ''} />)} />
-        ))}
-      </div>
+      <DashSection emoji="🧸" title="At a Glance" sub="People, invoices and balances" tone="violet">
+        <div className="fin-stat-grid">
+          {statCards.map(s => (
+            <StatCard key={s.label} dense theme={THEMES.sky} emoji={s.icon} label={s.label} tint={s.tint}
+              value={statValue(<AnimatedNumber value={s.value} prefix={s.prefix || ''} />)} />
+          ))}
+        </div>
+      </DashSection>
 
       {/* ==================== PAYROLL ==================== */}
       <Panel className="p-4">
@@ -197,7 +202,7 @@ export default function AccountantDashboard() {
           </NoticeBar>
         )}
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-3">
+        <div className="fin-stat-grid mt-3">
           {payrollCards.map(c => (
             <StatCard key={c.label} dense theme={THEMES.sky} emoji={c.icon} label={c.label} tint={c.tint}
               hint={c.hint}
@@ -273,31 +278,31 @@ export default function AccountantDashboard() {
 
         {recentSlips.length > 0 && (
           <div className="mt-3.5 overflow-x-auto">
-            <table className="w-full text-xs">
-              <thead className="border-b border-slate-100 bg-slate-50/60">
+            <table className="cute-table fin-table"><caption className="cute-caption">📋 Money Today</caption>
+              <thead className="border-b border-slate-100">
                 <tr>
                   <Th dense>Payslip No</Th>
                   <Th dense>Staff</Th>
-                  <Th dense>Type</Th>
+                  <Th dense className="hidden lg:table-cell">Type</Th>
                   <Th dense>Period</Th>
-                  <Th dense align="right">Gross</Th>
-                  <Th dense align="right">Deductions</Th>
-                  <Th dense align="right">Net Paid</Th>
+                  <Th dense align="right" className="num">Gross</Th>
+                  <Th dense align="right" className="num">Deductions</Th>
+                  <Th dense align="right" className="num">Net Paid</Th>
                   <Th dense>Status</Th>
                 </tr>
               </thead>
               <tbody>
                 {recentSlips.map(p => (
                   <tr key={p.id} className="border-b border-slate-50 hover:bg-sky-50/40 transition-colors">
-                    <td className={`${TD} font-mono text-[10px] text-slate-500`}>{p.payslip_no}</td>
-                    <td className={`${TD} font-semibold text-slate-700`}>{p.name}</td>
-                    <td className={`${TD} text-slate-500`}>{p.employee_code}</td>
+                    <td className={`${TD} font-mono text-[10px] text-slate-500 whitespace-nowrap`}>{p.payslip_no}</td>
+                    <td className={`${TD} name-cell font-semibold text-slate-700`}>{p.name}</td>
+                    <td className={`${TD} text-slate-500 hidden lg:table-cell`}>{p.employee_code}</td>
                     <td className={`${TD} text-slate-500 whitespace-nowrap`}>
                       {MONTH_NAMES[Number(p.month) - 1] || p.month} {p.year}
                     </td>
-                    <td className={`${TD} text-right font-semibold`}>{npr(p.gross)}</td>
-                    <td className={`${TD} text-right text-rose-500`}>{npr(Number(p.gross) - Number(p.net))}</td>
-                    <td className={`${TD} text-right font-extrabold text-emerald-600`}>{npr(p.net)}</td>
+                    <td className={`${TD} num font-semibold`}>{npr(p.gross)}</td>
+                    <td className={`${TD} num text-rose-500`}>{npr(Number(p.gross) - Number(p.net))}</td>
+                    <td className={`${TD} num font-extrabold text-emerald-600`}>{npr(p.net)}</td>
                     <td className={TD}>
                       <Badge tone={p.status === 'Paid' ? 'emerald' : p.status === 'Cancelled' ? 'rose' : 'slate'}>
                         {p.status}
@@ -536,8 +541,8 @@ export default function AccountantDashboard() {
       </Panel>
 
       {(() => {
-        const uniqueClasses = [...new Map(studentList.filter((s: any) => s.class_room_name || s.current_class_name).map((s: any) => [s.current_class, s.class_room_name || s.current_class_name])).entries()]
-          .sort((a: any, b: any) => classSort(a[1], b[1])) as [number, string][];
+        const uniqueClasses = [...new Map(studentList.filter((s: any) => s.class_room_name || s.current_class_name).map((s: any) => [String(s.current_class ?? ''), String(s.class_room_name || s.current_class_name)])).entries()]
+          .sort((a: any, b: any) => classSort(a[1], b[1])) as [string, string][];
 
         const filtered = studentList.filter((s: any) => {
           if (studentClassFilter && String(s.current_class) !== studentClassFilter) return false;
@@ -586,8 +591,8 @@ export default function AccountantDashboard() {
                 hint="Try a different search term or pick another class." />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-xs">
-                  <thead className="border-b border-slate-100 bg-slate-50/60">
+                <table className="cute-table fin-table"><caption className="cute-caption">📋 Money Today</caption>
+                  <thead className="border-b border-slate-100">
                     <tr>
                       <Th className="w-10">#</Th>
                       {[

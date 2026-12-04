@@ -377,7 +377,7 @@ export default function FeeHeadsPage() {
               hint="Try adjusting your search or filters." />
           ) : (
             <div className="overflow-x-auto max-h-[520px] overflow-y-auto">
-              <table className="w-full text-sm">
+              <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Fee Heads — Define and manage fee categories</caption>
                 <thead className="sticky top-0 z-10">
                   <tr className="bg-slate-50/95 backdrop-blur border-b border-slate-100">
                     <Th className="w-10">#</Th>

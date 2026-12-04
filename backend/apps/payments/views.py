@@ -8,12 +8,40 @@ from rest_framework.response import Response
 
 def require_cashier(request):
     """Only the finance desk may move money; readers may still see receipts."""
-    if getattr(request.user, 'role', None) not in ('ADMIN', 'ACCOUNTANT'):
-        raise PermissionDenied('Only admins/accountants can record, reverse or hide payments.')
+    if getattr(request.user, 'role', None) not in ('ADMIN', 'ACCOUNTANT', 'RECEPTIONIST'):
+        raise PermissionDenied('Only admins, accountants and receptionists can record, reverse or hide payments.')
 from django.db import transaction, IntegrityError
-from .models import Payment
+from .models import Payment, PaymentGatewayConfig, OnlinePaymentTransaction
 from .serializers import (PaymentSerializer, PaymentListSerializer,
-                          RecordPaymentSerializer, BulkRecordPaymentSerializer)
+                          RecordPaymentSerializer, BulkRecordPaymentSerializer,
+                          PaymentGatewayConfigSerializer, OnlinePaymentTransactionSerializer)
+from rest_framework.permissions import IsAuthenticated
+
+
+class PaymentGatewayConfigViewSet(viewsets.ModelViewSet):
+    queryset = PaymentGatewayConfig.objects.all()
+    serializer_class = PaymentGatewayConfigSerializer
+    permission_classes = [IsAuthenticated]
+
+    def perform_create(self, serializer):
+        require_cashier(self.request)
+        serializer.save()
+
+    def perform_update(self, serializer):
+        require_cashier(self.request)
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        require_cashier(self.request)
+        instance.delete()
+
+
+class OnlinePaymentTransactionViewSet(viewsets.ModelViewSet):
+    queryset = OnlinePaymentTransaction.objects.select_related('student', 'invoice').all()
+    serializer_class = OnlinePaymentTransactionSerializer
+    permission_classes = [IsAuthenticated]
+    filterset_fields = ['gateway', 'status']
+    search_fields = ['transaction_id', 'reference_id', 'student__first_name', 'student__last_name']
 
 
 class PaymentViewSet(viewsets.ModelViewSet):
@@ -263,7 +291,10 @@ class PaymentViewSet(viewsets.ModelViewSet):
         data = serializer.validated_data
 
         from apps.students.models import Student, AcademicYear
-        academic_year = AcademicYear.objects.get(id=data['academic_year_id'])
+        try:
+            academic_year = AcademicYear.objects.get(id=data['academic_year_id'])
+        except AcademicYear.DoesNotExist:
+            return Response({'detail': 'Invalid academic year'}, status=status.HTTP_400_BAD_REQUEST)
 
         from .services import process_payment
         created_payments = []

@@ -63,7 +63,7 @@ export default function PaymentsPage() {
                 hint="Record your first payment to get started." />
             ) : (
               <div className="overflow-x-auto -mx-4 -mb-4">
-                <table className="w-full text-sm">
+                <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Payments</caption>
                   <thead className="border-b border-slate-100 bg-slate-50/60">
                     <tr>
                       <Th className="w-12">#</Th>

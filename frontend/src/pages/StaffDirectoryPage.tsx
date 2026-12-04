@@ -534,7 +534,13 @@ export default function StaffDirectoryPage() {
     const w = window.open('', '_blank', 'width=1100,height=800');
     if (!w) { toast.error('Please allow pop-ups to print'); return; }
     w.document.write(
-      `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>` +
+      `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>
+  .cute-table{border-collapse:separate;border-spacing:0 6px}
+  .cute-table th{background:transparent!important;border:0!important;padding:3px 6px!important;color:#fb7185;font-size:9px;letter-spacing:.08em;text-transform:uppercase}
+  .cute-table td{background:rgba(255,255,255,.92);border:1px solid rgba(251,113,133,.18);padding:3px 6px!important}
+  .cute-table tbody td:first-child{border-radius:9px 0 0 9px}
+  .cute-table tbody td:last-child{border-radius:0 9px 9px 0}
+` +
       `@page{margin:1.4cm}` +
       `*{box-sizing:border-box}` +
       `body{font-family:'Segoe UI',system-ui,sans-serif;padding:28px 34px;color:#1e293b;background:#fff;margin:0}` +
@@ -644,7 +650,7 @@ export default function StaffDirectoryPage() {
          </div>
          <span class="head-chip">📊 ${rows.length} row${rows.length === 1 ? '' : 's'}</span>
        </div>
-       <table>
+       <table class="cute-table">
          <thead><tr>${head.map(h => `<th>${h.i} ${h.l}</th>`).join('')}</tr></thead>
          <tbody>${body}</tbody>
        </table>
@@ -976,7 +982,7 @@ export default function StaffDirectoryPage() {
             )
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-[9px]">
+              <table className="cute-table w-full text-[9px]"><caption className="cute-caption">📋 Staff Directory</caption>
                 <thead className="border-b border-slate-100 bg-slate-50/60">
                   <tr>
                     <Th dense className="w-10">S.N.</Th>

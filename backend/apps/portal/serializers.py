@@ -30,6 +30,11 @@ class PortalStudentProfileSerializer(NullSafeRelatedFieldsMixin, serializers.Mod
 class PortalInvoiceSerializer(serializers.ModelSerializer):
     items = serializers.SerializerMethodField()
     status_display = serializers.CharField(source='get_status_display', read_only=True)
+    # Invoice has `total_amount`/`net_amount` properties, not `total`/`grand_total`
+    # columns. Keep the old names as read-only aliases so existing portal clients
+    # do not break while the serializer actually instantiates.
+    total = serializers.DecimalField(source='total_amount', read_only=True, max_digits=12, decimal_places=2)
+    grand_total = serializers.DecimalField(source='net_amount', read_only=True, max_digits=12, decimal_places=2)
 
     class Meta:
         model = Invoice

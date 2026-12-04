@@ -571,3 +571,42 @@ class AdmissionApplication(models.Model):
 
     def __str__(self):
         return f"{self.application_no} - {self.first_name} {self.last_name}"
+
+
+# ---------------------------------------------------------------------------
+# Academic-year activation hook
+#
+# The office sets the running session once. As soon as it becomes current, the
+# students, their per-session records, teacher subject links and first bills are
+# aligned automatically - no second screen to remember. The work is deferred to
+# on_commit so saving the year itself stays fast and a sync failure can never
+# roll back the admin's change.
+# ---------------------------------------------------------------------------
+from django.db import transaction
+from django.db.models.signals import post_save, pre_save
+from django.dispatch import receiver
+
+
+@receiver(pre_save, sender=AcademicYear)
+def _remember_previous_current(sender, instance, **kwargs):
+    if not instance.pk:
+        instance._was_current = False
+        return
+    instance._was_current = sender.objects.filter(pk=instance.pk, is_current=True).exists()
+
+
+@receiver(post_save, sender=AcademicYear)
+def _sync_when_became_current(sender, instance, created, raw=False, **kwargs):
+    if raw or not instance.is_current:
+        return
+    if not created and getattr(instance, '_was_current', False):
+        return
+
+    def _run():
+        try:
+            from .year_sync import sync_academic_year
+            sync_academic_year(instance)
+        except Exception:
+            pass
+
+    transaction.on_commit(_run)

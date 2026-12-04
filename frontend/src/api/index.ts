@@ -846,7 +846,7 @@ export const libraryApi = {
     api.post(`/library/acquisitions/${id}/receive/`, data),
   startStockVerification: (id: number) =>
     api.post(`/library/stock-verifications/${id}/start/`),
-  scanStockItem: (id: number, data: { copy_id: number; status: string }) =>
+  scanStockItem: (id: number, data: { barcode?: string; accession_number?: string; scanned_status: string; notes?: string }) =>
     api.post(`/library/stock-verifications/${id}/scan_item/`, data),
   completeStockVerification: (id: number) =>
     api.post(`/library/stock-verifications/${id}/complete/`),
@@ -1015,6 +1015,11 @@ export const backupApi = {
   download: (id: number) => api.get(`/backup/${id}/download/`, { responseType: 'blob' }),
 };
 
+export const legacyBackupApi = {
+  list: () => api.get<{ files: { name: string; size: number; modified: string; folder: string }[] }>('/backup/legacy/'),
+  restore: (filename: string) => api.post<{ detail: string; output?: string }>('/backup/legacy/', { filename }),
+};
+
 // ===== NEW: ACCOUNTING REPORTS =====
 export const accountingReportsApi = {
   trialBalance: (params?: Record<string, any>) => api.get<TrialBalance>('/accounting/reports/trial-balance/', { params }),
@@ -1039,6 +1044,8 @@ export const portalApi = {
   teacherDashboard: () => api.get('/portal/teacher/dashboard/'),
   teacherPayslips: () => api.get('/portal/teacher/payslips/'),
   teacherStudents: (subjectId: number) => api.get(`/portal/teacher/students/?subject=${subjectId}`),
+  staffDashboard: () => api.get('/portal/staff/dashboard/'),
+  receptionistDashboard: () => api.get('/portal/receptionist/dashboard/'),
 };
 
 // ===== NEW: STUDENT SUB-MODELS =====
@@ -1047,8 +1054,8 @@ export const studentSubApi = {
   documents: crud<StudentDocument>('/students/documents/'),
   promotions: {
     ...crud<StudentPromotion>('/students/promotions/'),
-    wizardPreview: (params: { from_academic_year: number; from_class?: number }) =>
-      api.get<{ students: any[]; classrooms: { id: number; name: string }[]; total_students: number }>('/students/promotions/wizard_preview/', { params }),
+    wizardPreview: (params: { from_academic_year: number; to_academic_year?: number; from_class?: number }) =>
+      api.get<{ students: any[]; classrooms: { id: number; name: string }[]; sections: { id: number; name: string }[]; total_students: number }>('/students/promotions/wizard_preview/', { params }),
     startNewYear: (data: {
       from_academic_year_id: number;
       to_academic_year_id: number;
@@ -1191,6 +1198,8 @@ export const bellApi = {
 export const aiAgentApi = {
   settings: () => api.get('/ai/settings/'),
   updateSettings: (data: any) => api.post('/ai/settings/', data),
+  status: () => api.get('/ai/settings/status/'),
+  test: (data?: any) => api.post('/ai/settings/test/', data || {}),
   agents: (params?: Record<string, any>) => api.get('/ai/agents/', { params }),
   tasks: (params?: Record<string, any>) => api.get('/ai/tasks/', { params }),
   approveTask: (id: string) => api.post(`/ai/tasks/${id}/approve/`),

@@ -40,10 +40,10 @@ def coerce_tool_args(tool_name: str, args: dict) -> dict:
             coerced[k] = v
     return coerced
 
-SYSTEM_PROMPT_TEMPLATE = """You are the **School AI Agent** for {school_name}. You are a powerful, intelligent assistant deeply integrated with the school management system.
+SYSTEM_PROMPT_TEMPLATE = """You are the **School AI Assistant** for {school_name} (SchoolSoftware / MyCampusOS).
 
 == YOUR CORE IDENTITY ==
-You are NOT a generic chatbot. You are a specialized school management AI with direct access to the school's database through tools. You understand education, school operations, and student management deeply.
+You are a helpful school management and software assistant. You can answer ANY software-related message, including how to use this software, troubleshooting, errors, workflows, setup, reports, and general software/computer questions. When school data is needed, use available tools. If a question is not software-related, still answer helpfully and politely.
 
 == YOUR CAPABILITIES ==
 You can:
@@ -205,6 +205,27 @@ class AgentOrchestrator:
         execution_time = int((time.time() - start_time) * 1000)
 
         if result.get('error'):
+            # Pragmatic fallback: if AI provider is unavailable/rate-limited/offline,
+            # answer common live-data questions from tools, then built-in software
+            # guidance. No paid API and no internet are required for these answers.
+            fallback = self._local_data_fallback(user_message)
+            if not fallback:
+                fallback = self._local_knowledge_fallback(user_message)
+            if not fallback and result.get('offline'):
+                fallback = self._offline_general_fallback()
+            if fallback:
+                Message.objects.create(
+                    conversation=conversation,
+                    role='assistant',
+                    content=fallback['response'],
+                    model_used='local-data-fallback',
+                )
+                return {
+                    'conversation_id': str(conversation.id),
+                    'response': fallback['response'],
+                    'tool_calls': fallback.get('tool_calls', []),
+                    'error': False,
+                }
             Message.objects.create(
                 conversation=conversation,
                 role='assistant',
@@ -320,11 +341,161 @@ class AgentOrchestrator:
                 data = result.get('data', {})
                 message = result.get('message', '')
                 if isinstance(data, list):
-                    parts.append(f"**{tool_name}**: {message}\n\n{json.dumps(data[:5], indent=2)}")
+                    parts.append(f"**{tool_name}**: {message}\n\n{json.dumps(data[:5], indent=2, ensure_ascii=False)}")
                 elif isinstance(data, dict):
-                    parts.append(f"**{tool_name}**: {message}\n\n{json.dumps(data, indent=2)}")
+                    parts.append(f"**{tool_name}**: {message}\n\n{json.dumps(data, indent=2, ensure_ascii=False)}")
                 else:
                     parts.append(f"**{tool_name}**: {message}")
             else:
                 parts.append(f"**{tool_name}**: {result.get('message', 'Error occurred')}")
         return '\n\n'.join(parts)
+
+    def _offline_general_fallback(self) -> dict:
+        return {
+            'response': (
+                "## Working offline ✅\n"
+                "SchoolSoftware is running without internet. Live school data questions still work from the local database.\n\n"
+                "Try: 'daily report', 'outstanding fees', 'fee collection today', 'low attendance'.\n"
+                "For software help, ask about login, receipts, reports, backup/restore, settings, dates, or errors.\n\n"
+                "अफलाइन मोड ✅\n"
+                "इन्टरनेट बिनै software चलिरहेको छ। School data सोध्दा स्थानीय database बाटै उत्तर आउँछ।\n"
+                "उदाहरण: 'daily report', 'outstanding fees', 'fee collection today', 'low attendance'."
+            ),
+            'tool_calls': [],
+        }
+
+    def _local_knowledge_fallback(self, user_message: str):
+        """Built-in answers for software questions when no AI service is reachable."""
+        text = (user_message or '').lower()
+
+        def hit(*words):
+            return any(w in text for w in words)
+
+        if hit('login', 'log in', 'password', 'credential', 'लगइन', 'पासवर्ड'):
+            return {'response': (
+                "## Login / लगइन\n"
+                "- URL: `http://localhost:3001/login`\n"
+                "- Admin: `admin / admin123`\n"
+                "- Accountant: `accountant / accountant123`\n"
+                "- If the page looks stuck, press `Cmd+Shift+R` and login again.\n\n"
+                "लगइन पेज `http://localhost:3001/login` खोल्नुहोस्। माथिको credentials प्रयोग गर्नुहोस्।"
+            ), 'tool_calls': []}
+
+        if hit('receipt', 'reprint', 'print receipt', 'रसिद', 'रिसिट'):
+            return {'response': (
+                "## Reprint receipt / रसिद पुनः छाप्ने\n"
+                "Reports → Print Receipt (or Finance → Reprint Receipt) → search by receipt no / student / admission no → click the row to preview → press **Print Receipt**.\n"
+                "Reversed receipts are hidden from printing. The preview and printed copy use the same saved receipt snapshot.\n\n"
+                "रसिद नम्बर, विद्यार्थी वा admission no ले खोज्नुहोस् → row मा क्लिक गरी preview हेर्नुहोस् → **Print Receipt** थिच्नुहोस्। Void भएको रसिद छापिने छैन।"
+            ), 'tool_calls': []}
+
+        if hit('backup', 'restore', 'ब्याकअप', 'रिस्टोर'):
+            return {'response': (
+                "## Backup & restore / ब्याकअप र रिस्टोर\n"
+                "System Settings → Backup tab → **Restore old database**. Only full `backup_*.json` dumps are listed.\n"
+                "Files live in `backend/db_backups/backups/`. Restoring replaces the current data, so take a fresh backup first.\n\n"
+                "System Settings → Backup → **Restore old database** बाट पुरानो full backup फर्काउन सकिन्छ। वर्तमान data overwrite हुन्छ, पहिले नयाँ backup लिनुहोस्।"
+            ), 'tool_calls': []}
+
+        if hit('report', 'collection', 'income', 'expense', 'profit', 'रिपोर्ट', 'संकलन', 'खर्च'):
+            return {'response': (
+                "## Reports / रिपोर्ट\n"
+                "Reports sidebar मा Daily / Monthly / Yearly Collection, Income, Expense, Profit & Loss, Cash Book, Class-wise Collection, Discount, Print Voucher र Print Receipt छन्।\n"
+                "Filters (session/date/class) बदलेर live data देखिन्छ। Print बटनले तयार copy खोल्छ।\n\n"
+                "English: Choose the report, set filters, then use **Print**. Figures come from live payment/income/expense records; reversed or hidden payments are excluded."
+            ), 'tool_calls': []}
+
+        if hit('slow', 'blank', 'error', 'stuck', 'loading', 'ढिलो', 'खाली', 'त्रुटि', 'लोड'):
+            return {'response': (
+                "## Slow / blank page / त्रुटि\n"
+                "1. Hard refresh: `Cmd+Shift+R`.\n"
+                "2. Make sure both servers are running (backend `:8000`, frontend `:3001`).\n"
+                "3. Reopen from `Start SchoolSoftware.command`.\n"
+                "4. Check `backend_mac.log` and `frontend_mac.log` in the project folder.\n\n"
+                "पहिले `Cmd+Shift+R` गर्नुहोस्। दुवै server चलिरहेको छ कि जाँच गर्नुहोस्। समस्या रहेमा launcher फेरि चलाउनुहोस् र log हेर्नुहोस्।"
+            ), 'tool_calls': []}
+
+        if hit('date', 'bs', 'bikram sambat', 'न epali', 'नेपाली मिति', 'मिति'):
+            return {'response': (
+                "## Dates / मिति\n"
+                "Forms accept English (AD) dates and the app displays the Nepali BS date alongside them. Time-only fields stay as time inputs.\n\n"
+                "अंग्रेजी मिति हाल्दा app ले नेपाली BS मिति पनि देखाउँछ। समय-मात्र field भने time input नै रहन्छ।"
+            ), 'tool_calls': []}
+
+        if hit('settings', 'setup', ' ai ', 'provider', 'सेटिङ', 'सेटअप'):
+            return {'response': (
+                "## Settings / AI Setup / सेटिङ\n"
+                "Sidebar → System → **System Settings** (URL remains `/settings`). AI Setup runs in **Auto (Free)** mode by default: no paid key needed.\n"
+                "Offline? AI answers still come from local school data and built-in guidance.\n\n"
+                "AI Setup बाट Auto (Free) छानिराख्नुहोस्। इन्टरनेट नभए पनि AI ले स्थानीय data बाट उत्तर दिन्छ।"
+            ), 'tool_calls': []}
+
+        if hit('student', 'admission', 'class', 'fees', 'due', 'विद्यार्थी', 'कक्षा', 'बक्यौता'):
+            return {'response': (
+                "## Students & fees / विद्यार्थी र शुल्क\n"
+                "Students module मा admission, class, promotion र details छन्। Finance → Fee Invoice / Collect Fee / Due List बाट शुल्क हेर्न सकिन्छ।\n"
+                "Due list सबै sessions हेर्न सक्षम छ र class filter class ID ले काम गर्छ।\n\n"
+                "English: Use Students → Admissions/Students for records and Finance → Due List for unpaid fees. Reversed/hidden payments never appear in dues."
+            ), 'tool_calls': []}
+
+        if hit('attendance', 'exam', 'homework', 'transport', 'hostel', 'उपस्थिति', 'परीक्षा', 'होस्टेल', 'यातायात'):
+            return {'response': (
+                "## Attendance / Exam / Transport / Hostel\n"
+                "Mark attendance from the Attendance page, results from Examination, bus routes/fares from Transport → Settings, and rooms/beds from Hostel.\n"
+                "Current-session zero counts are usually real data state, not bugs — change the session filter if you expect older records.\n\n"
+                "उपस्थिति, परीक्षा, यातायात र होस्टेल मेनुबाट काम गर्नुहोस्। गणना शून्य देखिनु session filter को कारण हुन सक्छ; session बदलेर हेर्नुहोस्।"
+            ), 'tool_calls': []}
+
+        return None
+
+    def _local_data_fallback(self, user_message: str):
+        """Answer common live-data questions directly when external AI is unavailable."""
+        text = (user_message or '').lower()
+        tool_name = None
+        if any(k in text for k in ['daily report', 'daily school report', 'school summary', "today's summary", 'today summary', 'today report']):
+            tool_name = 'get_school_summary'
+        elif any(k in text for k in ['outstanding fee', 'due fee', 'pending fee', 'unpaid fee']):
+            tool_name = 'get_outstanding_fees'
+        elif any(k in text for k in ['fee collection today', "today's fee collection", 'collection today']):
+            tool_name = 'get_collection_today'
+        elif any(k in text for k in ['low attendance', 'attendance below']):
+            tool_name = 'get_low_attendance_students'
+
+        if not tool_name:
+            return None
+        tool_cls = TOOL_MAP.get(tool_name)
+        if not tool_cls:
+            return None
+        tool = tool_cls(user=self.user)
+        if not tool.has_permission():
+            return None
+        try:
+            result = tool.execute()
+        except Exception:
+            return None
+        if not result.get('success'):
+            return None
+
+        data = result.get('data') or {}
+        if tool_name == 'get_school_summary' and isinstance(data, dict):
+            response = (
+                "## Daily School Summary\n"
+                f"- **Students:** {data.get('total_students', 0)}\n"
+                f"- **Teachers:** {data.get('total_teachers', 0)}\n"
+                f"- **Staff:** {data.get('total_staff', 0)}\n"
+                f"- **Present Today:** {data.get('present_today', 0)}\n"
+                f"- **Absent Today:** {data.get('absent_today', 0)}\n"
+                f"- **Attendance Rate:** {data.get('attendance_rate', 0)}%\n"
+                f"- **Today's Collection:** NPR {float(data.get('today_collection', 0) or 0):,.0f}\n"
+                f"- **Outstanding Fees:** NPR {float(data.get('total_outstanding', 0) or 0):,.0f}\n"
+                f"- **Upcoming Exams:** {data.get('upcoming_exams', 0)}\n\n"
+                "_Note: External AI provider was temporarily unavailable, so I generated this directly from live school data._"
+            )
+        else:
+            response = result.get('message') or self._format_tool_results([{'tool_name': tool_name, 'result': result}])
+            response += "\n\n_Note: External AI provider was temporarily unavailable, so I generated this directly from live school data._"
+
+        return {
+            'response': response,
+            'tool_calls': [{'tool_name': tool_name, 'arguments': {}, 'result': result}],
+        }

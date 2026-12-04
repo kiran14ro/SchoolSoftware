@@ -4,6 +4,11 @@ import { concessionParts } from './money';
 const BS_MONTHS = ['Baisakh', 'Jestha', 'Ashadh', 'Shrawan', 'Bhadra', 'Ashwin', 'Kartik', 'Mangsir', 'Poush', 'Magh', 'Falgun', 'Chaitra'];
 const monthIdx = (m: string) => { const i = BS_MONTHS.indexOf(m); return i >= 0 ? i : 99; };
 
+/** Escape student/school/remarks text before it becomes receipt HTML. */
+const esc = (value: unknown): string => String(value ?? '').replace(/[&<>"']/g, ch => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+}[ch] as string));
+
 /** Benefit code -> receipt wording. Mirrors the choices in fees/money.py. */
 const BENEFIT_LABEL: Record<string, string> = {
   plain: 'Discount',
@@ -110,7 +115,7 @@ export const printCompactReceipt = (
 ): boolean => {
   if (!data) return false;
   const win = targetWindow || window.open('', '_blank', 'width=950,height=850');
-  if (!win) return false;
+  if (!win || win.closed) return false;
 
   const rawItems = data.items || [];
 
@@ -126,13 +131,19 @@ export const printCompactReceipt = (
       byHead.get(head)!.push(item);
     }
     const gVal = (x: typeof rawItems[0]) => Number(x.gross_amount ?? x.gross ?? x.total ?? x.amount ?? 0);
-    const nVal = (x: typeof rawItems[0]) => Number(x.net_payable ?? x.net ?? x.total ?? x.amount ?? 0);
+    const nVal = (x: typeof rawItems[0]) => {
+      if (x.net_payable !== undefined && x.net_payable !== null) return Number(x.net_payable) || 0;
+      if (x.net !== undefined && x.net !== null) return Number(x.net) || 0;
+      const gross = gVal(x);
+      const discount = Number((x as any).discount || 0) || 0;
+      const netFine = Math.max(Number((x as any).fine || 0) - Number((x as any).fine_waived || 0), 0);
+      return gross - discount + netFine;
+    };
     const pVal = (x: typeof rawItems[0]) => Number(x.paid_now ?? x.paid ?? (Number(x.amount || 0) + Number(x.advance_amount || 0) + Number(x.fine || 0)));
     const rVal = (x: typeof rawItems[0]) => Number(x.remaining ?? x.due ?? x.due_after ?? 0);
-    // Fine is never part of a line's Net/Paid: it lives on its own row in the
-    // summary (+ Fine), so the item table reconciles and the total says where
-    // the money actually went.
-    const fVal = (x: typeof rawItems[0]) => Number((x as any).fine || 0) || 0;
+    // `net` is the backend's per-line snapshot and already includes fine minus
+    // waiver. Subtracting the fine again here made the Net column disagree with
+    // Total Payable whenever a fine existed.
 
     const grouped: Array<{
       fee_head: string;
@@ -172,12 +183,11 @@ export const printCompactReceipt = (
           benefitType: String(firstDisc?.benefit_type || 'plain'),
           benefitName: (firstDisc?.benefit_label || '').trim() || BENEFIT_LABEL[String(firstDisc?.benefit_type || 'plain')] || (discTotal > 0 ? 'Discount' : ''),
         };
-        const fineThisPayment = (x: typeof rawItems[0]) =>
-          Number((x as any).fine_covered_this_payment ?? (x as any).fine_added ?? 0) || 0;
-        const feeNet = Math.max(sum(nVal) - sum(fVal), 0);
-        // Only the fine covered by THIS payment is inside paid_now. Using the
-        // line's total fine understated the collected amount on repeat lines.
-        const feePaid = Math.max(sum(pVal) - run.reduce((s, x) => s + fineThisPayment(x), 0), 0);
+        const feeNet = Math.max(sum(nVal), 0);
+        // Paid is the FULL amount applied by this transaction (cash + consumed
+        // advance, including any fine cash). Stripping the fine out hid part of
+        // the collection and made the total disagree with Amount Received.
+        const feePaid = Math.max(sum(pVal), 0);
         if (run.length === 1) {
           grouped.push({
             fee_head: run[0].fee_head || run[0].fee_head_name || 'Fee',
@@ -303,35 +313,35 @@ export const printCompactReceipt = (
       <div class="header">
         <div class="header-left">
           <div class="logo-box">
-            ${school?.logo ? `<img src="${school.logo}" alt="Logo" class="logo-img"/>` : `<div class="logo-text">${schoolName.charAt(0)}</div>`}
+            ${school?.logo ? `<img src="${esc(school.logo)}" alt="Logo" class="logo-img"/>` : `<div class="logo-text">${esc(schoolName.charAt(0))}</div>`}
           </div>
           <div>
-            <div class="school-name">${schoolName}</div>
-            <div class="school-sub">${schoolAddr} &nbsp;|&nbsp; &#128222; ${schoolPhone}</div>
+            <div class="school-name">${esc(schoolName)}</div>
+            <div class="school-sub">${esc(schoolAddr)} &nbsp;|&nbsp; &#128222; ${esc(schoolPhone)}</div>
           </div>
         </div>
         <div class="header-right">
           <div class="rcp-title">STUDENT FEE RECEIPT</div>
-          <div class="rcp-copy">${copyLabel}</div>
-          <span class="paid-badge">${String(data.status || 'Active').toLowerCase() === 'active' ? 'PAID' : String(data.status || 'Active').toUpperCase()}</span>
+          <div class="rcp-copy">${esc(copyLabel)}</div>
+          <span class="paid-badge">${esc(String(data.status || 'Active').toLowerCase() === 'active' ? 'PAID' : String(data.status || 'Active').toUpperCase())}</span>
         </div>
       </div>
 
       <div class="meta-bar">
-        <div class="meta-col"><strong>RECEIPT NO</strong><span>${data.receipt_no || data.payment_no || 'N/A'}</span></div>
-        <div class="meta-col"><strong>DATE (BS)</strong><span>${data.date_bs || '-'}</span></div>
-        <div class="meta-col"><strong>TIME</strong><span>${data.payment_time || data.created_at_time || '-'}</span></div>
-        <div class="meta-col"><strong>MODE</strong><span>${data.payment_mode || 'Cash'}</span></div>
+        <div class="meta-col"><strong>RECEIPT NO</strong><span>${esc(data.receipt_no || data.payment_no || 'N/A')}</span></div>
+        <div class="meta-col"><strong>DATE (BS)</strong><span>${esc(data.date_bs || '-')}</span></div>
+        <div class="meta-col"><strong>TIME</strong><span>${esc(data.payment_time || data.created_at_time || '-')}</span></div>
+        <div class="meta-col"><strong>MODE</strong><span>${esc(data.payment_mode || 'Cash')}</span></div>
       </div>
 
       <div class="student-bar">
-        <span><strong>Student:</strong> ${data.student_name || '-'}</span>
-        <span><strong>Class:</strong> ${data.class_name || '-'}${data.section_name ? ' - ' + data.section_name : ''}</span>
-        <span><strong>Adm:</strong> ${data.admission_no || data.student_admission || '-'}</span>
-        <span><strong>Roll:</strong> ${data.roll_no || '-'}</span>
+        <span><strong>Student:</strong> ${esc(data.student_name || '-')}</span>
+        <span><strong>Class:</strong> ${esc(data.class_name || '-')}${data.section_name ? ' - ' + esc(data.section_name) : ''}</span>
+        <span><strong>Adm:</strong> ${esc(data.admission_no || data.student_admission || '-')}</span>
+        <span><strong>Roll:</strong> ${esc(data.roll_no || '-')}</span>
       </div>
 
-      <table class="fee-table">
+      <table class="cute-table fee-table">
         <thead>
           <tr>
             <th style="width:20px; text-align:center;">#</th>
@@ -339,7 +349,7 @@ export const printCompactReceipt = (
             <th>Month</th>
             <th class="right">Gross</th>
             <th class="right">Net</th>
-            <th class="right">Paid</th>
+            <th class="right">Paid This Time</th>
             <th class="right">Due</th>
           </tr>
         </thead>
@@ -348,8 +358,8 @@ export const printCompactReceipt = (
           ${groupedItems.map((item, i) => `
             <tr>
               <td style="text-align:center;" class="mono">${i + 1}</td>
-              <td style="font-weight:600;">${item.fee_head}</td>
-              <td style="color:#2563eb; font-weight:500;">${item.monthLabel}</td>
+              <td style="font-weight:600;">${esc(item.fee_head)}</td>
+              <td style="color:#2563eb; font-weight:500;">${esc(item.monthLabel)}</td>
               <td class="num">Rs. ${item.gross.toFixed(2)}</td>
               <td class="num">Rs. ${item.net.toFixed(2)}</td>
               <td class="num green">Rs. ${item.paid_now.toFixed(2)}</td>
@@ -371,34 +381,34 @@ export const printCompactReceipt = (
       <div class="summary-row">
         <div class="words-box">
           <div class="words-label">AMOUNT IN WORDS</div>
-          <div class="words-val">${words}</div>
-          ${data.remarks ? `<div style="font-size:6pt; color:#475569; margin-top:2pt;"><strong>Remarks:</strong> ${data.remarks}</div>` : ''}
+          <div class="words-val">${esc(words)}</div>
+          ${data.remarks ? `<div style="font-size:6pt; color:#475569; margin-top:2pt;"><strong>Remarks:</strong> ${esc(data.remarks)}</div>` : ''}
         </div>
         <div class="summary-box">
           <div class="sum-row"><span>Gross Fee</span><span>Rs. ${totalGross.toFixed(2)}</span></div>
           <div class="sum-row"><span>Discount</span><span class="green">- Rs. ${plainDiscount.toFixed(2)}</span></div>
-          ${reductions.map(r => `<div class="sum-row"><span>${r.label}</span><span class="green">- Rs. ${r.total.toFixed(2)}</span></div>`).join('')}
+          ${reductions.map(r => `<div class="sum-row"><span>${esc(r.label)}</span><span class="green">- Rs. ${r.total.toFixed(2)}</span></div>`).join('')}
           <div class="sum-row"><span>Fine</span><span class="red">+ Rs. ${fineVal.toFixed(2)}</span></div>
           ${fineWaivedVal > 0 ? `<div class="sum-row"><span>Fine Waiver</span><span class="green">- Rs. ${fineWaivedVal.toFixed(2)}</span></div>` : ''}
           <div class="sum-row bold-row"><span>Total Payable</span><span>Rs. ${payableVal.toFixed(2)}</span></div>
           <div class="sum-row received-row"><span>Amount Received</span><span>Rs. ${receivedVal.toFixed(2)}</span></div>
-          ${dueVal > 0 ? `<div class="sum-row due-row"><span>Remaining Due</span><span class="red">Rs. ${dueVal.toFixed(2)}</span></div>` : ''}
+          ${dueVal > 0 ? `<div class="sum-row due-row"><span>This Bill Remaining Due</span><span class="red">Rs. ${dueVal.toFixed(2)}</span></div>` : ''}
         </div>
       </div>
 
       <div class="sigs">
-        <div class="sig"><div class="sig-line"></div><div class="sig-label">Received By</div><div class="sig-name">${cashierName}</div></div>
+        <div class="sig"><div class="sig-line"></div><div class="sig-label">Received By</div><div class="sig-name">${esc(cashierName)}</div></div>
         <div class="sig"><div class="sig-line"></div><div class="sig-label">Cashier</div></div>
         <div class="sig">
-          ${school?.accountant_signature ? `<img src="${school.accountant_signature}" class="sig-img"/>` : '<div class="sig-line"></div>'}
+          ${school?.accountant_signature ? `<img src="${esc(school.accountant_signature)}" class="sig-img"/>` : '<div class="sig-line"></div>'}
           <div class="sig-label">Authorized Signature</div>
-          ${school?.accountant_name ? `<div class="sig-name">${school.accountant_name}</div>` : ''}
+          ${school?.accountant_name ? `<div class="sig-name">${esc(school.accountant_name)}</div>` : ''}
         </div>
       </div>
 
       <div class="footer">
         <div class="footer-line"></div>
-        <div class="footer-text">${schoolName} &bull; Receipt ${data.receipt_no || data.payment_no || ''} &bull; ${data.receipt_footer || 'Thank you!'}</div>
+        <div class="footer-text">${esc(schoolName)} &bull; Receipt ${esc(data.receipt_no || data.payment_no || '')} &bull; ${esc(data.receipt_footer || 'Thank you!')}</div>
       </div>
     </div>
   `;
@@ -407,7 +417,7 @@ export const printCompactReceipt = (
 <html lang="ne">
 <head>
 <meta charset="UTF-8">
-<title>Receipt - ${data.receipt_no || data.payment_no || 'Receipt'}</title>
+<title>Receipt - ${esc(data.receipt_no || data.payment_no || 'Receipt')}</title>
 <style>
   @page { size: A4 portrait; margin: 0 !important; }
   * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -541,8 +551,16 @@ export const printCompactReceipt = (
 </body>
 </html>`;
 
-  win.document.open();
-  win.document.write(html);
-  win.document.close();
-  return true;
+  try {
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+    return true;
+  } catch {
+    // A target window can be closed by the browser (or the cashier) while the
+    // receipt API is in flight. Writing into it then throws and used to abort
+    // the whole print handler after the payment had already succeeded.
+    try { if (!targetWindow) win.close(); } catch { /* already closed */ }
+    return false;
+  }
 };

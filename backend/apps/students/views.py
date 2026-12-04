@@ -1,8 +1,9 @@
 from rest_framework import viewsets, status
 from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
-from django.db import transaction, models
+from django.db import transaction, models, IntegrityError
 from django.db.models import Count, Q
 from django.db.models.functions import Cast
 from decimal import Decimal
@@ -34,6 +35,9 @@ class AcademicYearViewSet(viewsets.ModelViewSet):
     serializer_class = AcademicYearSerializer
     filterset_fields = ['is_current']
     search_fields = ['name']
+    # Marking a session current triggers the data sync automatically in the
+    # AcademicYear model signals (apps/students/models.py), so every entry point
+    # - API, Django admin, scripts - behaves the same way.
 
 
 class ClassRoomViewSet(viewsets.ModelViewSet):
@@ -67,7 +71,7 @@ class StudentViewSet(viewsets.ModelViewSet):
         elif self.request.academic_year:
             qs = qs.filter(academic_year=self.request.academic_year)
         else:
-            qs = qs.none()
+            qs = qs.all()
         # Default to roll-number order everywhere so every student list loads
         # 1, 2, 3 … unless the caller explicitly asks for another ordering.
         # roll_no is TEXT, so a plain order_by("roll_no") gives 1, 10, 11, 2.
@@ -190,11 +194,23 @@ class StudentViewSet(viewsets.ModelViewSet):
         """The session asked for, falling back to the one the middleware resolved."""
         year_id = request.query_params.get('academic_year')
         if year_id:
-            return AcademicYear.objects.filter(id=year_id).first()
+            # A non-numeric id used to raise ValueError -> HTTP 500.
+            try:
+                return AcademicYear.objects.filter(id=int(year_id)).first()
+            except (TypeError, ValueError):
+                return None
         return getattr(request, 'academic_year', None)
+
+    @staticmethod
+    def _require_admin(request):
+        # These actions delete entire rosters — never let an ordinary
+        # authenticated account (student, parent, teacher) call them.
+        if getattr(request.user, 'role', None) != 'ADMIN':
+            raise PermissionDenied('Only an administrator may perform this action.')
 
     @action(detail=False, methods=['post'])
     def bulk_delete(self, request):
+        self._require_admin(request)
         ids = request.data.get('ids', [])
         if not ids:
             return Response({'detail': 'No student IDs provided'}, status=status.HTTP_400_BAD_REQUEST)
@@ -203,6 +219,7 @@ class StudentViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=['post'])
     def cleanup_per_class(self, request):
+        self._require_admin(request)
         keep_per_class = request.data.get('keep', 5)
         deleted_total = 0
         classes = ClassRoom.objects.all()
@@ -279,7 +296,10 @@ class StudentViewSet(viewsets.ModelViewSet):
         academic_year = request.query_params.get('academic_year')
         qs = Student.objects.filter(is_active=True)
         if academic_year:
-            qs = qs.filter(academic_year_id=academic_year)
+            try:
+                qs = qs.filter(academic_year_id=int(academic_year))
+            except (TypeError, ValueError):
+                return Response({'detail': 'Invalid academic_year'}, status=status.HTTP_400_BAD_REQUEST)
         elif request.academic_year:
             qs = qs.filter(academic_year=request.academic_year)
         rows = qs.values('current_class__id', 'current_class__name').annotate(
@@ -408,13 +428,33 @@ class StudentPromotionViewSet(viewsets.ModelViewSet):
     filterset_fields = ['student', 'from_class', 'to_class', 'result', 'from_academic_year', 'to_academic_year']
     ordering_fields = ['-promoted_date']
 
+    @staticmethod
+    def _require_promotion_role(request):
+        # The wizard is visible to admin/accountant only; enforce it here too,
+        # not just in the React route.
+        if getattr(request.user, 'role', None) not in ('ADMIN', 'ACCOUNTANT'):
+            raise PermissionDenied('Only an administrator or accountant may promote students.')
+
+    @staticmethod
+    def _year_id(raw):
+        try:
+            return int(raw)
+        except (TypeError, ValueError):
+            return None
+
     def perform_create(self, serializer):
         serializer.save(promoted_by=self.request.user)
 
     @action(detail=False, methods=['get'])
     def wizard_preview(self, request):
-        from_academic_year_id = request.query_params.get('from_academic_year')
-        from_class_id = request.query_params.get('from_class')
+        self._require_promotion_role(request)
+        from_academic_year_id = self._year_id(request.query_params.get('from_academic_year'))
+        to_academic_year_id = self._year_id(request.query_params.get('to_academic_year'))
+        raw_class_id = request.query_params.get('from_class')
+        try:
+            from_class_id = int(raw_class_id) if raw_class_id else None
+        except (TypeError, ValueError):
+            from_class_id = None
 
         students = Student.objects.filter(
             is_active=True,
@@ -431,8 +471,22 @@ class StudentPromotionViewSet(viewsets.ModelViewSet):
             students = students.filter(current_class_id=from_class_id)
 
         classrooms = ClassRoom.objects.order_by('order', 'name')
+        sections = Section.objects.order_by('name')
         class_map = {c.id: c for c in classrooms}
         class_order = [c.id for c in classrooms]
+
+        # A repeat run must not silently create a second promotion and a second
+        # set of invoices / carry-forward dues for the same transition.
+        promotion_filter = {'from_academic_year_id': from_academic_year_id} if from_academic_year_id else {
+            'from_academic_year_id': AcademicYear.objects.filter(is_current=True).values_list('id', flat=True).first()
+        }
+        if to_academic_year_id:
+            promotion_filter['to_academic_year_id'] = to_academic_year_id
+        promoted_student_ids = set(
+            StudentPromotion.objects.filter(
+                student__in=students, **promotion_filter
+            ).values_list('student_id', flat=True)
+        ) if students else set()
 
         results = []
         for s in students:
@@ -451,18 +505,21 @@ class StudentPromotionViewSet(viewsets.ModelViewSet):
                 'suggested_class_id': next_class_id,
                 'suggested_class_name': class_map[next_class_id].name if next_class_id and next_class_id in class_map else 'Graduated',
                 'suggested_result': 'promoted' if next_class_id else 'graduated',
+                'already_promoted': s.id in promoted_student_ids,
             })
 
         return Response({
             'students': results,
             'classrooms': [{'id': c.id, 'name': c.name} for c in classrooms],
+            'sections': [{'id': s.id, 'name': s.name} for s in sections],
             'total_students': len(results),
         })
 
     @action(detail=False, methods=['post'])
     def start_new_year(self, request):
-        from_academic_year_id = request.data.get('from_academic_year_id')
-        to_academic_year_id = request.data.get('to_academic_year_id')
+        self._require_promotion_role(request)
+        from_academic_year_id = self._year_id(request.data.get('from_academic_year_id'))
+        to_academic_year_id = self._year_id(request.data.get('to_academic_year_id'))
         promotions_data = request.data.get('promotions', [])
 
         if not from_academic_year_id or not to_academic_year_id:
@@ -477,6 +534,11 @@ class StudentPromotionViewSet(viewsets.ModelViewSet):
         except AcademicYear.DoesNotExist:
             return Response({'error': 'Invalid academic year'}, status=400)
 
+        if from_year.id == to_year.id:
+            return Response({'error': 'Source and target academic years must be different'}, status=400)
+        if from_year.start_date and to_year.start_date and to_year.start_date <= from_year.start_date:
+            return Response({'error': 'Target academic year must be after the source academic year'}, status=400)
+
         created_count = 0
         updated_count = 0
         carry_forward_count = 0
@@ -484,10 +546,23 @@ class StudentPromotionViewSet(viewsets.ModelViewSet):
         scholarships_copied = 0
         transport_copied = 0
         hostel_copied = 0
+        skipped_already_promoted = 0
+        skipped_not_in_source = 0
+        skipped_invalid = 0
+        session_advanced = False
         errors = []
+        valid_results = {'promoted', 'repeated', 'graduated', 'transferred', 'dropped'}
+        class_order = list(ClassRoom.objects.order_by('order', 'name').values_list('id', flat=True))
+
+        def as_int(value):
+            try:
+                return int(value) if value not in (None, '') else None
+            except (TypeError, ValueError):
+                return None
 
         from apps.fees.models import (Invoice, InvoiceItem, FeeStructure, CarryForwardDue,
                                        NEPAL_MONTHS as FEE_MONTHS)
+        from apps.fees.services import next_invoice_no
         from apps.school.models import SchoolProfile
         from apps.students.models import Scholarship, StudentHistory
         from apps.transport.models import TransportAllocation
@@ -501,35 +576,100 @@ class StudentPromotionViewSet(viewsets.ModelViewSet):
         promoted_student_ids = []
 
         with transaction.atomic():
+            seen_student_ids = set()
             for item in promotions_data:
-                student_id = item.get('student_id')
+                student_id = as_int(item.get('student_id'))
                 result = item.get('result', 'promoted')
-                to_class_id = item.get('to_class_id')
-                to_section_id = item.get('to_section_id')
+                to_class_id = as_int(item.get('to_class_id'))
+                to_section_id = as_int(item.get('to_section_id'))
                 remarks = item.get('remarks', '')
 
+                if not student_id:
+                    skipped_invalid += 1
+                    errors.append('A promotion entry is missing a valid student id')
+                    continue
+                if result not in valid_results:
+                    skipped_invalid += 1
+                    errors.append(f'Invalid result "{result}" for student {student_id}')
+                    continue
+                if student_id in seen_student_ids:
+                    skipped_invalid += 1
+                    errors.append(f'Student {student_id} appears more than once; only the first entry was used')
+                    continue
+                seen_student_ids.add(student_id)
+
                 try:
-                    student = Student.objects.get(id=student_id)
+                    # Lock the row so two concurrent runs cannot promote the
+                    # same student twice.
+                    student = Student.objects.select_for_update().get(id=student_id)
                 except Student.DoesNotExist:
                     errors.append(f'Student {student_id} not found')
                     continue
 
+                if StudentPromotion.objects.filter(
+                    student=student,
+                    from_academic_year=from_year,
+                    to_academic_year=to_year,
+                ).exists():
+                    skipped_already_promoted += 1
+                    continue
+
+                if student.academic_year_id != from_year.id or not student.is_active:
+                    skipped_not_in_source += 1
+                    errors.append(
+                        f'{student.admission_no} is not an active student of {from_year.name}; skipped'
+                    )
+                    continue
+
                 from_class = student.current_class
                 from_section = student.section
+                if not from_class:
+                    skipped_invalid += 1
+                    errors.append(f'{student.admission_no} has no current class; skipped')
+                    continue
 
-                to_class = None
-                to_section = None
-                if to_class_id:
-                    try:
-                        to_class = ClassRoom.objects.get(id=to_class_id)
-                    except ClassRoom.DoesNotExist:
-                        errors.append(f'Class {to_class_id} not found')
-                        continue
-                if to_section_id:
+                # Repeated students stay in the same class. A caller that sends
+                # a "next class" value must not accidentally promote them.
+                if result == 'repeated':
+                    to_class = from_class
+                elif result in ('promoted', 'repeated'):
+                    if to_class_id:
+                        try:
+                            to_class = ClassRoom.objects.get(id=to_class_id)
+                        except ClassRoom.DoesNotExist:
+                            skipped_invalid += 1
+                            errors.append(f'Class {to_class_id} not found')
+                            continue
+                    else:
+                        current_idx = class_order.index(from_class.id) if from_class.id in class_order else -1
+                        next_class_id = class_order[current_idx + 1] if 0 <= current_idx < len(class_order) - 1 else None
+                        to_class = ClassRoom.objects.filter(id=next_class_id).first() if next_class_id else None
+                        if not to_class:
+                            skipped_invalid += 1
+                            errors.append(f'{student.admission_no} has no next class; mark as graduated instead')
+                            continue
+                else:
+                    # Graduated / transferred / dropped-out students are no
+                    # longer enrolled, but the promotion record still needs a
+                    # non-null "to class" for the audit trail.
+                    to_class = from_class
+
+                to_section = from_section
+                if to_section_id and result in ('promoted', 'repeated'):
                     try:
                         to_section = Section.objects.get(id=to_section_id)
                     except Section.DoesNotExist:
+                        skipped_invalid += 1
                         errors.append(f'Section {to_section_id} not found')
+                        continue
+                    # Sections are linked to classes in setup. If the link has
+                    # been configured, refuse a class/section mismatch.
+                    if (to_section.class_rooms.exists()
+                            and not to_section.class_rooms.filter(id=to_class.id).exists()):
+                        skipped_invalid += 1
+                        errors.append(
+                            f'Section {to_section.name} is not assigned to class {to_class.name}'
+                        )
                         continue
 
                 StudentPromotion.objects.create(
@@ -537,7 +677,7 @@ class StudentPromotionViewSet(viewsets.ModelViewSet):
                     from_academic_year=from_year,
                     to_academic_year=to_year,
                     from_class=from_class,
-                    to_class=to_class or from_class,
+                    to_class=to_class,
                     from_section=from_section,
                     to_section=to_section,
                     result=result,
@@ -546,7 +686,7 @@ class StudentPromotionViewSet(viewsets.ModelViewSet):
                 )
                 created_count += 1
 
-                if result in ('promoted', 'repeated') and to_class:
+                if result in ('promoted', 'repeated'):
                     # --- CARRY FORWARD: Calculate previous session dues ---
                     if carry_forward_enabled:
                         old_invoices = Invoice.objects.filter(
@@ -556,18 +696,21 @@ class StudentPromotionViewSet(viewsets.ModelViewSet):
                             for item_obj in inv.items.all():
                                 due = item_obj.amount - item_obj.amount_paid
                                 if due > 0:
-                                    CarryForwardDue.objects.create(
+                                    _, created = CarryForwardDue.objects.get_or_create(
                                         student=student,
                                         from_academic_year=from_year,
                                         to_academic_year=to_year,
                                         fee_head=item_obj.fee_head,
-                                        fee_head_name=item_obj.fee_head.name,
                                         month=item_obj.month,
-                                        original_amount=item_obj.amount,
-                                        paid_amount=item_obj.amount_paid,
-                                        due_amount=due,
+                                        defaults={
+                                            'fee_head_name': item_obj.fee_head.name,
+                                            'original_amount': item_obj.amount,
+                                            'paid_amount': item_obj.amount_paid,
+                                            'due_amount': due,
+                                        },
                                     )
-                                    carry_forward_count += 1
+                                    if created:
+                                        carry_forward_count += 1
 
                     student.current_class = to_class
                     student.section = to_section
@@ -575,100 +718,149 @@ class StudentPromotionViewSet(viewsets.ModelViewSet):
                     student.save()
                     updated_count += 1
 
-                    # --- CARRY OVER: Scholarships ---
+                    # --- CARRY OVER: Scholarships (one active row per type/year) ---
                     old_scholarships = Scholarship.objects.filter(
                         student=student, academic_year=from_year, is_active=True
                     )
                     for sch in old_scholarships:
-                        Scholarship.objects.create(
+                        values = {
+                            'amount': sch.amount,
+                            'percentage': sch.percentage,
+                            'start_date': to_year.start_date or sch.start_date,
+                            'start_date_bs': to_year.start_date_bs or sch.start_date_bs,
+                            'end_date': to_year.end_date or sch.end_date,
+                            'end_date_bs': to_year.end_date_bs or sch.end_date_bs,
+                            'is_active': True,
+                            'remarks': f'Carried over from {from_year.name}',
+                        }
+                        # These models have no DB uniqueness constraint; a legacy
+                        # duplicate must not abort the whole batch with
+                        # MultipleObjectsReturned.
+                        existing = Scholarship.objects.filter(
                             student=student,
-                            scholarship_type=sch.scholarship_type,
-                            amount=sch.amount,
-                            percentage=sch.percentage,
                             academic_year=to_year,
-                            start_date=to_year.start_date,
-                            start_date_bs=to_year.start_date_bs,
-                            end_date=to_year.end_date,
-                            end_date_bs=to_year.end_date_bs,
-                            is_active=True,
-                            remarks=f'Carried over from {from_year.name}',
-                        )
-                        scholarships_copied += 1
+                            scholarship_type=sch.scholarship_type,
+                        ).first()
+                        if existing:
+                            for field, value in values.items():
+                                setattr(existing, field, value)
+                            existing.save()
+                        else:
+                            Scholarship.objects.create(
+                                student=student,
+                                academic_year=to_year,
+                                scholarship_type=sch.scholarship_type,
+                                **values,
+                            )
+                            scholarships_copied += 1
 
                     # --- CARRY OVER: Transport Allocations ---
                     old_transport = TransportAllocation.objects.filter(
                         student=student, academic_year=from_year, is_active=True
                     )
                     for t in old_transport:
-                        TransportAllocation.objects.update_or_create(
-                            student=student,
-                            academic_year=to_year,
-                            defaults={
-                                'route': t.route,
-                                'stop': t.stop,
-                                'vehicle': t.vehicle,
-                                'is_active': True,
-                            }
-                        )
-                        transport_copied += 1
+                        values = {
+                            'route': t.route,
+                            'stop': t.stop,
+                            'vehicle': t.vehicle,
+                            'seat_no': t.seat_no,
+                            'effective_from': to_year.start_date or t.effective_from,
+                            'effective_to': to_year.end_date or t.effective_to,
+                            'is_active': True,
+                            'remarks': t.remarks,
+                        }
+                        existing = TransportAllocation.objects.filter(
+                            student=student, academic_year=to_year
+                        ).order_by('-id').first()
+                        if existing:
+                            for field, value in values.items():
+                                setattr(existing, field, value)
+                            existing.save()
+                        else:
+                            TransportAllocation.objects.create(
+                                student=student, academic_year=to_year, **values
+                            )
+                            transport_copied += 1
 
                     # --- CARRY OVER: Hostel Allocations ---
                     old_hostel = HostelAllocation.objects.filter(
                         student=student, academic_year=from_year, is_active=True
                     )
                     for h in old_hostel:
-                        HostelAllocation.objects.create(
-                            student=student,
-                            bed=h.bed,
-                            room=h.room,
-                            building=h.building,
-                            academic_year=to_year,
-                            start_date=to_year.start_date,
-                            start_date_bs=to_year.start_date_bs,
-                            end_date=to_year.end_date,
-                            end_date_bs=to_year.end_date_bs,
-                            rent_amount=h.rent_amount,
-                            deposit_amount=h.deposit_amount,
-                            is_active=True,
-                            remarks=f'Carried over from {from_year.name}',
-                        )
-                        hostel_copied += 1
-
-                    # --- STUDENT HISTORY: Record promotion event ---
-                    today = datetime.date.today()
-                    today_bs = to_year.start_date_bs or ''
-                    StudentHistory.objects.create(
-                        student=student,
-                        event_type='promotion',
-                        description=f'Promoted from {from_class.name} to {to_class.name} for {to_year.name}' + (f' ({remarks})' if remarks else ''),
-                        reference_date=today,
-                        reference_date_bs=today_bs,
-                        created_by=request.user,
-                    )
-
-                    StudentAcademicRecord.objects.update_or_create(
-                        student=student,
-                        academic_year=to_year,
-                        defaults={
-                            'class_room': to_class,
-                            'section': to_section,
-                            'roll_no': '',
-                            'status': 'active',
-                            'promotion_status': 'active',
+                        values = {
+                            'bed': h.bed,
+                            'room': h.room,
+                            'building': h.building,
+                            'start_date': to_year.start_date or h.start_date,
+                            'start_date_bs': to_year.start_date_bs or h.start_date_bs,
+                            'end_date': to_year.end_date or h.end_date,
+                            'end_date_bs': to_year.end_date_bs or h.end_date_bs,
+                            'rent_amount': h.rent_amount,
+                            'deposit_amount': h.deposit_amount,
+                            'is_active': True,
+                            'remarks': f'Carried over from {from_year.name}',
                         }
-                    )
+                        try:
+                            with transaction.atomic():
+                                existing = HostelAllocation.objects.filter(
+                                    student=student, academic_year=to_year, is_active=True
+                                ).order_by('-id').first()
+                                if existing:
+                                    for field, value in values.items():
+                                        setattr(existing, field, value)
+                                    existing.save()
+                                else:
+                                    HostelAllocation.objects.create(
+                                        student=student, academic_year=to_year, **values
+                                    )
+                                    hostel_copied += 1
+                        except IntegrityError:
+                            errors.append(
+                                f'{student.admission_no}: hostel bed {h.bed} is not available in {to_year.name}'
+                            )
 
                     promoted_student_ids.append({
                         'student_id': student.id,
                         'class_id': to_class.id,
                     })
+                else:
+                    student.is_active = False
+                    student.save()
 
-                elif result == 'graduated':
-                    student.is_active = False
-                    student.save()
-                elif result in ('transferred', 'dropped'):
-                    student.is_active = False
-                    student.save()
+                # --- STUDENT HISTORY: Record the outcome ---
+                today = datetime.date.today()
+                today_bs = to_year.start_date_bs or ''
+                if result == 'promoted':
+                    description = f'Promoted from {from_class.name} to {to_class.name} for {to_year.name}'
+                elif result == 'repeated':
+                    description = f'Repeated in {from_class.name} for {to_year.name}'
+                else:
+                    description = f'{result.title()} from {from_class.name} for {to_year.name}'
+                if remarks:
+                    description += f' ({remarks})'
+                StudentHistory.objects.create(
+                    student=student,
+                    event_type='promotion',
+                    description=description,
+                    reference_date=today,
+                    reference_date_bs=today_bs,
+                    created_by=request.user,
+                )
+
+                existing_record = StudentAcademicRecord.objects.filter(
+                    student=student, academic_year=to_year
+                ).first()
+                StudentAcademicRecord.objects.update_or_create(
+                    student=student,
+                    academic_year=to_year,
+                    defaults={
+                        'class_room': to_class,
+                        'section': to_section,
+                        'roll_no': (existing_record.roll_no if existing_record else student.roll_no) or student.roll_no or '',
+                        'status': 'active' if result in ('promoted', 'repeated') else 'inactive',
+                        'promotion_status': result,
+                    },
+                )
 
             # --- AUTO-GENERATE FEE STRUCTURES & INVOICES FOR NEW SESSION ---
             # Check if FeeStructure exists for the new year
@@ -725,7 +917,7 @@ class StudentPromotionViewSet(viewsets.ModelViewSet):
                     inv = Invoice.objects.create(
                         student=student_obj,
                         academic_year=to_year,
-                        invoice_no=f'INV-{Invoice.objects.count() + 1:06d}',
+                        invoice_no=next_invoice_no(),
                         issue_date=today,
                         due_date=today,
                         status='unpaid',
@@ -741,6 +933,14 @@ class StudentPromotionViewSet(viewsets.ModelViewSet):
                         )
                     invoices_generated += 1
 
+            # The wizard starts a new academic year: make the target session
+            # active so every other screen immediately sees the promoted roster.
+            if created_count > 0 and not to_year.is_current:
+                AcademicYear.objects.filter(is_current=True).exclude(id=to_year.id).update(is_current=False)
+                to_year.is_current = True
+                to_year.save(update_fields=['is_current'])
+                session_advanced = True
+
         return Response({
             'success': True,
             'promotions_created': created_count,
@@ -751,12 +951,19 @@ class StudentPromotionViewSet(viewsets.ModelViewSet):
             'transport_copied': transport_copied,
             'hostel_copied': hostel_copied,
             'carry_forward_enabled': carry_forward_enabled,
+            'skipped_already_promoted': skipped_already_promoted,
+            'skipped_not_in_source': skipped_not_in_source,
+            'skipped_invalid': skipped_invalid,
+            'session_advanced': session_advanced,
+            'active_year': to_year.name if (session_advanced or to_year.is_current) else from_year.name,
             'errors': errors,
             'message': (
                 f'{created_count} promotions recorded, {updated_count} students updated. '
                 f'{carry_forward_count} carry-forward dues created. '
                 f'{invoices_generated} new session invoices generated. '
                 f'{scholarships_copied} scholarships, {transport_copied} transport, {hostel_copied} hostel allocations carried over.'
+                + (f' {skipped_already_promoted} already-promoted students were skipped.' if skipped_already_promoted else '')
+                + (f' Active session is now {to_year.name}.' if session_advanced else '')
             ),
         })
 

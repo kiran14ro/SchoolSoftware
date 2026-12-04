@@ -399,7 +399,7 @@ export default function StaffExitPage() {
                     </button>
                   </div>
                   <div className="overflow-x-auto">
-                    <table className="w-full text-xs">
+                    <table className="cute-table w-full text-xs"><caption className="cute-caption">📋 Record Exit</caption>
                       <thead className="border-b border-slate-100 bg-slate-50/60">
                         <tr>
                           <Th dense>Staff</Th><Th dense className="hidden sm:table-cell">Exit Type</Th>

@@ -1,3 +1,4 @@
+import { apiError } from '../../utils/apiError';
 import { useCallback, useEffect, useState } from 'react';
 import { libraryApi } from '../../api';
 import type { LibraryLocation, LibraryRack, LibraryShelf } from '../../types';
@@ -123,7 +124,7 @@ export default function LibraryLocationsPage() {
       setShowModal(false);
       fetchAll(locPage);
     } catch (err: any) {
-      const msg = err?.response?.data ? Object.values(err.response.data).flat().join(', ') : 'Failed to save';
+      const msg = apiError(err, 'Failed to save');
       toast.error(msg);
     } finally { setSaving(false); }
   };

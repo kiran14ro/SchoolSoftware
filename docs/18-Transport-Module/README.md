@@ -90,5 +90,5 @@ The Transport module manages vehicles, drivers, routes, stops, trips, student al
 | `/api/transport/routes/` | CRUD routes |
 | `/api/transport/stops/` | CRUD stops |
 | `/api/transport/trips/` | CRUD trips |
-| `/api/transport/allocations/` | Student allocations |
+| `/api/transport/transport-allocations/` | Student allocations (must pass `?academic_year=<id>` to read a non-current session) |
 | `/api/transport/fuel-logs/` | CRUD fuel logs |

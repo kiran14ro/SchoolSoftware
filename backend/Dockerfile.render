@@ -1,0 +1,48 @@
+# Render.com image: Django API + React web app in one container.
+#
+# Render builds this with the repository root as the Docker context:
+#   dockerContext: .
+#   dockerfilePath: ./backend/Dockerfile.render
+#
+# The React build is compiled in the first stage and copied into
+# /app/frontend_dist, which WhiteNoise serves and Django falls back to for SPA
+# routes. That keeps web + API on one origin, so the mobile app and the browser
+# both talk to https://<service>.onrender.com/api.
+
+FROM node:20-alpine AS frontend
+WORKDIR /fe
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY frontend/ ./
+# VITE_API_URL=/api from .env.production keeps the bundle origin-relative.
+RUN npm run build
+
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
+
+# weasyprint needs Pango/Cairo; psycopg[binary] is self-contained.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        libpango-1.0-0 \
+        libpangoft2-1.0-0 \
+        libcairo2 \
+        libgdk-pixbuf-2.0-0 \
+        shared-mime-info \
+        postgresql-client \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+COPY backend/requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY backend/ .
+COPY --from=frontend /fe/dist ./frontend_dist
+RUN mkdir -p media staticfiles && chmod +x entrypoint.sh
+
+# Render injects PORT; entrypoint.sh binds to it (defaults to 8000 locally).
+EXPOSE 10000
+
+ENTRYPOINT ["./entrypoint.sh"]

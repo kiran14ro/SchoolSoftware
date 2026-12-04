@@ -19,7 +19,7 @@ const rulesConfig: CuteConfig = {
   subtitle: 'Manage fee discount rules and policies',
   emoji: '🏷️',
   gradient: 'from-violet-500 to-purple-600',
-  endpoint: '/api/fees/discounts/',
+  endpoint: '/fees/discounts/',
   columns: [
     { key: 'name', label: 'Name', emoji: '📝' },
     { key: 'discount_type', label: 'Type', type: 'badge', badgeMap: DISCOUNT_TYPES as any },
@@ -168,6 +168,36 @@ export default function DiscountPage() {
     });
   }, [rows, filterClass, filterSection, filterHead, filterStatus, searchQuery]);
 
+  // Group by student+session so one student doesn't appear as dozens of rows.
+  const groupedRows = useMemo(() => {
+    const map = new Map<string, any>();
+    for (const r of filteredRows) {
+      const key = `${r.student_id}__${r.academic_year_id || ''}`;
+      const existing = map.get(key);
+      if (!existing) {
+        map.set(key, {
+          ...r,
+          _count: 1,
+          _heads: new Set([r.fee_head_name].filter(Boolean)),
+          _invoices: new Set([r.invoice_no].filter(Boolean)),
+          _totalDiscount: Number(r.discount_amount || 0),
+          _totalOriginal: Number(r.original_amount || 0),
+          _totalDiscounted: Number(r.discounted_amount || 0),
+          _items: [r],
+        });
+      } else {
+        existing._count += 1;
+        if (r.fee_head_name) existing._heads.add(r.fee_head_name);
+        if (r.invoice_no) existing._invoices.add(r.invoice_no);
+        existing._totalDiscount += Number(r.discount_amount || 0);
+        existing._totalOriginal += Number(r.original_amount || 0);
+        existing._totalDiscounted += Number(r.discounted_amount || 0);
+        existing._items.push(r);
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => b._totalDiscount - a._totalDiscount);
+  }, [filteredRows]);
+
   const summary = useMemo(() => {
     let totalDiscount = 0;
     let totalOriginal = 0;
@@ -177,13 +207,13 @@ export default function DiscountPage() {
       totalOriginal += Number(r.original_amount || 0);
       students.add(String(r.student_id));
     }
-    return { totalDiscount, totalOriginal, students: students.size };
+    return { totalDiscount, totalOriginal, students: students.size, lines: filteredRows.length };
   }, [filteredRows]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(groupedRows.length / PAGE_SIZE));
   const pagedRows = useMemo(
-    () => filteredRows.slice((tablePage - 1) * PAGE_SIZE, tablePage * PAGE_SIZE),
-    [filteredRows, tablePage]
+    () => groupedRows.slice((tablePage - 1) * PAGE_SIZE, tablePage * PAGE_SIZE),
+    [groupedRows, tablePage]
   );
 
   const getStatusTone = (s: string) => {
@@ -200,7 +230,7 @@ export default function DiscountPage() {
         badge={{ emoji: '💰', value: `Rs. ${fmt(summary.totalDiscount)}`, label: 'Total Discount' }} />
 
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
-        <StatCard dense theme={THEMES.sky} emoji="🏷️" label="Discounts Applied" value={filteredRows.length} tint="bg-violet-400" />
+        <StatCard dense theme={THEMES.sky} emoji="🏷️" label="Discount Lines" value={filteredRows.length} tint="bg-violet-400" />
         <StatCard dense theme={THEMES.sky} emoji="👨‍🎓" label="Students" value={summary.students} tint="bg-emerald-400" />
         <StatCard dense theme={THEMES.sky} emoji="📊" label="Original Fee" value={`Rs. ${fmt(summary.totalOriginal)}`} tint="bg-sky-400" />
         <StatCard dense theme={THEMES.sky} emoji="💰" label="After Discount" value={`Rs. ${fmt(summary.totalOriginal - summary.totalDiscount)}`} tint="bg-indigo-400" />
@@ -264,7 +294,7 @@ export default function DiscountPage() {
         <div className="p-4">
           <SectionTitle emoji="🎓" title="Student Discounts"
             sub={!loading && filteredRows.length > 0 ? 'Source: invoice lines actually discounted in fee collection' : 'Discounts actually applied to students'}
-            right={<Badge tone="sky">{loading ? 'Loading...' : `${filteredRows.length} applied`}</Badge>} />
+            right={<Badge tone="sky">{loading ? 'Loading...' : `${summary.students} students · ${filteredRows.length} lines`}</Badge>} />
 
           <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
             <div>
@@ -318,29 +348,29 @@ export default function DiscountPage() {
               <LoadingState theme={THEMES.sky} label="Loading student discounts…" />
             ) : filteredRows.length === 0 ? (
               <EmptyState theme={THEMES.sky} emoji="🏷️" title={`No student discounts found${filterSession ? ` for session ${yearNameMap[String(filterSession)] || filterSession}` : ''}`}
-                hint="Discounts appear here the moment they are applied — either through a percentage discount while collecting fees, or via a per-student concession when an invoice is generated. Rules above only define policies; they do not apply to any student on their own." />
+                hint="Discounts appear here when applied during fee collection or as a per-student concession. Rows are grouped by student so one student is not repeated for every invoice line." />
             ) : (
               <>
                 <div className="overflow-x-auto -mx-4 -mb-4">
-                  <table className="w-full min-w-[880px] text-left text-sm">
+                  <table className="cute-table w-full min-w-[880px] text-left text-sm"><caption className="cute-caption">📋 Discounts</caption>
                     <thead className="border-b border-slate-100 bg-slate-50/60">
                       <tr>
                         <Th className="w-12">SN</Th>
                         <Th>👨‍🎓 Student</Th>
-                        <Th>Fee Head</Th>
-                        <Th>Type</Th>
-                        <Th align="right">Discount</Th>
+                        <Th>Fee Heads</Th>
+                        <Th>Invoices</Th>
+                        <Th align="right">Total Discount</Th>
                         <Th align="right">Payable</Th>
                         <Th>Details</Th>
                         <Th>Session</Th>
-                        <Th>Status</Th>
                       </tr>
                     </thead>
                     <tbody>
                       {pagedRows.map((r: any, idx: number) => {
-                        const tb = getTypeBadge(r.discount_type);
+                        const heads = Array.from(r._heads || []);
+                        const invCount = (r._invoices || new Set()).size;
                         return (
-                          <Tr key={r.id} theme={THEMES.sky}>
+                          <Tr key={`${r.student_id}-${r.academic_year_id}`} theme={THEMES.sky}>
                             <td className="px-3 py-2.5 text-[10px] text-slate-400 font-mono font-bold">
                               {(tablePage - 1) * PAGE_SIZE + idx + 1}
                             </td>
@@ -358,24 +388,22 @@ export default function DiscountPage() {
                                 </div>
                               </div>
                             </td>
-                            <td className="px-3 py-2.5 text-[11px] font-semibold text-slate-700">{r.fee_head_name || '-'}</td>
-                            <td className="px-3 py-2.5"><Badge tone={tb.tone}>{tb.emoji} {r.discount_type === 'percentage' ? '%' : 'Rs'}</Badge></td>
+                            <td className="px-3 py-2.5 text-[11px] font-semibold text-slate-700">
+                              <span className="truncate block max-w-[160px]" title={heads.join(', ')}>{heads.length ? <>{heads.slice(0,2).join(', ')}{heads.length>2?` +${heads.length-2}`:''}</> : '-'}</span>
+                              <p className="text-[9px] text-slate-400">{r._count} discount lines</p>
+                            </td>
+                            <td className="px-3 py-2.5"><Badge tone="sky">{invCount} invoice{invCount!==1?'s':''}</Badge></td>
                             <td className="px-3 py-2.5 text-right">
-                              <span className="font-mono text-[11px] font-bold text-rose-600">Rs. {fmt(r.discount_amount)}</span>
-                              {r.discount_type === 'percentage' && Number(r.discount_pct) > 0 && (
-                                <p className="text-[9px] text-rose-400">{Number(r.discount_pct)}%</p>
-                              )}
+                              <span className="font-mono text-[11px] font-bold text-rose-600">Rs. {fmt(r._totalDiscount)}</span>
                             </td>
                             <td className="px-3 py-2.5 text-right">
-                              <p className="text-[9px] text-slate-400 line-through font-mono">Rs. {fmt(r.original_amount)}</p>
-                              <p className="font-mono text-[11px] font-bold text-emerald-600">Rs. {fmt(r.discounted_amount)}</p>
+                              <p className="text-[9px] text-slate-400 line-through font-mono">Rs. {fmt(r._totalOriginal)}</p>
+                              <p className="font-mono text-[11px] font-bold text-emerald-600">Rs. {fmt(r._totalDiscounted)}</p>
                             </td>
                             <td className="px-3 py-2.5 max-w-[160px]">
-                              <p className="text-[10px] text-slate-500 truncate" title={r.reason || ''}>{r.reason || '-'}</p>
-                              <p className="text-[9px] text-slate-400">{r.invoice_date_bs || r.invoice_date || ''}{r.created_by_name ? ` · ${r.created_by_name}` : ''}</p>
+                              <p className="text-[10px] text-slate-500 truncate" title={r.reason || ''}>{r.reason || 'Applied in fee collection'}</p>
                             </td>
                             <td className="px-3 py-2.5 text-[10px] text-slate-600 whitespace-nowrap">{r.academic_year_name || '-'}</td>
-                            <td className="px-3 py-2.5"><Badge tone={getStatusTone(r.status)}>{r.status || '-'}</Badge></td>
                           </Tr>
                         );
                       })}
@@ -385,7 +413,7 @@ export default function DiscountPage() {
 
                 {totalPages > 1 && (
                   <div className="mt-3 flex items-center justify-between">
-                    <p className="text-[10px] text-slate-400">Page {tablePage} of {totalPages} · {filteredRows.length} records</p>
+                    <p className="text-[10px] text-slate-400">Page {tablePage} of {totalPages} · {groupedRows.length} students · {filteredRows.length} discount lines</p>
                     <div className="flex gap-1.5">
                       <button onClick={() => setTablePage((p) => Math.max(1, p - 1))} disabled={tablePage <= 1}
                         className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-[11px] font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-40 transition">

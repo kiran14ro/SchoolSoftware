@@ -451,7 +451,7 @@ export default function ClassFeePage() {
             <Badge tone="amber">● changes highlighted</Badge>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-xs">
+            <table className="cute-table w-full text-xs"><caption className="cute-caption">📋 Class Fee</caption>
               <thead className="border-b border-slate-100 bg-slate-50/60">
                 <tr>
                   <Th className="sticky left-0 z-10 bg-slate-50/95 min-w-[100px]">Class</Th>

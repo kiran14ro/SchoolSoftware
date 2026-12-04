@@ -3,6 +3,7 @@ import toast from 'react-hot-toast';
 import { hrApi } from '../../api';
 import type { PerformanceCriterion } from '../../types';
 import DeleteConfirmModal from '../../components/DeleteConfirmModal';
+import CuteDataTable, { type CuteColumn } from '../../components/CuteDataTable';
 import {
   THEMES, PageHeader, Panel, SearchInput, SectionTitle, AddButton, RowActions,
   Field, ToggleRow, Modal, ModalFooter, StatusPill, Badge, NoticeBar, LoadingState,
@@ -47,7 +48,6 @@ export default function PerformanceCriteriaSetupPage() {
   const inp = themeInputCls(THEMES.sky);
   const [items, setItems] = useState<PerformanceCriterion[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
   const [modal, setModal] = useState(false);
   const [editing, setEditing] = useState<number | null>(null);
   const [form, setForm] = useState<CriterionDraft>(emptyForm());
@@ -64,14 +64,6 @@ export default function PerformanceCriteriaSetupPage() {
   }, []);
 
   useEffect(() => { load(); }, [load]);
-
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return items;
-    return items.filter(i =>
-      [i.name, i.code, i.applies_to, i.description]
-        .filter(Boolean).some(v => String(v).toLowerCase().includes(q)));
-  }, [items, search]);
 
   const openModal = (item?: PerformanceCriterion) => {
     setEditing(item?.id ?? null);
@@ -129,117 +121,52 @@ export default function PerformanceCriteriaSetupPage() {
 
   const unbalanced = weightTotals.Teaching !== 100 || weightTotals['Non-Teaching'] !== 100;
 
+  const columns: CuteColumn[] = [
+    { key: 'name', label: 'Name', emoji: '🎯' },
+    { key: 'code', label: 'Code', type: 'code' },
+    { key: 'max_score', label: 'Max score', type: 'number' },
+    { key: 'weight', label: 'Weight', align: 'right', render: (v: any) => `${clamp(num(v, 0))}%` },
+    { key: 'applies_to', label: 'Applies to', render: (v: any) => v === 'Teaching' ? '📖 Teaching' : v === 'Non-Teaching' ? '🗂️ Non-Teaching' : '🌐 All' },
+    { key: 'description', label: 'Description' },
+    { key: 'is_active', label: 'Status', type: 'status' },
+  ];
+
   return (
     <div className="animate-fadeIn space-y-2.5">
       <PageHeader dense theme={THEMES.sky} emoji="📊" title="Performance Criteria"
         subtitle="Weighted criteria used to score staff performance 🎯"
         badge={{ emoji: '📊', value: items.length, label: 'Criteria' }} />
 
-      <div className="flex items-center justify-between gap-3 flex-wrap">
-        <SectionTitle emoji="📊" title="Performance Criteria"
-          sub={`${items.length} criterion${items.length === 1 ? '' : 'ia'} configured`} />
-        <div className="flex items-center gap-2 flex-wrap">
-          <SearchInput value={search} onChange={setSearch} placeholder="Search criteria…" />
-          <AddButton theme={THEMES.sky} onClick={() => openModal()} label="Add Criterion" />
-        </div>
-      </div>
-
-      {items.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          <Badge tone={weightTotals.Teaching === 100 ? 'emerald' : 'amber'}>
-            ⚖️ Teaching: {weightTotals.Teaching}%
-          </Badge>
-          <Badge tone={weightTotals['Non-Teaching'] === 100 ? 'emerald' : 'amber'}>
-            ⚖️ Non-Teaching: {weightTotals['Non-Teaching']}%
-          </Badge>
-          <Badge tone="slate">🌐 All staff: {weightTotals.All}%</Badge>
-        </div>
-      )}
-
-      {unbalanced && (
-        <NoticeBar tone="amber" emoji="⚖️">
-          Active criteria should total 100% for each staff category. Adjust the weights so Teaching and
-          Non-Teaching each reach 100%.
-        </NoticeBar>
-      )}
-
-      <Panel>
-        {loading ? (
-          <LoadingState theme={THEMES.sky} label="Loading performance criteria…" />
-        ) : filtered.length === 0 ? (
-          <EmptyState theme={THEMES.sky} emoji={items.length ? '🔍' : '📊'}
-            title={items.length ? 'No matching criteria' : 'No performance criteria yet'}
-            hint={items.length
-              ? 'Try a different search term.'
-              : 'Add weighted criteria, e.g. Teaching Quality 40%, Punctuality 10%.'}
-            actionLabel={items.length ? undefined : 'Add Criterion'}
-            onAction={items.length ? undefined : () => openModal()} />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs">
-              <thead className="border-b border-slate-100 bg-slate-50/60">
-                <tr>
-                  <Th dense className="w-12">#</Th>
-                  <Th dense>Name</Th>
-                  <Th dense>Code</Th>
-                  <Th dense align="right">Max score</Th>
-                  <Th dense className="min-w-[150px]">Weight</Th>
-                  <Th dense>Applies to</Th>
-                  <Th dense className="hidden md:table-cell">Description</Th>
-                  <Th dense>Status</Th>
-                  <Th dense align="right" />
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((c, idx) => {
-                  const w = clamp(num(c.weight, 0));
-                  return (
-                    <Tr key={c.id} theme={THEMES.sky}>
-                      <td className="px-2.5 py-1.5">
-                        <span className={`w-8 h-8 rounded-xl flex items-center justify-center text-[11px] font-extrabold ${c.is_active ? 'bg-gradient-to-br from-sky-500 to-indigo-500 text-white shadow-md' : 'bg-slate-100 text-slate-400'}`}>
-                          {String(idx + 1).padStart(2, '0')}
-                        </span>
-                      </td>
-                      <td className="px-2.5 py-1.5">
-                        <div className="flex items-center gap-2">
-                          <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-sky-100 to-indigo-100 flex items-center justify-center text-sm shrink-0">🎯</span>
-                          <span className="font-bold text-slate-700 truncate">{c.name}</span>
-                        </div>
-                      </td>
-                      <td className="px-2.5 py-1.5"><Badge tone="indigo">{c.code || '—'}</Badge></td>
-                      <td className="px-2.5 py-1.5 text-right">
-                        <span className="font-mono text-xs font-bold text-slate-700">{c.max_score ?? 0}</span>
-                      </td>
-                      <td className="px-2.5 py-1.5">
-                        <div className="flex items-center gap-2">
-                          <Badge tone={w > 0 ? 'sky' : 'slate'}>⚖️ {w}%</Badge>
-                          <div className="flex-1 min-w-[70px] h-1.5 rounded-full bg-slate-100 overflow-hidden">
-                            <div
-                              className="h-full rounded-full bg-gradient-to-r from-sky-400 to-indigo-500 transition-all duration-300"
-                              style={{ width: `${w}%` }} />
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-2.5 py-1.5">
-                        <Badge tone={appliesTone(c.applies_to)}>
-                          {c.applies_to === 'Teaching' ? '📖 Teaching' : c.applies_to === 'Non-Teaching' ? '🗂️ Non-Teaching' : '🌐 All'}
-                        </Badge>
-                      </td>
-                      <td className="px-2.5 py-1.5 hidden md:table-cell text-xs text-slate-500 max-w-[200px] truncate">
-                        {c.description || '—'}
-                      </td>
-                      <td className="px-2.5 py-1.5"><StatusPill active={!!c.is_active} /></td>
-                      <td className="px-2.5 py-1.5">
-                        <RowActions onEdit={() => openModal(c)} onDelete={() => setDeleteTarget(c)} />
-                      </td>
-                    </Tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Panel>
+      <CuteDataTable
+        title="Performance Criteria"
+        icon="📊"
+        theme={THEMES.sky}
+        rows={items}
+        loading={loading}
+        columns={columns}
+        searchKeys={['name', 'code', 'applies_to', 'description']}
+        addLabel="Add New"
+        onAdd={() => openModal()}
+        onEdit={(row: any) => openModal(row)}
+        onDelete={(row: any) => setDeleteTarget(row)}
+        emptyHint="Add weighted criteria, e.g. Teaching Quality 40%, Punctuality 10%."
+        filtersAbove={
+          <>
+            {items.length > 0 && (
+              <div className="flex flex-wrap gap-2 px-3 pt-3">
+                <Badge tone={weightTotals.Teaching === 100 ? 'emerald' : 'amber'}>⚖️ Teaching: {weightTotals.Teaching}%</Badge>
+                <Badge tone={weightTotals['Non-Teaching'] === 100 ? 'emerald' : 'amber'}>⚖️ Non-Teaching: {weightTotals['Non-Teaching']}%</Badge>
+                <Badge tone="slate">🌐 All staff: {weightTotals.All}%</Badge>
+              </div>
+            )}
+            {unbalanced && (
+              <div className="px-3 pt-3 text-[11px] font-bold text-amber-600">
+                ⚖️ Active criteria should total 100% for each staff category.
+              </div>
+            )}
+          </>
+        }
+      />
 
       {modal && (
         <Modal theme={THEMES.sky} wide emoji={editing ? '✏️' : '📊'}

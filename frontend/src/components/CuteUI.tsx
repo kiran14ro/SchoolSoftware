@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useSchool } from '../context/SchoolContext';
 
 /* ------------------------------------------------------------------
    Shared "cute" design system for Staff pages (HR / Payroll / Leave)
@@ -111,39 +112,47 @@ export const THEMES: Record<ThemeKey, Theme> = {
   },
 };
 
-export const inputCls = "w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm text-slate-700 placeholder:text-slate-300 bg-white focus:ring-2 focus:ring-sky-400/40 focus:border-sky-300 outline-none transition-all";
+export const inputCls = "ui-input w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm text-slate-700 placeholder:text-slate-300 bg-white focus:ring-2 focus:ring-sky-400/40 focus:border-sky-300 outline-none transition-all";
 
 export const themeInputCls = (t: Theme) =>
-  `w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm text-slate-700 placeholder:text-slate-300 bg-white focus:ring-2 ${t.ring} outline-none transition-all`;
+  `ui-input w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm text-slate-700 placeholder:text-slate-300 bg-white focus:ring-2 ${t.ring} outline-none transition-all`;
 
 /* ---------------------------- header ---------------------------- */
 
-export function PageHeader({ theme, emoji, title, subtitle, badge, decor = ['☁️', '✨', '💫'], dense }: {
+export function PageHeader({ emoji, title, subtitle, badge, decor = ['🌸', '☁️', '✨'], dense }: {
   theme: Theme; emoji: string; title: string; subtitle: string;
   badge?: { emoji: string; value: number | string; label: string };
   decor?: string[]; dense?: boolean;
 }) {
+  // Pastel hero shared by every page - the look of the finance pages.
+  const { schoolName } = useSchool();
+  const isSchoolTitle = !!schoolName && title.trim().toLowerCase() === schoolName.trim().toLowerCase();
+  const heading = schoolName || title;
+  const eyebrow = !schoolName ? 'School ERP' : (isSchoolTitle ? 'School ERP' : title);
   return (
-    <div className={`relative overflow-hidden bg-gradient-to-br ${theme.grad} rounded-3xl ${dense ? 'p-4' : 'p-6'} ${theme.glow}`}>
-      <div className="absolute -top-14 -right-10 w-48 h-48 bg-white/10 rounded-full blur-2xl" />
-      <div className="absolute -bottom-12 -left-8 w-40 h-40 bg-white/10 rounded-full blur-2xl" />
-      {decor[0] && <div className="absolute top-6 right-32 text-2xl opacity-40 animate-pulse">{decor[0]}</div>}
-      {decor[1] && <div className="absolute bottom-4 right-52 text-xl opacity-30">{decor[1]}</div>}
-      {decor[2] && <div className="absolute top-20 right-24 text-lg opacity-25">{decor[2]}</div>}
-      <div className="relative z-10 flex items-center justify-between flex-wrap gap-4">
+    <div className="ui-page-header relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-pink-200 via-violet-200 to-sky-200 p-5 shadow-[0_16px_40px_-20px_rgba(168,85,247,0.45)] ring-1 ring-white/70">
+      <div className="pointer-events-none absolute -left-10 -top-16 h-44 w-44 rounded-full bg-white/50 blur-2xl" />
+      <div className="pointer-events-none absolute -bottom-16 right-10 h-48 w-48 rounded-full bg-white/40 blur-3xl" />
+      {decor[0] && <span className="pointer-events-none absolute right-8 top-5 text-3xl animate-twinkle">{decor[0]}</span>}
+      {decor[1] && <span className="pointer-events-none absolute right-28 top-10 text-xl opacity-70">{decor[1]}</span>}
+      {decor[2] && <span className="pointer-events-none absolute bottom-4 right-16 text-2xl animate-twinkle">{decor[2]}</span>}
+      <div className="relative z-10 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-4">
-          <div className={`${dense ? 'w-11 h-11 text-2xl' : 'w-14 h-14 text-3xl'} bg-white/20 rounded-2xl flex items-center justify-center backdrop-blur-sm shadow-lg border border-white/30`}>{emoji}</div>
-          <div>
-            <h1 className={`${dense ? 'text-xl' : 'text-2xl'} font-extrabold text-white font-heading`}>{title}</h1>
-            <p className={`text-white/85 text-sm mt-0.5 ${theme.onDark}`}>{subtitle}</p>
+          <div className={`${dense ? 'h-12 w-12 text-2xl' : 'h-14 w-14 text-3xl'} grid shrink-0 place-items-center rounded-[1.25rem] bg-white/70 shadow-md ring-2 ring-white backdrop-blur-sm transition-transform duration-200 hover:rotate-6 hover:scale-105`}>
+            {emoji}
+          </div>
+          <div className="min-w-0">
+            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-violet-500">{eyebrow}</p>
+            <h1 className={`${dense ? 'text-xl' : 'text-2xl'} font-extrabold text-slate-800 font-heading`}>{heading}</h1>
+            <p className="mt-0.5 text-sm font-medium text-slate-600">{subtitle}</p>
           </div>
         </div>
         {badge && (
-          <div className="flex items-center gap-2 bg-white/15 backdrop-blur-md border border-white/25 rounded-2xl px-4 py-2.5">
+          <div className="flex items-center gap-2 rounded-2xl bg-white/70 px-4 py-2.5 shadow-sm ring-1 ring-white backdrop-blur-sm">
             <span className="text-2xl">{badge.emoji}</span>
             <div>
-              <p className="text-xl font-extrabold text-white leading-none">{badge.value}</p>
-              <p className="text-[10px] text-white/80 font-semibold uppercase tracking-wide">{badge.label}</p>
+              <p className="text-xl font-extrabold leading-none text-slate-800">{badge.value}</p>
+              <p className="mt-1 text-[10px] font-bold uppercase tracking-wide text-violet-500">{badge.label}</p>
             </div>
           </div>
         )}
@@ -154,19 +163,31 @@ export function PageHeader({ theme, emoji, title, subtitle, badge, decor = ['☁
 
 /* ----------------------------- stats ---------------------------- */
 
-export function StatCard({ theme, emoji, label, value, tint, hint, dense }: {
+/** Translate the old solid `tint` prop into the candy pastel card palette. */
+function pastelCard(tint: string) {
+  if (/rose|pink/.test(tint)) return { grad: 'from-pink-100 to-rose-50', ring: 'ring-pink-100' };
+  if (/emerald|teal|green/.test(tint)) return { grad: 'from-emerald-100 to-teal-50', ring: 'ring-emerald-100' };
+  if (/violet|purple|indigo/.test(tint)) return { grad: 'from-violet-100 to-indigo-50', ring: 'ring-violet-100' };
+  if (/amber|orange|yellow/.test(tint)) return { grad: 'from-amber-100 to-yellow-50', ring: 'ring-amber-100' };
+  if (/sky|blue/.test(tint)) return { grad: 'from-sky-100 to-blue-50', ring: 'ring-sky-100' };
+  return { grad: 'from-slate-100 to-slate-50', ring: 'ring-slate-100' };
+}
+
+export function StatCard({ emoji, label, value, tint, hint, dense }: {
   theme?: Theme; emoji: string; label: string; value: number | string; tint: string; hint?: string; dense?: boolean;
 }) {
-  const t = theme || THEMES.sky;
+  const pastel = pastelCard(tint || '');
   return (
-    <div className={`group relative overflow-hidden bg-white/80 backdrop-blur-md rounded-2xl border border-white shadow-[0_6px_20px_-8px_rgba(56,189,248,0.35)] ${dense ? 'p-2.5' : 'p-3.5'} hover:-translate-y-0.5 hover:shadow-[0_10px_28px_-10px_rgba(56,189,248,0.5)] transition-all duration-200`}>
-      <div className={`absolute -top-6 -right-6 w-16 h-16 rounded-full ${tint} opacity-20 blur-xl`} />
-      <div className="flex items-center gap-2.5 relative">
-        <div className={`${dense ? 'w-8 h-8 text-base' : 'w-9 h-9 text-lg'} bg-gradient-to-br ${t.icon} rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform`}>{emoji}</div>
+    <div className={`ui-stat-card group relative overflow-hidden rounded-[1.6rem] bg-gradient-to-br ${pastel.grad} ${dense ? 'p-3' : 'p-4'} ring-1 ${pastel.ring} shadow-sm transition-all duration-200 hover:-translate-y-1 hover:shadow-lg`}>
+      <div className="pointer-events-none absolute -right-5 -top-5 h-16 w-16 rounded-full bg-white/70 blur-xl" />
+      <div className="relative flex items-center gap-3">
+        <span className={`${dense ? 'h-9 w-9 text-lg' : 'h-11 w-11 text-xl'} grid shrink-0 place-items-center rounded-2xl bg-white/80 shadow-sm ring-1 ring-white transition-transform duration-200 group-hover:rotate-6 group-hover:scale-110`}>
+          {emoji}
+        </span>
         <div className="min-w-0">
-          <p className={`${dense ? 'text-base' : 'text-lg'} font-extrabold text-slate-800 leading-none font-heading`}>{value}</p>
-          <p className="text-[11px] text-slate-500 font-medium mt-0.5 truncate">{label}</p>
-          {hint && <p className="text-[10px] text-slate-400 font-semibold truncate">{hint}</p>}
+          <p className="truncate font-heading text-base font-extrabold text-slate-800">{value}</p>
+          <p className="truncate text-[11px] font-semibold text-slate-500">{label}</p>
+          {hint && <p className="truncate text-[10px] font-semibold text-slate-400">{hint}</p>}
         </div>
       </div>
     </div>
@@ -181,12 +202,12 @@ export function TabCards({ tabs, active, onChange, theme, cols = 'grid-cols-1 sm
   tabs: TabMeta[]; active: string; onChange: (k: string) => void; theme: Theme; cols?: string; dense?: boolean;
 }) {
   return (
-    <div className={`grid ${cols} gap-3`}>
+    <div className={`ui-tab-cards grid ${cols} gap-3`}>
       {tabs.map(t => {
         const on = active === t.key;
         return (
           <button key={t.key} onClick={() => onChange(t.key)}
-            className={`relative group text-left ${dense ? 'p-3' : 'p-4'} rounded-2xl transition-all duration-200 border overflow-hidden ${
+            className={`ui-tab-card relative group text-left ${dense ? 'p-3' : 'p-4'} rounded-2xl transition-all duration-200 border overflow-hidden ${
               on ? `bg-white shadow-lg ${theme.activeBorder} ${theme.activeGlow}`
                 : 'bg-white/60 hover:bg-white border-transparent hover:border-slate-100 hover:shadow-md'}`}>
             {on && <div className={`absolute top-0 right-0 w-20 h-20 ${theme.softBg} rounded-full blur-2xl opacity-70`} />}
@@ -224,7 +245,7 @@ export function NoticeBar({ tone = 'amber', emoji, children }: { tone?: 'amber' 
     red: 'from-red-50 to-rose-50 border-red-200/70 text-red-800',
   };
   return (
-    <div className={`flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r ${tones[tone]} border rounded-2xl text-sm font-medium`}>
+    <div className={`ui-notice flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r ${tones[tone]} border rounded-2xl text-sm font-medium`}>
       <span className="text-base">{emoji}</span>{children}
     </div>
   );
@@ -236,10 +257,10 @@ export function SearchInput({ value, onChange, placeholder = 'Search…' }: {
   value: string; onChange: (v: string) => void; placeholder?: string;
 }) {
   return (
-    <div className="relative flex-1 min-w-[180px] max-w-xs">
+    <div className="ui-search-input relative flex-1 min-w-[180px] w-full">
       <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">🔍</span>
       <input value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder}
-        className="w-full pl-9 pr-3 py-2 border border-slate-200 rounded-2xl text-sm bg-white/80 placeholder:text-slate-300 focus:ring-2 focus:ring-sky-400/40 focus:border-sky-300 outline-none transition-all" />
+        className="ui-input w-full pl-9 pr-3 py-2 border border-slate-200 rounded-2xl text-sm bg-white/80 placeholder:text-slate-300 focus:ring-2 focus:ring-sky-400/40 focus:border-sky-300 outline-none transition-all" />
       {value && (
         <button onClick={() => onChange('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-300 hover:text-rose-400 text-sm leading-none">✕</button>
       )}
@@ -252,12 +273,12 @@ export function Chips({ items, value, onChange, theme }: {
   value: string; onChange: (k: string) => void; theme: Theme;
 }) {
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="ui-chips flex flex-wrap gap-2">
       {items.map(it => {
         const on = value === it.key;
         return (
           <button key={it.key} onClick={() => onChange(it.key)}
-            className={`px-3 py-1.5 min-h-[32px] inline-flex items-center whitespace-nowrap rounded-full text-xs font-bold transition-all ${
+            className={`ui-chip px-3 py-1.5 min-h-[32px] inline-flex items-center whitespace-nowrap rounded-full text-xs font-bold transition-all ${
               on ? `${theme.chip} text-white shadow-md ${theme.chipShadow}` : 'bg-white text-slate-500 hover:bg-slate-50 border border-slate-100'}`}>
             {it.label}{it.count !== undefined && ` (${it.count})`}
           </button>
@@ -271,13 +292,13 @@ export function Chips({ items, value, onChange, theme }: {
 
 export function Panel({ children, className = '', clip = true }: { children: ReactNode; className?: string; clip?: boolean }) {
   return (
-    <div className={`bg-white/70 backdrop-blur-md rounded-2xl border border-white/80 shadow-lg ${clip ? 'overflow-hidden' : 'overflow-visible'} ${className}`}>{children}</div>
+    <div className={`ui-panel rounded-[2rem] bg-white/80 ring-1 ring-white shadow-sm ${clip ? 'overflow-hidden' : 'overflow-visible'} ${className}`}>{children}</div>
   );
 }
 
 export function SectionTitle({ emoji, title, sub, right }: { emoji: string; title: string; sub?: string; right?: ReactNode }) {
   return (
-    <div className="flex items-center justify-between flex-wrap gap-3">
+    <div className="ui-section-title flex items-center justify-between flex-wrap gap-3">
       <div>
         <h2 className="text-base font-bold text-slate-800 font-heading">{emoji} {title}</h2>
         {sub && <p className="text-xs text-slate-400 mt-0.5">{sub}</p>}
@@ -302,7 +323,7 @@ export function Tr({ theme, children, onClick, className = '' }: { theme: Theme;
 
 export function LoadingState({ label, theme }: { label: string; theme?: Theme }) {
   return (
-    <div className="flex flex-col items-center justify-center py-16">
+    <div className="ui-loading flex flex-col items-center justify-center py-16">
       <div className={`w-12 h-12 rounded-full bg-gradient-to-r ${theme ? theme.grad : 'from-sky-400 via-indigo-400 to-rose-400'} animate-spin flex items-center justify-center`}>
         <div className="w-8 h-8 bg-white rounded-full" />
       </div>
@@ -315,7 +336,7 @@ export function EmptyState({ emoji, title, hint, actionLabel, onAction, theme }:
   emoji: string; title: string; hint: string; actionLabel?: string; onAction?: () => void; theme?: Theme;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center py-16 px-4 text-center">
+    <div className="ui-empty flex flex-col items-center justify-center py-16 px-4 text-center">
       <div className="w-20 h-20 bg-gradient-to-br from-sky-100 via-indigo-100 to-rose-100 rounded-3xl flex items-center justify-center text-4xl shadow-inner mb-4 animate-fadeIn">{emoji}</div>
       <p className="text-slate-700 font-bold">{title}</p>
       <p className="text-sm text-slate-400 mt-1 max-w-xs">{hint}</p>
@@ -344,7 +365,7 @@ export function Badge({ tone = 'slate', children }: { tone?: 'slate' | 'sky' | '
     rose: 'bg-rose-50 text-rose-600', violet: 'bg-violet-50 text-violet-700',
     indigo: 'bg-indigo-50 text-indigo-700', teal: 'bg-teal-50 text-teal-700',
   };
-  return <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold ${tones[tone]}`}>{children}</span>;
+  return <span className={`ui-badge inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold ${tones[tone]}`}>{children}</span>;
 }
 
 export function Money({ value, tone = 'slate', strong }: { value: number | string; tone?: 'slate' | 'emerald' | 'rose' | 'amber'; strong?: boolean }) {
@@ -359,7 +380,7 @@ export function Money({ value, tone = 'slate', strong }: { value: number | strin
 export function AddButton({ onClick, label, theme }: { onClick: () => void; label: string; theme?: Theme }) {
   return (
     <button onClick={onClick}
-      className={`px-4 py-2.5 bg-gradient-to-r ${theme ? theme.btn : 'from-sky-500 to-indigo-500'} text-white rounded-2xl text-sm font-bold shadow-lg ${theme ? theme.btnShadow : 'shadow-sky-200/50'} hover:shadow-xl hover:scale-105 active:scale-95 transition-all duration-200 flex items-center gap-2`}>
+      className={`ui-add-button px-4 py-2.5 bg-gradient-to-r ${theme ? theme.btn : 'from-sky-500 to-indigo-500'} text-white rounded-2xl text-sm font-bold shadow-lg ${theme ? theme.btnShadow : 'shadow-sky-200/50'} hover:shadow-xl hover:scale-105 active:scale-95 transition-all duration-200 flex items-center gap-2`}>
       <span className="text-base leading-none">＋</span>{label}
     </button>
   );
@@ -484,7 +505,7 @@ export const IconTrash = () => (
 
 export function Field({ label, children, required, hint, dense }: { label: string; children: ReactNode; required?: boolean; hint?: string; dense?: boolean }) {
   return (
-    <div>
+    <div className="ui-field">
       <label className={`block font-semibold text-slate-600 ${dense ? 'text-[11px] mb-1' : 'text-[13px] mb-1.5'}`}>
         {label}{required && <span className="text-rose-500 ml-0.5">*</span>}
       </label>
@@ -496,7 +517,7 @@ export function Field({ label, children, required, hint, dense }: { label: strin
 
 export function ToggleRow({ checked, onChange, title, sub }: { checked: boolean; onChange: (v: boolean) => void; title: string; sub?: string }) {
   return (
-    <label className="flex items-center gap-3 cursor-pointer p-3.5 rounded-2xl bg-slate-50 hover:bg-slate-100 transition-colors">
+    <label className="ui-toggle-row flex items-center gap-3 cursor-pointer p-3.5 rounded-2xl bg-slate-50 hover:bg-slate-100 transition-colors">
       <input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} className="w-4 h-4 accent-emerald-500" />
       <div>
         <p className="text-sm font-semibold text-slate-700">{title}</p>
@@ -507,10 +528,12 @@ export function ToggleRow({ checked, onChange, title, sub }: { checked: boolean;
 }
 
 export function GroupLabel({ emoji, children }: { emoji: string; children: ReactNode }) {
+  // A <div>, not a <p>: callers pass arbitrary ReactNode children, including
+  // other <p> elements, which would nest paragraphs and break DOM validation.
   return (
-    <p className="text-[11px] font-extrabold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+    <div className="ui-group-label text-[11px] font-extrabold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
       <span>{emoji}</span>{children}
-    </p>
+    </div>
   );
 }
 
@@ -535,14 +558,14 @@ export function Modal({ title, subtitle, emoji, onClose, children, footer, wide,
 }) {
 const width = size ? MODAL_WIDTH[size] : (wide ? 'max-w-3xl' : 'max-w-lg');
   return createPortal(
-    <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-[100] p-4 animate-fadeIn" onClick={onClose}>
+    <div className="ui-modal-backdrop fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-[100] p-4 animate-fadeIn" onClick={onClose}>
       {/* One recipe for every dialog in the app: gradient header on a white
           card, soft ring instead of a hard shadow, and a tinted footer bar.
           The ring matters - `shadow-2xl` alone reads flat once the dialog is
           over a coloured page, while a ring plus a wide soft shadow gives the
           card an edge against whatever is behind it. */}
-      <div className={`w-full ${width} max-h-[92vh] flex flex-col overflow-hidden rounded-[28px] bg-white ring-1 ring-slate-900/5 shadow-[0_32px_70px_-28px_rgba(15,23,42,0.45)]`} onClick={e => e.stopPropagation()}>
-        <div className={`relative shrink-0 overflow-hidden bg-gradient-to-r ${theme ? theme.modalGrad : 'from-sky-500 via-indigo-500 to-violet-500'} ${bodyClassName ? 'px-4 py-3' : 'px-6 py-5'}`}>
+      <div className={`ui-modal-panel w-full ${width} max-h-[92vh] flex flex-col overflow-hidden rounded-[28px] bg-white ring-1 ring-slate-900/5 shadow-[0_32px_70px_-28px_rgba(15,23,42,0.45)]`} onClick={e => e.stopPropagation()}>
+        <div className={`ui-modal-header relative shrink-0 overflow-hidden bg-gradient-to-r ${theme ? theme.modalGrad : 'from-sky-500 via-indigo-500 to-violet-500'} ${bodyClassName ? 'px-4 py-3' : 'px-6 py-5'}`}>
           <div className="absolute -top-10 -right-8 h-32 w-32 rounded-full bg-white/15 blur-2xl" />
           <div className="absolute -bottom-12 left-12 h-24 w-24 rounded-full bg-white/10 blur-xl" />
           <div className="relative z-10 flex items-center justify-between gap-3">
@@ -556,14 +579,14 @@ const width = size ? MODAL_WIDTH[size] : (wide ? 'max-w-3xl' : 'max-w-lg');
               </div>
             </div>
             <button onClick={onClose} aria-label="Close"
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-xl leading-none text-white/70 transition-colors hover:bg-white/20 hover:text-white">
+              className="ui-modal-close inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-xl leading-none text-white/70 transition-colors hover:bg-white/20 hover:text-white">
               &times;
             </button>
           </div>
         </div>
         <div className={`flex-1 overflow-y-auto ${bodyClassName ?? 'p-6'}`}>{children}</div>
         {footer && (
-          <div className={`shrink-0 border-t border-slate-100 bg-gradient-to-r from-slate-50 to-sky-50/70 ${bodyClassName ? 'px-4 py-2.5' : 'px-6 py-3.5'}`}>
+          <div className={`ui-modal-footer shrink-0 border-t border-slate-100 bg-gradient-to-r from-slate-50 to-sky-50/70 ${bodyClassName ? 'px-4 py-2.5' : 'px-6 py-3.5'}`}>
             {footer}
           </div>
         )}
@@ -579,11 +602,11 @@ export function ModalFooter({ onCancel, onSubmit, saving, submitLabel = 'Save', 
   return (
     <div className="flex justify-end gap-2">
       <button onClick={onCancel}
-        className="rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-700">
+        className="ui-modal-cancel rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-700">
         Cancel
       </button>
       <button onClick={onSubmit} disabled={saving}
-        className={`rounded-full bg-gradient-to-r ${theme ? theme.btn : 'from-sky-500 to-indigo-500'} px-5 py-2 text-sm font-extrabold text-white shadow-md transition-all hover:-translate-y-0.5 hover:shadow-lg active:scale-95 disabled:opacity-50 ${theme ? theme.btnShadow : 'shadow-sky-200/60'}`}>
+        className={`ui-modal-submit rounded-full bg-gradient-to-r ${theme ? theme.btn : 'from-sky-500 to-indigo-500'} px-5 py-2 text-sm font-extrabold text-white shadow-md transition-all hover:-translate-y-0.5 hover:shadow-lg active:scale-95 disabled:opacity-50 ${theme ? theme.btnShadow : 'shadow-sky-200/60'}`}>
         {saving ? 'Saving…' : submitLabel}
       </button>
     </div>

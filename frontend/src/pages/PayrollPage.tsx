@@ -110,7 +110,7 @@ const CATEGORY_LABEL = Object.fromEntries(
  *   - a second line of small text inside one cell, where two columns used to
  *     sit side by side. Each table below notes which ones it folded.
  */
-const TBL = 'w-full table-fixed text-xs';
+const TBL = 'cute-table w-full table-fixed text-xs';
 const TD = 'px-2.5 py-2 align-middle';
 /** Right-aligned money/percent cell. */
 const TD_R = `${TD} text-right`;
@@ -582,7 +582,7 @@ function AllowancesTab({ items, loading, reload }: TabProps<Allowance>) {
           : !rows.length ? <CuteEmpty icon={Gift} title={search || filter !== 'all' ? 'No matches found' : 'No allowances yet'}
               hint="Allowances are the extras you add on top of basic salary — like transport or festival bonus."
               actionLabel="Add Allowance" onAction={() => { setEditing(null); setForm(EMPTY_ALLOWANCE); setModal(true); }} />
-            : <table className={TBL}>
+            : <table className={TBL}><caption className="cute-caption">📋 Payroll</caption>
                 {/* Six columns: "Type" became a chip under the default amount,
                     because % and Fixed are the same sentence as the number. */}
                 <colgroup>
@@ -719,7 +719,7 @@ function DeductionsTab({ items, loading, reload, assignments, employees }:
           : !rows.length ? <CuteEmpty icon={Scissors} title={search || filter !== 'all' ? 'No matches found' : 'No deductions yet'}
               hint="Deductions are the amounts we hold back — PF, SSF, CIT and tax rules live here."
               actionLabel="Add Deduction" onAction={() => { setEditing(null); setForm(EMPTY_DEDUCTION); setModal(true); }} />
-            : <table className={TBL}>
+            : <table className={TBL}><caption className="cute-caption">📋 Payroll</caption>
                 {/* Ten columns folded to seven: "Code" moved under the name,
                     "Type" became a chip beside the default, and "Mandatory"
                     joined the active pill. The "Staff" heading was also wrong -
@@ -1007,7 +1007,7 @@ function AssignmentsTab({ items, catalogue, employees, loading, reload }: {
               hint="Assign a recurring deduction — insurance, a welfare contribution, a fixed recovery — and it comes off every payroll."
               actionLabel="Assign Deduction" onAction={() => { setEditing(null); setForm(blank()); setModal(true); }} />
           ) : (
-            <table className={TBL}>
+            <table className={TBL}><caption className="cute-caption">📋 Payroll</caption>
               {/* "From" folded under the session badge: both answer "which
                   period does this apply from", and one column was left over. */}
               <colgroup>
@@ -1295,7 +1295,7 @@ function LoansTab({ loans, advances, payrollLines, employees, loading, reload }:
             <CuteEmpty icon={PiggyBank} title="No loans recorded"
               hint="A loan is money lent to a staff member and recovered a fixed amount each month until it is paid off." />
           ) : (
-            <table className={TBL}>
+            <table className={TBL}><caption className="cute-caption">📋 Payroll</caption>
               {/* Eight columns folded to five. Status became a chip under the
                   name, and Recovered/Balance are the same loan read two ways,
                   so they share one cell with the percentage between them. */}
@@ -1378,7 +1378,7 @@ function LoansTab({ loans, advances, payrollLines, employees, loading, reload }:
             <CuteEmpty icon={HandCoins} title="No advances recorded"
               hint="Money paid before the month it belongs to, settled when that month is paid or recovered in slices." />
           ) : (
-            <table className={TBL}>
+            <table className={TBL}><caption className="cute-caption">📋 Payroll</caption>
               {/* "Paid on" folded under the name; status moved beside the staff
                   name so the money columns can breathe. */}
               <colgroup>
@@ -1428,7 +1428,7 @@ function LoansTab({ loans, advances, payrollLines, employees, loading, reload }:
             <CuteEmpty icon={BadgeCheck} title="Nothing waiting"
               hint="Every deduction has been signed off." />
           ) : (
-            <table className={TBL}>
+            <table className={TBL}><caption className="cute-caption">📋 Payroll</caption>
               {/* "Entered by" folded under the staff name - it is audit
                   information, not something you scan the column for. */}
               <colgroup>
@@ -2032,7 +2032,7 @@ function StructuresTab({ items, employees, loading, reload }: TabProps<SalaryStr
           : !rows.length ? <CuteEmpty icon={Calculator} title={search || filter !== 'all' ? 'No matches found' : 'No salary structures yet'}
               hint="Create a package per staff member — basic, allowances and deduction percentages in one place."
               actionLabel="Add Structure" onAction={() => { setEditing(null); setForm(blankForm()); setModal(true); }} />
-            : <table className={TBL}>
+            : <table className={TBL}><caption className="cute-caption">📋 Payroll</caption>
                 {/* Fourteen columns folded to nine.
                     "Effective" joined the session badge, and the four statutory
                     rates collapsed into one cell labelled PF / SSF / CIT / Tax.
@@ -2741,7 +2741,7 @@ const futureCount = useMemo(
                   fixed-layout table resolves to ~1,000,000px in Chrome - the
                   table renders fine but sits a million pixels to the right, so
                   the page looks blank and the whole layout stretches with it. */}
-              <table className={TBL} style={{ minWidth: tableMinWidth }}>
+              <table className={TBL} style={{ minWidth: tableMinWidth }}><caption className="cute-caption">📋 Payroll</caption>
                 <colgroup>
                   <col className="w-9" /><col className="w-54" />
                   {monthCols.map(c => <col key={`${c.year}-${c.month}`} className="w-[68px]" />)}

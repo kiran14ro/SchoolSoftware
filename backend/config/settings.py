@@ -80,6 +80,7 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'config.role_middleware.RoleAccessMiddleware',
     'apps.students.middleware.AcademicYearMiddleware',
     'apps.ai_agent.middleware.AIRateLimitMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
@@ -202,6 +203,7 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
+STATICFILES_DIRS = [BASE_DIR / 'static']
 
 MEDIA_URL = 'media/'
 MEDIA_ROOT = BASE_DIR / 'media'

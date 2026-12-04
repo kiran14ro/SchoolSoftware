@@ -1,103 +1,148 @@
 /**
- * Best-effort phonetic transliteration: Roman (English) -> Devanagari (Nepali).
+ * Best-effort Roman (English) -> Devanagari (Nepali) transliteration.
  *
- * This is intentionally dependency-free and deterministic. It follows the
- * usual "romanized Nepali" typing convention (the way people type on a
- * Hamro/Nepali Unicode keyboard): vowels, consonant digraphs (kh, gh, ch,
- * sh, th, ...), matras and conjuncts are all handled. It is a phonetic
- * approximation for data entry convenience - the user can always edit the
- * Nepali field by hand afterwards.
+ * Used by the School Setup form so that typing "Little Angel School" in the
+ * School Name field automatically fills the Nepali Name field with
+ * "लिटिल एन्जेल स्कूल". Common school words use a small dictionary for a
+ * natural result; everything else is handled phonetically (Romanized Nepali
+ * keyboard style). Dependency-free and deterministic.
  *
- *   "Sunshine Secondary School" -> "सुनशिने सेचोन्दरय स्चूल"
- *   "Ramesh Shrestha"           -> "रमेश श्रेष्ठ"
- *   "Kathmandu Metropolitan"    -> "कथ्मन्दु मेत्रोपोलितन"
+ * The result is a convenience for data entry - the Nepali fields remain
+ * editable by hand.
  */
 
-const CONSONANTS: [string, string][] = [
-  ['kshh', 'क्ष'], ['ksh', 'क्ष'], ['gny', 'ज्ञ'],
-  ['chh', 'छ'], ['shh', 'ष'], ['ssh', 'ष'],
-  ['kh', 'ख'], ['gh', 'घ'], ['ng', 'ङ'], ['ch', 'च'], ['jh', 'झ'],
-  ['ny', 'ञ'], ['tt', 'ट'], ['tth', 'ठ'], ['dd', 'ड'], ['ddh', 'ढ'],
-  ['nn', 'ण'], ['th', 'थ'], ['dh', 'ध'], ['ph', 'फ'], ['bh', 'भ'],
-  ['sh', 'श'], ['tr', 'त्र'], ['gy', 'ज्ञ'],
-  ['k', 'क'], ['g', 'ग'], ['c', 'क'], ['j', 'ज'],
-  ['t', 'त'], ['d', 'द'], ['n', 'न'], ['p', 'प'], ['f', 'फ'],
-  ['b', 'ब'], ['m', 'म'], ['y', 'य'], ['r', 'र'], ['l', 'ल'],
-  ['v', 'व'], ['w', 'व'], ['q', 'क'], ['s', 'स'], ['z', 'ज'],
-  ['h', 'ह'], ['x', 'क्स'],
-];
+const CONSONANTS: string[] = [
+  'kshh', 'ksh', 'gny', 'chh', 'shh', 'ssh', 'tth', 'ddh',
+  'kh', 'gh', 'ng', 'ch', 'jh', 'ny', 'tt', 'dd', 'nn',
+  'th', 'dh', 'ph', 'bh', 'sh', 'tr', 'gy',
+  'k', 'g', 'c', 'j', 't', 'd', 'n', 'p', 'f', 'b', 'm',
+  'y', 'r', 'l', 'v', 'w', 'q', 's', 'z', 'h', 'x',
+].sort((a, b) => b.length - a.length);
 
-// Independent (standalone) vowel forms.
+const CONSONANT_VALUE: Record<string, string> = {
+  kshh: 'क्ष', ksh: 'क्ष', gny: 'ज्ञ', chh: 'छ', shh: 'ष', ssh: 'ष',
+  tth: 'ठ', ddh: 'ढ', kh: 'ख', gh: 'घ', ng: 'ङ', ch: 'च', jh: 'झ',
+  ny: 'ञ', tt: 'ट', dd: 'ड', nn: 'ण', th: 'थ', dh: 'ध', ph: 'फ',
+  bh: 'भ', sh: 'श', tr: 'त्र', gy: 'ज्ञ',
+  k: 'क', g: 'ग', c: 'क', j: 'ज', t: 'त', d: 'द', n: 'न', p: 'प',
+  f: 'फ', b: 'ब', m: 'म', y: 'य', r: 'र', l: 'ल', v: 'व', w: 'व',
+  q: 'क', s: 'स', z: 'ज', h: 'ह', x: 'क्स',
+};
+
+// Independent vowels, longest first so "aa" is not read as "a" + "a".
 const VOWELS: [string, string][] = [
   ['aa', 'आ'], ['ai', 'ऐ'], ['au', 'औ'], ['ee', 'ई'], ['ii', 'ई'],
-  ['oo', 'ऊ'], ['uu', 'ऊ'], ['A', 'आ'], ['I', 'ई'], ['U', 'ऊ'],
+  ['oo', 'ऊ'], ['uu', 'ऊ'], ['ri', 'ऋ'],
   ['a', 'अ'], ['i', 'इ'], ['u', 'उ'], ['e', 'ए'], ['o', 'ओ'],
-  ['ri', 'ऋ'],
 ];
 
-// Dependent vowel signs (matras). '' means the inherent 'a' (no sign).
+// Dependent vowel signs. '' is the inherent 'a' (no sign).
 const MATRAS: [string, string][] = [
   ['aa', 'ा'], ['ai', 'ै'], ['au', 'ौ'], ['ee', 'ी'], ['ii', 'ी'],
-  ['oo', 'ू'], ['uu', 'ू'], ['A', 'ा'], ['I', 'ी'], ['U', 'ू'],
+  ['oo', 'ू'], ['uu', 'ू'], ['ri', 'ृ'],
   ['a', ''], ['i', 'ि'], ['u', 'ु'], ['e', 'े'], ['o', 'ो'],
-  ['ri', 'ृ'],
 ];
 
 const VIRAMA = '\u094D'; // ्
 
-const isLetter = (c: string) => /[A-Za-z]/.test(c);
+/** Words that read better translated than spelled out phonetically. */
+const WORD_MAP: Record<string, string> = {
+  school: 'स्कूल', schools: 'स्कूलहरू',
+  secondary: 'माध्यमिक', higher: 'उच्च', primary: 'प्राथमिक', basic: 'आधारभूत',
+  english: 'अङ्ग्रेजी', nepali: 'नेपाली',
+  academy: 'एकेडेमी', college: 'कलेज', institute: 'इन्स्टिच्युट', university: 'विश्वविद्यालय',
+  international: 'अन्तर्राष्ट्रिय', public: 'सार्वजनिक', private: 'निजी',
+  community: 'सामुदायिक', model: 'मोडेल', modern: 'आधुनिक',
+  sunshine: 'सनशाइन', metropolitan: 'महानगरपालिका', city: 'सहर',
+  education: 'शिक्षा', educational: 'शैक्षिक', board: 'बोर्ड',
+  little: 'लिटिल', angel: 'एन्जेल', angels: 'एन्जेल्स',
+  bright: 'ब्राइट', future: 'फ्युचर', dream: 'ड्रिम', happy: 'ह्याप्पी',
+  nepal: 'नेपाल', kathmandu: 'काठमाडौं', dang: 'दाङ', lumbini: 'लुम्बिनी',
+  bagmati: 'बागमती', ghorahi: 'घोराही', tulsipur: 'तुल्सिपुर',
+  shrestha: 'श्रेष्ठ', thapa: 'थापा', singh: 'सिंह',
+  and: 'र',
+};
 
-function match(table: [string, string][], input: string, i: number): {
-  token: string;
-  value: string;
-} | null {
-  for (const [token, value] of table) {
+const isLatinLetter = (c: string) => /[a-z]/.test(c);
+
+function matchMatra(input: string, i: number): { token: string; value: string } | null {
+  for (const [token, value] of MATRAS) {
     if (input.startsWith(token, i)) return { token, value };
   }
   return null;
 }
 
-/** Convert a Roman/English string to its Devanagari approximation. */
-export function toNepali(input: string): string {
-  if (!input) return '';
+/** True for a bare Devanagari consonant that can still take a matra. */
+const isBareConsonant = (c: string) => /[\u0915-\u0939\u0958-\u095F]/.test(c);
+
+/** Phonetic transliteration of a single (mostly lowercased) word. Latin
+ *  letters are converted; existing Devanagari characters are kept as-is, so
+ *  this also works while typing Roman characters into a Nepali field. */
+function transliterateWord(word: string): string {
   let out = '';
   let i = 0;
-  while (i < input.length) {
-    const ch = input[i];
-
-    if (!isLetter(ch)) {
+  let bareConsonant = false;
+  while (i < word.length) {
+    const ch = word[i];
+    if (!isLatinLetter(ch)) {
       out += ch;
+      bareConsonant = isBareConsonant(ch);
       i += 1;
       continue;
     }
 
-    const consonant = match(CONSONANTS, input, i);
+    const consonant = CONSONANTS.find(token => word.startsWith(token, i));
     if (consonant) {
-      out += consonant.value;
-      i += consonant.token.length;
+      out += CONSONANT_VALUE[consonant];
+      i += consonant.length;
+      bareConsonant = true;
 
-      const matra = match(MATRAS, input, i);
+      const matra = matchMatra(word, i);
       if (matra) {
         out += matra.value;
         i += matra.token.length;
-      } else if (i < input.length && isLetter(input[i]) && match(CONSONANTS, input, i)) {
-        // A consonant directly followed by another consonant forms a conjunct.
-        out += VIRAMA;
+        bareConsonant = false;
+      } else if (i < word.length && isLatinLetter(word[i]) && CONSONANTS.some(token => word.startsWith(token, i))) {
+        out += VIRAMA; // consonant cluster, e.g. "school" -> स्कूल
+        bareConsonant = false;
       }
       continue;
     }
 
-    const vowel = match(VOWELS, input, i);
+    const vowel = VOWELS.find(([token]) => word.startsWith(token, i));
     if (vowel) {
-      out += vowel.value;
-      i += vowel.token.length;
+      // After an existing Devanagari consonant, use a dependent matra
+      // ("का"), otherwise an independent vowel ("अ").
+      const matra = matchMatra(word, i);
+      out += bareConsonant && matra ? matra.value : vowel[1];
+      i += vowel[0].length;
+      bareConsonant = false;
       continue;
     }
 
     out += ch;
+    bareConsonant = false;
     i += 1;
   }
   return out;
+}
+
+/** Convert a Roman/English string to its Devanagari approximation. */
+export function toNepali(input: string): string {
+  if (!input || !input.trim()) return '';
+
+  // Split into words and separators so spaces, digits and punctuation survive.
+  return input.split(/(\s+|[-–—_,.()]+)/).map(part => {
+    if (!part || !/[a-zA-Z]/.test(part)) return part;
+
+    const lower = part.toLowerCase();
+    if (!/[\u0900-\u097F]/.test(part)) {
+      const key = lower.replace(/[^a-z]/g, '');
+      const dictionaryWord = WORD_MAP[key];
+      if (dictionaryWord) return dictionaryWord;
+    }
+    return transliterateWord(lower);
+  }).join('');
 }
 
 /**

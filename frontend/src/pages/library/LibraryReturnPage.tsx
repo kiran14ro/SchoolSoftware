@@ -280,7 +280,7 @@ export default function LibraryReturnPage() {
                 : 'Search वा chip बदलेर हेर्नुहोस्।'} />
           ) : (
             <ChalkTable>
-              <table className="w-full text-sm">
+              <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Return Book</caption>
                 <thead className="bg-[#f3f0fe]">
                   <tr>
                     <th className={chalkTh}>Issue</th>

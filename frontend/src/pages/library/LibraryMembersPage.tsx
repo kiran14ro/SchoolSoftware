@@ -1,3 +1,5 @@
+import NepaliDateField from '../../components/NepaliDateField';
+import { apiError } from '../../utils/apiError';
 import { useEffect, useState, useCallback } from 'react';
 import toast from 'react-hot-toast';
 import { libraryApi, students, hrApi } from '../../api';
@@ -165,7 +167,7 @@ export default function LibraryMembersPage() {
       setShowForm(false);
       fetchMembers();
     } catch (err: any) {
-      const msg = err?.response?.data ? Object.values(err.response.data).flat().join(', ') : 'Failed to save';
+      const msg = apiError(err, 'Failed to save');
       toast.error(msg);
     } finally { setSaving(false); }
   };
@@ -277,7 +279,7 @@ export default function LibraryMembersPage() {
               actionLabel={search ? undefined : 'Add Member'} onAction={search ? undefined : openCreate} />
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Library Members</caption>
                 <thead className="border-b border-slate-100 bg-slate-50/60"><tr>
                   <Th className="hidden sm:table-cell">#</Th>
                   <Th>Member ID</Th>
@@ -407,7 +409,7 @@ export default function LibraryMembersPage() {
                 <input type="number" min={1} value={form.max_books || 5} onChange={e => setForm({ ...form, max_books: e.target.value })} className={inp} />
               </Field>
               <Field label="Valid Until">
-                <input type="date" value={form.valid_until || ''} onChange={e => setForm({ ...form, valid_until: e.target.value })} className={inp} />
+                <NepaliDateField value={form.valid_until || ''} onChange={(v) => setForm({ ...form, valid_until: v })} />
               </Field>
               <Field label="Status">
                 <select value={form.status || 'active'} onChange={e => setForm({ ...form, status: e.target.value })} className={inp}>
@@ -550,7 +552,7 @@ export default function LibraryMembersPage() {
                       <p className="text-xs text-slate-400 italic">No fines recorded</p>
                     ) : (
                       <div className="overflow-x-auto rounded-2xl border border-slate-100">
-                        <table className="w-full text-xs">
+                        <table className="cute-table w-full text-xs"><caption className="cute-caption">📋 Library Members</caption>
                           <thead className="border-b border-slate-100 bg-slate-50/60"><tr>
                             <Th>Fine ID</Th>
                             <Th align="right">Original</Th>

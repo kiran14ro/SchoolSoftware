@@ -4,7 +4,10 @@ from django.conf import settings
 
 
 class AISettings(models.Model):
-    provider = models.CharField(max_length=50, default='openai', choices=[
+    provider = models.CharField(max_length=50, default='auto', choices=[
+        ('auto', 'Auto (Free)'),
+        ('pollinations', 'Pollinations (Free)'),
+        ('gemini', 'Google Gemini'),
         ('openai', 'OpenAI'),
         ('anthropic', 'Anthropic'),
         ('groq', 'Groq'),
@@ -12,7 +15,7 @@ class AISettings(models.Model):
         ('custom', 'Custom Provider'),
     ])
     api_key = models.TextField(blank=True, default='')
-    model = models.CharField(max_length=100, default='gpt-4o-mini')
+    model = models.CharField(max_length=100, default='openai')
     temperature = models.FloatField(default=0.7)
     max_tokens = models.IntegerField(default=2048)
     is_enabled = models.BooleanField(default=True)

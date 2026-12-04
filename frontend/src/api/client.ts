@@ -30,10 +30,12 @@ api.interceptors.response.use(
         } catch {
           localStorage.removeItem('access_token');
           localStorage.removeItem('refresh_token');
-          window.location.href = '/login';
+          // Already on the login page: a redirect would reload it in a loop
+          // (and hide the "invalid credentials" message).
+          if (window.location.pathname !== '/login') window.location.href = '/login';
         }
       } else {
-        window.location.href = '/login';
+        if (window.location.pathname !== '/login') window.location.href = '/login';
       }
     }
     return Promise.reject(error);

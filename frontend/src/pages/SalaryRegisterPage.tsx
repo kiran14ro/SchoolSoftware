@@ -197,7 +197,7 @@ export default function SalaryRegisterPage() {
             ${g.total_unpaid ? `<span class="esm due">unpaid ${npr(g.total_unpaid)}</span>` : ''}
           </div>
         </div>
-        <table><thead><tr>
+        <table class="cute-table"><thead><tr>
           <th>Month</th>
           <th class="r">Basic</th><th class="r">Allow</th><th class="r">Gross</th>
           <th class="r">Deduct</th><th>Deductions</th><th class="r">Net</th><th>Status</th>
@@ -236,6 +236,12 @@ export default function SalaryRegisterPage() {
       </div>`;
 
     w.document.write(`<!doctype html><html><head><title>Salary Register ${year}</title><style>
+  .cute-table{border-collapse:separate;border-spacing:0 6px}
+  .cute-table th{background:transparent!important;border:0!important;padding:3px 6px!important;color:#fb7185;font-size:9px;letter-spacing:.08em;text-transform:uppercase}
+  .cute-table td{background:rgba(255,255,255,.92);border:1px solid rgba(251,113,133,.18);padding:3px 6px!important}
+  .cute-table tbody td:first-child{border-radius:9px 0 0 9px}
+  .cute-table tbody td:last-child{border-radius:0 9px 9px 0}
+
       *{box-sizing:border-box}
       body{
         font-family:system-ui,-apple-system,'Segoe UI',sans-serif;padding:18px;color:#1e293b;font-size:12px;
@@ -536,7 +542,7 @@ export default function SalaryRegisterPage() {
                     </div>
 
                     <div className="mt-3 max-h-96 overflow-auto rounded-[1.5rem] border border-dashed border-violet-200/80 bg-white/70 shadow-inner">
-                      <table className="w-full text-xs">
+                      <table className="cute-table w-full text-xs"><caption className="cute-caption">📋 Salary Register</caption>
                         <thead>
                           <tr className="bg-[#f3f0fe]">
                             <th className="px-3 py-2 text-left text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Month</th>

@@ -150,13 +150,13 @@ export default function TeacherLedgerModal({ employeeId, onClose, onChanged }: P
                     hint="यो staff member को अहिलेसम्म कुनै payslip generate भएको छैन।" />
                 ) : (
                   <ChalkTable className="max-h-[44vh] overflow-y-auto">
-                    <table className="w-full table-fixed text-sm">
+                    <table className="cute-table w-full table-fixed text-sm"><caption className="cute-caption">📋 Teacher Ledger Modal</caption>
                       {/* Proportional columns rather than auto-even: the month cell
                           is a two-line stack (chip + payslip no) while the money
                           cells are single lines, so an even split starves the
                           month and pads the amounts. The colgroup has to sit
                           *inside* the table - ChalkTable renders a wrapping div,
-                          so anything outside <table> is dropped by the parser. */}
+                          so anything outside <table class="cute-table"> is dropped by the parser. */}
                       <colgroup>
                         <col style={{ width: '17%' }} />
                         <col style={{ width: '13%' }} />
@@ -284,7 +284,7 @@ function AdvanceList({ advances, onAdd, onChanged }: {
   return (
     <div className="mt-3">
       <ChalkTable className="max-h-[44vh] overflow-y-auto">
-        <table className="w-full text-sm">
+        <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Teacher Ledger Modal</caption>
           <thead className="sticky top-0 z-10 bg-[#f3f0fe]">
             <tr>
               <th className={chalkTh}>Settles against</th>

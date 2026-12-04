@@ -24,7 +24,7 @@ const FREQ_LABEL: Record<string, string> = {
 };
 
 interface Form {
-  student: number;
+  students: number[];
   route: number;
   stop: number;
   vehicle: number;
@@ -36,15 +36,19 @@ interface Form {
 }
 
 const EMPTY_FORM: Form = {
-  student: 0, route: 0, stop: 0, vehicle: 0, seat_no: '',
+  students: [], route: 0, stop: 0, vehicle: 0, seat_no: '',
   effective_from: '', effective_to: '', is_active: true, remarks: '',
 };
 
 export default function TransportAllocationPage() {
   const { currentYear } = useActiveAcademicYear();
-  const [rows, setRows] = useState<TransportAllocation[]>([]);
+  // One read of the whole register. Filtering by session is done in memory so
+  // switching years is instant and the other sessions' counts stay visible.
+  const [allRows, setAllRows] = useState<TransportAllocation[]>([]);
   const [years, setYears] = useState<AcademicYear[]>([]);
   const [selectedYear, setSelectedYear] = useState<number | ''>('');
+  const [autoPicked, setAutoPicked] = useState(false);
+  const [yearNotice, setYearNotice] = useState('');
   const [routes, setRoutes] = useState<Route[]>([]);
   const [allStops, setAllStops] = useState<Stop[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
@@ -62,35 +66,66 @@ export default function TransportAllocationPage() {
   const [previewing, setPreviewing] = useState(false);
 
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
+  const [studentSearch, setStudentSearch] = useState('');
   const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
-    academicYears.list().then(r => setYears(r.data.results || [])).catch(() => setYears([]));
     transportApi.routes.list({ is_active: true }).then(r => setRoutes(r.data.results || [])).catch(() => setRoutes([]));
     transportApi.stops.list().then(r => setAllStops(r.data.results || [])).catch(() => setAllStops([]));
     transportApi.vehicles.list({ is_active: true }).then(r => setVehicles(r.data.results || [])).catch(() => setVehicles([]));
     transportApi.settings.get().then(r => setSettings(r.data)).catch(() => setSettings(null));
   }, []);
 
-  useEffect(() => {
-    if (currentYear && !selectedYear) setSelectedYear(currentYear.id);
-  }, [currentYear?.id]);
-
-  const load = useCallback(async (year: number) => {
+  const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await transportApi.allocations.list({ academic_year: year, page_size: 500 });
-      setRows(res.data.results || []);
+      // The backend scopes allocations to the active session unless an explicit
+      // academic_year is passed. Read every session so an empty current session
+      // cannot hide seats that really exist in another one.
+      const yearRes = await academicYears.list();
+      const ys: AcademicYear[] = yearRes.data.results || [];
+      setYears(ys);
+      const perYear = await Promise.all(ys.map(y =>
+        transportApi.allocations.list({ academic_year: y.id, page_size: 1000 })
+          .then(r => r.data.results || []).catch(() => [])));
+      setAllRows(perYear.flat());
     } catch {
-      setRows([]);
+      setAllRows([]);
     } finally {
       setLoading(false);
     }
   }, []);
 
+  useEffect(() => { load(); }, [load]);
+
+  // The seeded seats may live in a different session from the globally active
+  // one. Never open the register looking empty when another session has seats:
+  // pick that session once and say why in a visible notice.
   useEffect(() => {
-    if (selectedYear) load(selectedYear);
-  }, [selectedYear, load]);
+    if (autoPicked || loading || !years.length || !currentYear) return;
+    setAutoPicked(true);
+    const counts = new Map<number, number>();
+    allRows.forEach(r => counts.set(r.academic_year, (counts.get(r.academic_year) || 0) + 1));
+    const withSeats = [...counts.entries()]
+      .filter(([id, n]) => n > 0 && years.some(y => y.id === id))
+      .sort((a, b) => b[0] - a[0]);
+    if (!counts.get(currentYear.id) && withSeats.length) {
+      const [yearId, count] = withSeats[0];
+      const year = years.find(y => y.id === yearId);
+      setSelectedYear(yearId);
+      setYearNotice(`No seats are allotted in ${currentYear.name}. Showing ${year?.name || yearId} instead — ${count} seat${count === 1 ? '' : 's'} are recorded there.`);
+    } else {
+      setSelectedYear(currentYear.id);
+    }
+  }, [autoPicked, loading, years, currentYear, allRows]);
+
+  const rows = useMemo(
+    () => allRows.filter(r => !selectedYear || r.academic_year === selectedYear),
+    [allRows, selectedYear]);
+
+  const yearCounts = useMemo(() => years.map(y => ({
+    id: y.id, name: y.name, count: allRows.filter(r => r.academic_year === y.id).length,
+  })), [years, allRows]);
 
   // The picker holds every student in the session, so a name typed into the form
   // finds someone without a second request.
@@ -140,17 +175,18 @@ export default function TransportAllocationPage() {
   }, [selectedYear]);
 
   useEffect(() => {
-    if (showForm) refreshPreview(form.route, form.stop, form.student);
-  }, [form.route, form.stop, form.student, showForm, refreshPreview]);
+    if (showForm) refreshPreview(form.route, form.stop, form.students[0] || 0);
+  }, [form.route, form.stop, form.students, showForm, refreshPreview]);
 
   const openCreate = () => {
     setForm({ ...EMPTY_FORM });
+    setStudentSearch('');
     setEditId(0); setErrors({}); setPreview(null); setShowForm(true);
   };
 
   const openEdit = (row: TransportAllocation) => {
     setForm({
-      student: row.student,
+      students: [row.student],
       route: row.route,
       stop: row.stop || 0,
       vehicle: row.vehicle || 0,
@@ -165,7 +201,7 @@ export default function TransportAllocationPage() {
 
   const validate = (): boolean => {
     const e: Record<string, string> = {};
-    if (!form.student) e.student = 'Choose a student';
+    if (!form.students || form.students.length === 0) e.students = 'Choose at least one student';
     if (!form.route) e.route = 'Choose a route';
     if (form.effective_from && form.effective_to && form.effective_to < form.effective_from) {
       e.effective_to = 'The end date cannot be before the start date';
@@ -178,8 +214,7 @@ export default function TransportAllocationPage() {
     if (!validate() || !selectedYear) return;
     setSaving(true);
     try {
-      const payload: Record<string, any> = {
-        student: form.student,
+      const basePayload: Record<string, any> = {
         route: form.route,
         // A blank stop means the whole route, so 0 is a real answer here and is
         // sent as null rather than dropped.
@@ -193,20 +228,31 @@ export default function TransportAllocationPage() {
         remarks: form.remarks,
       };
 
-      if (editId) await transportApi.allocations.update(editId, payload);
-      else await transportApi.allocations.create(payload);
-
-      // The student's own form carries a bus-holder flag; keeping it in step
-      // means the fee engine's eligibility gate and this seat agree.
-      if (form.student) {
-        try {
-          await studentsApi.update(form.student, { is_bus_holder: form.is_active });
-        } catch { /* the seat is the record of truth; the flag is a convenience */ }
+      if (editId) {
+        await transportApi.allocations.update(editId, { ...basePayload, student: form.students[0] });
+      } else {
+        let ok = 0;
+        let failed = 0;
+        for (const sid of form.students) {
+          try {
+            await transportApi.allocations.create({ ...basePayload, student: sid });
+            ok++;
+            // keep the bus-holder flag in step
+            try { await studentsApi.update(sid, { is_bus_holder: form.is_active }); } catch { /* convenience */ }
+          } catch (e) {
+            failed++;
+          }
+        }
+        if (failed > 0) {
+          toast.error(`${ok} allotted, ${failed} failed`);
+        } else {
+          toast.success(`${ok} seat${ok === 1 ? '' : 's'} allotted 🎉`);
+        }
       }
 
-      toast.success(editId ? 'Seat updated 🎉' : 'Seat allotted 🎉');
+      if (editId) toast.success('Seat updated 🎉');
       setShowForm(false);
-      load(selectedYear);
+      load();
     } catch (err: any) {
       const data = err?.response?.data;
       if (data) {
@@ -230,7 +276,7 @@ export default function TransportAllocationPage() {
       await transportApi.allocations.delete(deleteTarget.id);
       toast.success('Seat released 🗑️');
       setDeleteTarget(null);
-      load(selectedYear);
+      load();
     } catch (err: any) {
       toast.error(err?.response?.data?.detail || 'Could not release the seat');
     } finally {
@@ -257,11 +303,11 @@ export default function TransportAllocationPage() {
         badge={{ emoji: '📆', value: yearName, label: 'Session' }} />
 
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
-        <StatCard dense theme={theme} emoji="💺" label="Seats Allotted" value={rows.length} tint="bg-sky-400" />
-        <StatCard dense theme={theme} emoji="💚" label="Active" value={activeRows.length} tint="bg-emerald-400" />
-        <StatCard dense theme={theme} emoji="🛣️" label="Routes" value={routes.length} tint="bg-violet-400" />
-        <StatCard dense theme={theme} emoji="📍" label="Pickup Points" value={allStops.length} tint="bg-indigo-400" />
-        <StatCard dense theme={theme} emoji="🚌" label="Buses" value={vehicles.length} tint="bg-amber-400" />
+        <StatCard dense theme={theme} emoji="💺" label="Seats Allotted" value={rows.length} tint="bg-sky-400" hint={yearName} />
+        <StatCard dense theme={theme} emoji="💚" label="Active" value={activeRows.length} tint="bg-emerald-400" hint={`in ${yearName}`} />
+        <StatCard dense theme={theme} emoji="🛣️" label="Routes" value={routes.length} tint="bg-violet-400" hint="fleet-wide" />
+        <StatCard dense theme={theme} emoji="📍" label="Pickup Points" value={allStops.length} tint="bg-indigo-400" hint="fleet-wide" />
+        <StatCard dense theme={theme} emoji="🚌" label="Buses" value={vehicles.length} tint="bg-amber-400" hint="fleet-wide" />
       </div>
 
       <Panel>
@@ -288,7 +334,23 @@ export default function TransportAllocationPage() {
       {settings?.fare_mode === 'distance' && (
         <NoticeBar tone="sky" emoji="📏">
           This school prices fares by distance. The pickup point's distance decides the
-          band, so make sure every stop has one set on the Route page.
+          band, so set each pickup point's distance in Transport → Routes &amp; Stops → Stops.
+        </NoticeBar>
+      )}
+
+      {yearNotice && <NoticeBar tone="sky" emoji="📆">{yearNotice}</NoticeBar>}
+      {!loading && selectedYear && rows.length === 0 && yearCounts.some(c => c.count > 0 && c.id !== selectedYear) && (
+        <NoticeBar tone="amber" emoji="💺">
+          No seats in {yearName}. Seats exist in{' '}
+          {yearCounts.filter(c => c.count > 0 && c.id !== selectedYear).map((c, i) => (
+            <span key={c.id}>
+              {i > 0 && ' · '}
+              <button type="button" onClick={() => { setSelectedYear(c.id); setYearNotice(''); }}
+                className="font-bold text-amber-700 underline hover:text-amber-900">
+                {c.name} ({c.count}) →
+              </button>
+            </span>
+          ))}
         </NoticeBar>
       )}
 
@@ -312,7 +374,7 @@ export default function TransportAllocationPage() {
             hint="Try another search term." />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Student Transport Allocation</caption>
               <thead className="border-b border-slate-100 bg-slate-50/60">
                 <tr>
                   <Th>Student</Th><Th>Route</Th>
@@ -364,11 +426,63 @@ export default function TransportAllocationPage() {
         }>
         <div className="space-y-3">
           <div>
-            <label className="text-[11px] font-extrabold text-slate-400 uppercase tracking-wider">Student</label>
-            <SearchableSelect className={`${inp} ${errors.student ? 'border-rose-300' : ''}`}
-              value={form.student || 0} onChange={v => setField('student', v || 0)}
-              options={[{ value: 0, label: 'Select student' },
-                ...studentList.map(s => ({ value: s.id, label: `${s.full_name} (${s.admission_no})` }))]} />
+            <label className="text-[11px] font-extrabold text-slate-400 uppercase tracking-wider">
+              Student{editId ? '' : 's'} {editId ? '' : `(${form.students.length} selected)`}
+            </label>
+            {editId ? (
+              <SearchableSelect className={`${inp} ${errors.students ? 'border-rose-300' : ''}`}
+                value={form.students[0] || 0} onChange={v => setField('students', v ? [v] : [])}
+                options={[{ value: 0, label: 'Select student' },
+                  ...studentList.map(s => ({ value: s.id, label: `${s.full_name} (${s.admission_no})` }))]} />
+            ) : (
+              <div className={`border rounded-xl ${errors.students ? 'border-rose-300' : 'border-slate-200'} bg-white`}>
+                <div className="p-2 border-b border-slate-100">
+                  <input type="text" placeholder="Search students…"
+                    value={studentSearch}
+                    onChange={e => setStudentSearch(e.target.value)}
+                    className="w-full px-2 py-1.5 text-xs rounded-lg border border-slate-200 outline-none focus:ring-2 focus:ring-sky-400/40" />
+                </div>
+                <div className="max-h-48 overflow-y-auto p-2 space-y-1">
+                  {studentList
+                    .filter(s => {
+                      if (!studentSearch.trim()) return true;
+                      const q = studentSearch.toLowerCase();
+                      return s.full_name.toLowerCase().includes(q) || (s.admission_no || '').toLowerCase().includes(q);
+                    })
+                    .map(s => {
+                      const checked = form.students.includes(s.id);
+                      return (
+                        <label key={s.id} className="flex items-center gap-2 px-2 py-1 rounded-lg hover:bg-sky-50 cursor-pointer text-xs">
+                          <input type="checkbox" checked={checked}
+                            onChange={() => {
+                              setForm(f => ({
+                                ...f,
+                                students: checked
+                                  ? f.students.filter((x: number) => x !== s.id)
+                                  : [...f.students, s.id],
+                              }));
+                              setErrors(e => ({ ...e, students: '' }));
+                            }}
+                            className="w-3.5 h-3.5 accent-sky-500" />
+                          <span className="font-medium text-slate-700">{s.full_name}</span>
+                          <span className="text-slate-400">({s.admission_no})</span>
+                        </label>
+                      );
+                    })}
+                </div>
+                <div className="px-2 py-1.5 border-t border-slate-100 flex items-center justify-between text-[10px] text-slate-400">
+                  <button type="button" className="font-bold text-sky-600 hover:underline"
+                    onClick={() => setForm(f => ({ ...f, students: studentList.map(s => s.id) }))}>
+                    Select all
+                  </button>
+                  <button type="button" className="font-bold text-slate-500 hover:underline"
+                    onClick={() => setForm(f => ({ ...f, students: [] }))}>
+                    Clear
+                  </button>
+                </div>
+              </div>
+            )}
+            {errors.students && <p className="text-[10px] text-rose-500 mt-1 font-semibold">⚠️ {errors.students}</p>}
             {errors.student && <p className="text-[10px] text-rose-500 mt-1 font-semibold">⚠️ {errors.student}</p>}
           </div>
 
@@ -441,7 +555,7 @@ export default function TransportAllocationPage() {
               <p className="text-xs font-extrabold text-emerald-700 font-heading">💵 FARE THIS STUDENT WILL PAY</p>
               {previewing && <span className="text-[10px] text-emerald-600 animate-pulse">calculating…</span>}
             </div>
-            {!form.student || !form.route ? (
+            {!form.students || form.students.length === 0 || !form.route ? (
               <p className="text-[11px] text-slate-400">Choose a student and route to see the fare.</p>
             ) : preview?.fare ? (
               <>

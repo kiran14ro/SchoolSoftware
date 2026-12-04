@@ -1,8 +1,9 @@
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
 from django.db.models import Sum, Q, F, DecimalField, Count, Max, Value
-from django.db.models.functions import Coalesce
+from django.db.models.functions import Coalesce, Concat, Substr
 from django.db.models import Subquery, OuterRef
 from datetime import datetime
 from decimal import Decimal
@@ -20,11 +21,22 @@ from apps.accounting.models import ChartOfAccount, BankAccount
 CLASS_SORT_ORDER = ['PG','Nursery','LKG','UKG','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten']
 
 
+def _int_param(request, key):
+    """Return an ID query param as int, or 400 instead of a raw ValueError 500."""
+    raw = request.query_params.get(key)
+    if raw is None or raw == '':
+        return None
+    try:
+        return int(raw)
+    except (TypeError, ValueError):
+        raise ValidationError({key: 'Must be a numeric ID.'})
+
+
 class OutstandingReportView(APIView):
     def get(self, request):
-        academic_year_id = request.query_params.get('academic_year')
-        class_room_id = request.query_params.get('class_room')
-        student_id = request.query_params.get('student_id')
+        academic_year_id = _int_param(request, 'academic_year')
+        class_room_id = _int_param(request, 'class_room')
+        student_id = _int_param(request, 'student_id')
         section = request.query_params.get('section')
         all_sessions = request.query_params.get('all_sessions') in ('1', 'true', 'True')
 
@@ -118,8 +130,8 @@ class OutstandingReportView(APIView):
 
     @action(detail=False, methods=['get'])
     def student_fees_detail(self, request):
-        academic_year_id = request.query_params.get('academic_year')
-        class_room_id = request.query_params.get('class_room')
+        academic_year_id = _int_param(request, 'academic_year')
+        class_room_id = _int_param(request, 'class_room')
 
         invoices = Invoice.objects.select_related('student', 'student__current_class')
 
@@ -172,10 +184,10 @@ CLASS_SORT_ORDER = ['PG','Nursery','LKG','UKG','One','Two','Three','Four','Five'
 
 class PartialPaymentsView(APIView):
     def get(self, request):
-        class_room_id = request.query_params.get('class_room')
-        student_id = request.query_params.get('student_id')
+        class_room_id = _int_param(request, 'class_room')
+        student_id = _int_param(request, 'student_id')
         section = request.query_params.get('section')
-        academic_year_id = request.query_params.get('academic_year')
+        academic_year_id = _int_param(request, 'academic_year')
         month = (request.query_params.get('month') or '').strip()
 
         invoices = Invoice.objects.exclude(
@@ -254,8 +266,8 @@ class PartialPaymentsView(APIView):
 
 class CollectionSummaryView(APIView):
     def get(self, request):
-        academic_year_id = request.query_params.get('academic_year')
-        student_id = request.query_params.get('student_id')
+        academic_year_id = _int_param(request, 'academic_year')
+        student_id = _int_param(request, 'student_id')
 
         invoices = Invoice.objects.select_related('student', 'student__current_class').prefetch_related('items__fee_head')
 
@@ -292,10 +304,19 @@ class CollectionSummaryView(APIView):
             'items__fee_head__name'
         ).annotate(
             total=Coalesce(Sum('items__amount'), Decimal('0'), output_field=DecimalField()),
+            collected=Coalesce(Sum('items__amount_paid'), Decimal('0'), output_field=DecimalField()),
+            discount=Coalesce(Sum('items__discount'), Decimal('0'), output_field=DecimalField()),
+            fine=Coalesce(Sum('items__fine'), Decimal('0'), output_field=DecimalField()),
             count=Count('items__id'),
         ).order_by('-total')
 
-        monthly_summary = invoices.values('student_id', 'academic_year_id').annotate(
+        # Legacy key kept for compatibility.
+        monthly_summary = invoices.values(
+            'student_id', 'academic_year_id',
+            'student__admission_no', 'student__current_class__name',
+            'academic_year__name',
+        ).annotate(
+            student_name=Concat('student__first_name', Value(' '), 'student__last_name'),
             total_amount=Coalesce(Sum('items__amount'), Decimal('0'), output_field=DecimalField()),
             total_discount=Coalesce(Sum('items__discount'), Decimal('0'), output_field=DecimalField()),
             total_fine=Coalesce(Sum('items__fine'), Decimal('0'), output_field=DecimalField()),
@@ -303,6 +324,42 @@ class CollectionSummaryView(APIView):
         ).annotate(
             total_due=F('total_amount') - F('total_discount') + F('total_fine') - F('total_collected')
         )
+
+        payments = Payment.objects.filter(is_reversed=False, hidden=False)
+        if academic_year_id:
+            payments = payments.filter(academic_year_id=academic_year_id)
+        elif request.academic_year:
+            payments = payments.filter(academic_year=request.academic_year)
+        else:
+            payments = payments.none()
+        if student_id:
+            payments = payments.filter(student_id=student_id)
+
+        monthly_collection = payments.annotate(
+            month_bs=Substr('date_bs', 1, 7)
+        ).values('month_bs').annotate(
+            receipt_count=Count('id', distinct=True),
+            student_count=Count('student_id', distinct=True),
+            total_amount=Coalesce(Sum('amount'), Decimal('0'), output_field=DecimalField()),
+            total_discount=Coalesce(Sum('discount'), Decimal('0'), output_field=DecimalField()),
+            total_fine=Coalesce(Sum('fine'), Decimal('0'), output_field=DecimalField()),
+            total_advance=Coalesce(Sum('advance'), Decimal('0'), output_field=DecimalField()),
+            cash_amount=Coalesce(Sum('amount', filter=Q(payment_mode='cash')), Decimal('0'), output_field=DecimalField()),
+            digital_amount=Coalesce(Sum('amount', filter=~Q(payment_mode='cash')), Decimal('0'), output_field=DecimalField()),
+        ).order_by('-month_bs')
+
+        yearly_collection = payments.annotate(
+            year_bs=Substr('date_bs', 1, 4)
+        ).values('year_bs', 'academic_year_id', 'academic_year__name').annotate(
+            receipt_count=Count('id', distinct=True),
+            student_count=Count('student_id', distinct=True),
+            total_amount=Coalesce(Sum('amount'), Decimal('0'), output_field=DecimalField()),
+            total_discount=Coalesce(Sum('discount'), Decimal('0'), output_field=DecimalField()),
+            total_fine=Coalesce(Sum('fine'), Decimal('0'), output_field=DecimalField()),
+            total_advance=Coalesce(Sum('advance'), Decimal('0'), output_field=DecimalField()),
+            cash_amount=Coalesce(Sum('amount', filter=Q(payment_mode='cash')), Decimal('0'), output_field=DecimalField()),
+            digital_amount=Coalesce(Sum('amount', filter=~Q(payment_mode='cash')), Decimal('0'), output_field=DecimalField()),
+        ).order_by('-year_bs', '-academic_year_id')
 
         monthwise_fee_summary = []
         
@@ -356,6 +413,8 @@ class CollectionSummaryView(APIView):
             'by_class': list(by_class),
             'by_fee_head': list(by_fee_head),
             'monthly_summary': list(monthly_summary),
+            'monthly_collection': list(monthly_collection),
+            'yearly_collection': list(yearly_collection),
             'monthwise_fee_summary': monthwise_fee_summary,
         })
 
@@ -497,6 +556,87 @@ class DashboardView(APIView):
             total=Coalesce(Sum('amount'), Decimal('0'), output_field=DecimalField())
         )['total']
 
+        # Invoice status breakdown
+        inv_status = invoices.values('status').annotate(c=Count('id'))
+        invoice_status_counts = {r['status']: r['c'] for r in inv_status}
+        total_invoices = sum(invoice_status_counts.values())
+
+        # Gender/class breakdown
+        student_qs = Student.objects.filter(is_active=True)
+        if current_year:
+            student_qs = student_qs.filter(academic_year=current_year)
+        gender_counts = {
+            'male': student_qs.filter(gender='M').count(),
+            'female': student_qs.filter(gender='F').count(),
+            'other': student_qs.exclude(gender__in=['M','F']).count(),
+        }
+        class_breakdown = list(
+            student_qs.values('current_class__name').annotate(
+                total=Count('id'),
+                male=Count('id', filter=Q(gender='M')),
+                female=Count('id', filter=Q(gender='F')),
+            ).order_by('current_class__order', 'current_class__name')
+        )
+        class_breakdown = [{
+            'name': r['current_class__name'] or 'Unassigned',
+            'total': r['total'], 'male': r['male'], 'female': r['female']
+        } for r in class_breakdown]
+
+        # Expense categories
+        exp_cat_qs = Expense.objects.all()
+        if current_year:
+            exp_cat_qs = exp_cat_qs.filter(academic_year=current_year)
+        expense_categories = list(exp_cat_qs.values('category').annotate(
+            total=Coalesce(Sum('amount'), Decimal('0'), output_field=DecimalField()),
+            count=Count('id')
+        ).order_by('-total')[:8])
+        expense_categories = [{'name': e['category'] or 'Other', 'amount': Decimal(e['total']), 'count': e['count']} for e in expense_categories]
+
+        # Payment modes
+        pay_mode_qs = Payment.objects.filter(is_reversed=False)
+        if current_year:
+            pay_mode_qs = pay_mode_qs.filter(academic_year=current_year)
+        payment_modes = list(pay_mode_qs.values('payment_mode').annotate(
+            total=Coalesce(Sum('amount'), Decimal('0'), output_field=DecimalField()),
+            count=Count('id')
+        ).order_by('-total'))
+        payment_modes = [{'name': p['payment_mode'] or 'Cash', 'amount': Decimal(p['total']), 'count': p['count']} for p in payment_modes]
+
+        # Recent expenses
+        recent_exp_qs = Expense.objects.all()
+        if current_year:
+            recent_exp_qs = recent_exp_qs.filter(academic_year=current_year)
+        recent_expenses = [{
+            'id': e.id, 'title': e.title, 'amount': Decimal(e.amount or 0),
+            'date': str(e.date), 'category': e.category or 'Other', 'payment_mode': e.payment_mode,
+        } for e in recent_exp_qs.order_by('-date', '-id')[:8]]
+
+        # Payroll summary
+        paid_payslips = Payslip.objects.filter(status='Paid')
+        payroll_summary = {
+            'paid_count': paid_payslips.count(),
+            'paid_net': Decimal(paid_payslips.aggregate(t=Coalesce(Sum('net_pay'), Decimal('0'), output_field=DecimalField()))['t']),
+            'this_month_count': paid_payslips.filter(year=today.year, month=today.month).count(),
+            'this_month_net': Decimal(paid_payslips.filter(year=today.year, month=today.month).aggregate(t=Coalesce(Sum('net_pay'), Decimal('0'), output_field=DecimalField()))['t']),
+        }
+        active_structures = SalaryStructure.objects.filter(is_active=True)
+        payroll_summary['monthly_liability'] = Decimal(active_structures.aggregate(t=Coalesce(Sum('net_salary'), Decimal('0'), output_field=DecimalField()))['t'])
+
+        # Top due invoices/students
+        top_due = []
+        for inv in invoices.exclude(status='paid').select_related('student','student__current_class').annotate(
+            gross=Coalesce(Sum('items__amount'), Value(0), output_field=DecimalField())
+        ).order_by('-gross')[:30]:
+            bal = Decimal(inv.gross or 0) - Decimal(inv.amount_paid or 0)
+            if bal > 0:
+                top_due.append({
+                    'student': inv.student.full_name if inv.student else '',
+                    'admission': inv.student.admission_no if inv.student else '',
+                    'class': inv.student.current_class.name if inv.student and inv.student.current_class else '',
+                    'due': bal, 'status': inv.status,
+                })
+        top_due = sorted(top_due, key=lambda x: x['due'], reverse=True)[:8]
+
         return Response({
             'total_students': total_students,
             'today_attendance': today_attendance,
@@ -511,6 +651,15 @@ class DashboardView(APIView):
             'income_expense_data': income_expense_data,
             'cash_balance': cash_balance,
             'bank_balance': Decimal(bank_balance),
+            'invoice_status_counts': invoice_status_counts,
+            'total_invoices': total_invoices,
+            'gender_counts': gender_counts,
+            'class_breakdown': class_breakdown,
+            'expense_categories': expense_categories,
+            'payment_modes': payment_modes,
+            'recent_expenses': recent_expenses,
+            'payroll_summary': payroll_summary,
+            'top_due_students': top_due,
         })
 
 
@@ -742,10 +891,10 @@ class AccountantDashboardView(APIView):
 
 class CarryForwardDuesReportView(APIView):
     def get(self, request):
-        to_academic_year_id = request.query_params.get('to_academic_year')
-        from_academic_year_id = request.query_params.get('from_academic_year')
-        student_id = request.query_params.get('student_id')
-        class_room_id = request.query_params.get('class_room')
+        to_academic_year_id = _int_param(request, 'to_academic_year')
+        from_academic_year_id = _int_param(request, 'from_academic_year')
+        student_id = _int_param(request, 'student_id')
+        class_room_id = _int_param(request, 'class_room')
 
         qs = CarryForwardDue.objects.select_related(
             'student', 'student__current_class', 'fee_head',
@@ -799,9 +948,9 @@ class CarryForwardDuesReportView(APIView):
 class AppliedFinesView(APIView):
     """Report showing all students with fines applied on their invoices."""
     def get(self, request):
-        academic_year_id = request.query_params.get('academic_year')
-        class_room_id = request.query_params.get('class_room')
-        student_id = request.query_params.get('student_id')
+        academic_year_id = _int_param(request, 'academic_year')
+        class_room_id = _int_param(request, 'class_room')
+        student_id = _int_param(request, 'student_id')
         section = request.query_params.get('section')
         month = (request.query_params.get('month') or '').strip()
 
@@ -838,6 +987,8 @@ class AppliedFinesView(APIView):
             'academic_year_name': '',
             'items': [],
             'total_fine': Decimal('0.00'),
+            'total_waived': Decimal('0.00'),
+            'total_net': Decimal('0.00'),
         })
 
         for item in items_qs:
@@ -853,15 +1004,21 @@ class AppliedFinesView(APIView):
                 student_fines[sid]['academic_year_name'] = inv.academic_year.name if inv.academic_year else ''
 
             fine_amount = Decimal(item.fine or 0)
+            waived_amount = Decimal(item.fine_waived or 0)
             student_fines[sid]['items'].append({
                 'invoice_id': inv.id,
                 'invoice_no': inv.invoice_no,
+                'invoice_status': inv.status,
                 'fee_head': item.fee_head.name if item.fee_head else '',
                 'month': item.month,
                 'fine': fine_amount,
+                'fine_waived': waived_amount,
+                'net': fine_amount - waived_amount,
                 'fine_paid': Decimal(item.amount_paid or 0),  # amount_paid on the item
             })
             student_fines[sid]['total_fine'] += fine_amount
+            student_fines[sid]['total_waived'] += waived_amount
+            student_fines[sid]['total_net'] += fine_amount - waived_amount
 
         # Filter by section
         if section:
@@ -880,12 +1037,16 @@ class AppliedFinesView(APIView):
         sections = sorted(set(r['section_name'] for r in result if r['section_name']))
 
         total_fine = sum(r['total_fine'] for r in result)
+        total_waived = sum(r['total_waived'] for r in result)
 
         return Response({
             'results': result,
             'summary': {
                 'total_students': len(result),
                 'total_fine': total_fine,
+                'total_waived': total_waived,
+                'total_net': total_fine - total_waived,
+                'total_entries': sum(len(r['items']) for r in result),
             },
             'sections': sections,
         })
@@ -894,7 +1055,7 @@ class AppliedFinesView(APIView):
 class AppliedFinesSummaryView(APIView):
     """Summary of fines by fee head."""
     def get(self, request):
-        academic_year_id = request.query_params.get('academic_year')
+        academic_year_id = _int_param(request, 'academic_year')
         month = (request.query_params.get('month') or '').strip()
 
         items_qs = InvoiceItem.objects.filter(fine__gt=0).select_related('fee_head', 'invoice__academic_year')
@@ -923,4 +1084,281 @@ class AppliedFinesSummaryView(APIView):
         return Response({
             'by_fee_head': list(by_fee_head),
             'by_month': list(by_month),
+        })
+
+
+class YearlyCollectionReportView(APIView):
+    """Year-wise collection summary and student-wise drill-down from live payments."""
+
+    def get(self, request):
+        academic_year_id = _int_param(request, 'academic_year')
+        year_bs = (request.query_params.get('year_bs') or '').strip()
+        search = (request.query_params.get('search') or '').strip()
+        class_room_id = _int_param(request, 'class_room')
+        section_id = _int_param(request, 'section')
+        student_id = _int_param(request, 'student_id')
+
+        payments = Payment.objects.filter(is_reversed=False, hidden=False)
+        if academic_year_id:
+            payments = payments.filter(academic_year_id=academic_year_id)
+        if student_id:
+            payments = payments.filter(student_id=student_id)
+        if class_room_id:
+            payments = payments.filter(student__current_class_id=class_room_id)
+        if section_id:
+            payments = payments.filter(student__section_id=section_id)
+        if year_bs:
+            payments = payments.filter(date_bs__startswith=str(year_bs)[:4])
+
+        if search:
+            payments = payments.filter(
+                Q(student__first_name__icontains=search) |
+                Q(student__last_name__icontains=search) |
+                Q(student__middle_name__icontains=search) |
+                Q(student__admission_no__icontains=search) |
+                Q(payment_no__icontains=search) |
+                Q(receipt_no__icontains=search)
+            )
+
+        base = payments.annotate(year_bs_val=Substr('date_bs', 1, 4))
+
+        yearly_summary = base.values('year_bs_val', 'academic_year_id', 'academic_year__name').annotate(
+            year_bs=F('year_bs_val'),
+            receipt_count=Count('id'),
+            student_count=Count('student_id', distinct=True),
+            total_amount=Coalesce(Sum('amount'), Decimal('0.00'), output_field=DecimalField()),
+            total_discount=Coalesce(Sum('discount'), Decimal('0.00'), output_field=DecimalField()),
+            total_fine=Coalesce(Sum('fine'), Decimal('0.00'), output_field=DecimalField()),
+            total_advance=Coalesce(Sum('advance'), Decimal('0.00'), output_field=DecimalField()),
+            cash_amount=Coalesce(Sum('amount', filter=Q(payment_mode='cash')), Decimal('0.00'), output_field=DecimalField()),
+            digital_amount=Coalesce(Sum('amount', filter=~Q(payment_mode='cash')), Decimal('0.00'), output_field=DecimalField()),
+        ).order_by('-year_bs_val', 'academic_year__name')
+
+        yearly_rows = []
+        for row in yearly_summary:
+            item = dict(row)
+            item.pop('year_bs_val', None)
+            yearly_rows.append(item)
+
+        student_rows = base.values(
+            'year_bs_val', 'student_id', 'student__admission_no',
+            'student__first_name', 'student__middle_name', 'student__last_name',
+            'student__current_class__name', 'student__section__name',
+            'academic_year_id', 'academic_year__name',
+        ).annotate(
+            year_bs=F('year_bs_val'),
+            receipt_count=Count('id'),
+            total_amount=Coalesce(Sum('amount'), Decimal('0.00'), output_field=DecimalField()),
+            total_discount=Coalesce(Sum('discount'), Decimal('0.00'), output_field=DecimalField()),
+            total_fine=Coalesce(Sum('fine'), Decimal('0.00'), output_field=DecimalField()),
+            total_advance=Coalesce(Sum('advance'), Decimal('0.00'), output_field=DecimalField()),
+            cash_amount=Coalesce(Sum('amount', filter=Q(payment_mode='cash')), Decimal('0.00'), output_field=DecimalField()),
+            digital_amount=Coalesce(Sum('amount', filter=~Q(payment_mode='cash')), Decimal('0.00'), output_field=DecimalField()),
+            last_payment_bs=Max('date_bs'),
+        ).order_by('-year_bs_val', 'student__current_class__name', 'student__first_name', 'student__last_name')
+
+        students = []
+        for row in student_rows:
+            item = dict(row)
+            item.pop('year_bs_val', None)
+            first = (item.pop('student__first_name', '') or '').strip()
+            middle = (item.pop('student__middle_name', '') or '').strip()
+            last = (item.pop('student__last_name', '') or '').strip()
+            item['student_name'] = ' '.join([p for p in [first, middle, last] if p])
+            item['class_name'] = item.pop('student__current_class__name', '') or ''
+            item['section_name'] = item.pop('student__section__name', '') or ''
+            students.append(item)
+
+        summary = base.aggregate(
+            receipt_count=Count('id'),
+            student_count=Count('student_id', distinct=True),
+            total_amount=Coalesce(Sum('amount'), Decimal('0.00'), output_field=DecimalField()),
+            total_discount=Coalesce(Sum('discount'), Decimal('0.00'), output_field=DecimalField()),
+            total_fine=Coalesce(Sum('fine'), Decimal('0.00'), output_field=DecimalField()),
+            cash_amount=Coalesce(Sum('amount', filter=Q(payment_mode='cash')), Decimal('0.00'), output_field=DecimalField()),
+            digital_amount=Coalesce(Sum('amount', filter=~Q(payment_mode='cash')), Decimal('0.00'), output_field=DecimalField()),
+        )
+
+        return Response({
+            'summary': summary,
+            'yearly_summary': yearly_rows,
+            'students': students,
+        })
+
+
+class ClassWiseCollectionReportView(APIView):
+    """Class-wise collection report from live payments, with invoice due context."""
+
+    def get(self, request):
+        academic_year_id = _int_param(request, 'academic_year')
+        class_room_id = _int_param(request, 'class_room')
+        date_from = (request.query_params.get('date_from') or request.query_params.get('from_date') or '').strip()
+        date_to = (request.query_params.get('date_to') or request.query_params.get('to_date') or '').strip()
+        search = (request.query_params.get('search') or '').strip()
+
+        payments = Payment.objects.filter(is_reversed=False, hidden=False)
+        if academic_year_id:
+            payments = payments.filter(academic_year_id=academic_year_id)
+        if class_room_id:
+            payments = payments.filter(student__current_class_id=class_room_id)
+        if date_from:
+            payments = payments.filter(date__gte=date_from[:10])
+        if date_to:
+            payments = payments.filter(date__lte=date_to[:10])
+        if search:
+            payments = payments.filter(
+                Q(student__current_class__name__icontains=search) |
+                Q(student__section__name__icontains=search)
+            )
+
+        payment_rows = payments.values(
+            'student__current_class_id', 'student__current_class__name'
+        ).annotate(
+            class_id=F('student__current_class_id'),
+            class_name=F('student__current_class__name'),
+            receipt_count=Count('id'),
+            student_count=Count('student_id', distinct=True),
+            total_collected=Coalesce(Sum('amount'), Decimal('0.00'), output_field=DecimalField()),
+            total_discount=Coalesce(Sum('discount'), Decimal('0.00'), output_field=DecimalField()),
+            total_fine=Coalesce(Sum('fine'), Decimal('0.00'), output_field=DecimalField()),
+            cash_amount=Coalesce(Sum('amount', filter=Q(payment_mode='cash')), Decimal('0.00'), output_field=DecimalField()),
+            digital_amount=Coalesce(Sum('amount', filter=~Q(payment_mode='cash')), Decimal('0.00'), output_field=DecimalField()),
+        ).order_by('student__current_class__name')
+
+        by_class = {}
+        for row in payment_rows:
+            item = dict(row)
+            item.pop('student__current_class_id', None)
+            item.pop('student__current_class__name', None)
+            item['class_name'] = item.get('class_name') or 'Unassigned'
+            item['total_due'] = Decimal('0.00')
+            item['total_invoice'] = Decimal('0.00')
+            key = item.get('class_id') or f"unassigned-{item['class_name']}"
+            by_class[key] = item
+
+        invoices = Invoice.objects.all()
+        if academic_year_id:
+            invoices = invoices.filter(academic_year_id=academic_year_id)
+        if class_room_id:
+            invoices = invoices.filter(student__current_class_id=class_room_id)
+        invoice_rows = invoices.values('student__current_class_id', 'student__current_class__name').annotate(
+            total_invoice=Coalesce(Sum('items__amount'), Decimal('0.00'), output_field=DecimalField()),
+            total_paid_invoice=Coalesce(Sum('amount_paid'), Decimal('0.00'), output_field=DecimalField()),
+        )
+        for row in invoice_rows:
+            class_id = row.get('student__current_class_id')
+            name = row.get('student__current_class__name') or 'Unassigned'
+            key = class_id or f"unassigned-{name}"
+            if key not in by_class:
+                by_class[key] = {
+                    'class_id': class_id,
+                    'class_name': name,
+                    'receipt_count': 0,
+                    'student_count': 0,
+                    'total_collected': Decimal('0.00'),
+                    'total_discount': Decimal('0.00'),
+                    'total_fine': Decimal('0.00'),
+                    'cash_amount': Decimal('0.00'),
+                    'digital_amount': Decimal('0.00'),
+                }
+            total_invoice = row.get('total_invoice') or Decimal('0.00')
+            total_paid_invoice = row.get('total_paid_invoice') or Decimal('0.00')
+            due = total_invoice - total_paid_invoice
+            by_class[key]['total_invoice'] = total_invoice
+            by_class[key]['total_due'] = due if due > 0 else Decimal('0.00')
+
+        rows = list(by_class.values())
+        if search:
+            s = search.lower()
+            rows = [r for r in rows if s in str(r.get('class_name', '')).lower()]
+        rows.sort(key=lambda r: (str(r.get('class_name') or ''),))
+
+        summary = {
+            'class_count': len(rows),
+            'receipt_count': sum(int(r.get('receipt_count') or 0) for r in rows),
+            'student_count': sum(int(r.get('student_count') or 0) for r in rows),
+            'total_collected': sum((r.get('total_collected') or Decimal('0.00')) for r in rows),
+            'cash_amount': sum((r.get('cash_amount') or Decimal('0.00')) for r in rows),
+            'digital_amount': sum((r.get('digital_amount') or Decimal('0.00')) for r in rows),
+            'total_due': sum((r.get('total_due') or Decimal('0.00')) for r in rows),
+        }
+
+        return Response({'summary': summary, 'rows': rows})
+
+
+class RefundReportView(APIView):
+    """Refund history: real Refund records plus reversed fee receipts.
+
+    Reversing a receipt is the most common way a refund is recorded, so the
+    report must include both sources; otherwise "Refund Report" either shows
+    ordinary payments (wrong) or an empty list (misses real refunds).
+    """
+
+    def get(self, request):
+        academic_year_id = _int_param(request, 'academic_year')
+        class_room_id = _int_param(request, 'class_room')
+
+        refunds = Refund.objects.select_related(
+            'invoice__student__current_class', 'invoice__academic_year', 'payment'
+        ).all()
+        reversed_payments = Payment.objects.filter(is_reversed=True).select_related(
+            'student__current_class', 'academic_year'
+        )
+
+        if academic_year_id:
+            refunds = refunds.filter(invoice__academic_year_id=academic_year_id)
+            reversed_payments = reversed_payments.filter(academic_year_id=academic_year_id)
+        elif request.academic_year:
+            refunds = refunds.filter(invoice__academic_year=request.academic_year)
+            reversed_payments = reversed_payments.filter(academic_year=request.academic_year)
+        if class_room_id:
+            refunds = refunds.filter(invoice__student__current_class_id=class_room_id)
+            reversed_payments = reversed_payments.filter(student__current_class_id=class_room_id)
+
+        # A Refund may point at the original payment; don't list that receipt twice.
+        linked_payment_ids = set(refunds.values_list('payment_id', flat=True))
+
+        rows = []
+        for r in refunds:
+            inv = r.invoice
+            student = inv.student if inv else None
+            rows.append({
+                'id': f'refund-{r.id}',
+                'refund_no': r.refund_no or f'REFUND-{r.id}',
+                'student_name': student.full_name if student else '',
+                'class_name': student.current_class.name if student and student.current_class else '',
+                'academic_year_name': inv.academic_year.name if inv and inv.academic_year else '',
+                'amount': r.amount,
+                'reason': r.reason or '—',
+                'refund_mode': r.refund_mode,
+                'source': 'Refund',
+                'date_bs': r.date_bs or str(r.date),
+            })
+
+        for p in reversed_payments:
+            if p.id in linked_payment_ids:
+                continue
+            rows.append({
+                'id': f'reversal-{p.id}',
+                'refund_no': p.receipt_no or p.payment_no,
+                'student_name': p.student.full_name if p.student else '',
+                'class_name': p.student.current_class.name if p.student and p.student.current_class else '',
+                'academic_year_name': p.academic_year.name if p.academic_year else '',
+                'amount': p.amount,
+                'reason': p.reversal_remarks or 'Receipt reversed / refunded',
+                'refund_mode': p.get_payment_mode_display(),
+                'source': 'Reversed Receipt',
+                'date_bs': p.date_bs or str(p.date),
+            })
+
+        rows.sort(key=lambda row: str(row.get('date_bs') or ''), reverse=True)
+        return Response({
+            'count': len(rows),
+            'next': None,
+            'previous': None,
+            'results': rows,
+            'summary': {
+                'refund_count': len(rows),
+                'total_refunded': sum((r['amount'] for r in rows), Decimal('0.00')),
+            },
         })

@@ -1,4 +1,6 @@
 from django.contrib import admin
+from django import forms
+
 from .models import (AcademicYear, ClassRoom, Section, Student, StudentType,
                      StudentBatch, StudentGroup, StudentSubtype, StudentCaste,
                      StudentHobby, GuardianRelation, GuardianGroup,
@@ -8,8 +10,87 @@ from .models import (AcademicYear, ClassRoom, Section, Student, StudentType,
                      Scholarship, AdmissionApplication)
 
 
+class AcademicYearAdminForm(forms.ModelForm):
+    """Let the admin type dates the way the office writes them.
+
+    The Django admin DateField only understands ``YYYY-MM-DD``; the office
+    normally types ``2082/01/02`` or a Bikram Sambat date. This form accepts
+    those shapes, converts a BS year (>= 2070) to AD, and fills the BS mirror
+    fields automatically when only one side was entered.
+    """
+
+    INPUT_FORMATS = ['%Y-%m-%d', '%Y/%m/%d', '%Y.%m.%d',
+                     '%d-%m-%Y', '%d/%m/%Y', '%d.%m.%Y']
+
+    class Meta:
+        model = AcademicYear
+        fields = '__all__'
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for name in ('start_date', 'end_date'):
+            field = self.fields.get(name)
+            if field:
+                field.input_formats = self.INPUT_FORMATS
+                field.required = False
+
+    @staticmethod
+    def _parse(raw):
+        if not raw:
+            return None
+        from datetime import date
+
+        text = str(raw).strip().replace('/', '-').replace('.', '-')
+        bits = text.split('-')
+        if len(bits) != 3:
+            return None
+        try:
+            nums = [int(b) for b in bits]
+        except ValueError:
+            return None
+        if len(bits[0]) <= 2 and len(bits[2]) == 4:
+            year, month, day = nums[2], nums[1], nums[0]
+        else:
+            year, month, day = nums
+        if year >= 2070:  # Bikram Sambat input
+            try:
+                from nepali_date_converter import nepali_to_english_converter
+                iso = nepali_to_english_converter(year, month, day)
+                year, month, day = [int(x) for x in iso.split('-')]
+            except Exception:
+                return None
+        try:
+            return date(year, month, day)
+        except ValueError:
+            return None
+
+    def _raw(self, name):
+        return self.data.get(self.add_prefix(name)) or self.data.get(name)
+
+    def clean(self):
+        cleaned = super().clean()
+        from nepali_datetime import date as nd
+
+        for ad_name, bs_name in (('start_date', 'start_date_bs'),
+                                 ('end_date', 'end_date_bs')):
+            value = self._parse(self._raw(ad_name)) or cleaned.get(ad_name)
+            if not value:
+                value = self._parse(self._raw(bs_name))
+            if value:
+                cleaned[ad_name] = value
+                if not cleaned.get(bs_name):
+                    try:
+                        cleaned[bs_name] = str(nd.from_datetime_date(value))
+                    except Exception:
+                        pass
+            else:
+                self.add_error(ad_name, 'Enter a date (AD or BS), e.g. 2082-01-02.')
+        return cleaned
+
+
 @admin.register(AcademicYear)
 class AcademicYearAdmin(admin.ModelAdmin):
+    form = AcademicYearAdminForm
     list_display = ['name', 'start_date', 'end_date', 'is_current']
     list_filter = ['is_current']
     search_fields = ['name']

@@ -3,6 +3,7 @@ import toast from 'react-hot-toast';
 import { hrApi } from '../../api';
 import type { ContractType } from '../../types';
 import DeleteConfirmModal from '../../components/DeleteConfirmModal';
+import CuteDataTable, { type CuteColumn } from '../../components/CuteDataTable';
 import {
   THEMES, PageHeader, Panel, SearchInput, SectionTitle, AddButton, RowActions,
   Field, ToggleRow, Modal, ModalFooter, StatusPill, Badge, LoadingState, EmptyState,
@@ -40,7 +41,6 @@ export default function ContractTypeSetupPage() {
   const inp = themeInputCls(THEMES.sky);
   const [items, setItems] = useState<ContractType[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
   const [modal, setModal] = useState(false);
   const [editing, setEditing] = useState<number | null>(null);
   const [form, setForm] = useState<ContractDraft>(emptyForm());
@@ -57,13 +57,6 @@ export default function ContractTypeSetupPage() {
   }, []);
 
   useEffect(() => { load(); }, [load]);
-
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return items;
-    return items.filter(i =>
-      [i.name, i.code, i.description].filter(Boolean).some(v => String(v).toLowerCase().includes(q)));
-  }, [items, search]);
 
   const openModal = (item?: ContractType) => {
     setEditing(item?.id ?? null);
@@ -107,82 +100,35 @@ export default function ContractTypeSetupPage() {
     } finally { setDeleting(false); }
   };
 
+  const columns: CuteColumn[] = [
+    { key: 'name', label: 'Name', emoji: '📝' },
+    { key: 'code', label: 'Code', type: 'code' },
+    { key: 'duration_months', label: 'Duration (months)', type: 'number' },
+    { key: 'readable', label: 'Human readable', render: (_: any, row: any) => `🗓️ ${years(row.duration_months)}` },
+    { key: 'description', label: 'Description' },
+    { key: 'is_active', label: 'Status', type: 'status' },
+  ];
+
   return (
     <div className="animate-fadeIn space-y-2.5">
       <PageHeader dense theme={THEMES.sky} emoji="📝" title="Contract Types"
         subtitle="Appointment contracts and how long they run 🤝"
         badge={{ emoji: '📝', value: items.length, label: 'Types' }} />
 
-      <div className="flex items-center justify-between gap-3 flex-wrap">
-        <SectionTitle emoji="📝" title="Contract Types"
-          sub={`${items.length} contract type${items.length === 1 ? '' : 's'} configured`} />
-        <div className="flex items-center gap-2 flex-wrap">
-          <SearchInput value={search} onChange={setSearch} placeholder="Search contract types…" />
-          <AddButton theme={THEMES.sky} onClick={() => openModal()} label="Add Contract Type" />
-        </div>
-      </div>
-
-      <Panel>
-        {loading ? (
-          <LoadingState theme={THEMES.sky} label="Loading contract types…" />
-        ) : filtered.length === 0 ? (
-          <EmptyState theme={THEMES.sky} emoji={items.length ? '🔍' : '📝'}
-            title={items.length ? 'No matching contract types' : 'No contract types yet'}
-            hint={items.length
-              ? 'Try a different search term.'
-              : 'Add the contract types your school issues, e.g. Permanent, One Year, Six Month.'}
-            actionLabel={items.length ? undefined : 'Add Contract Type'}
-            onAction={items.length ? undefined : () => openModal()} />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs">
-              <thead className="border-b border-slate-100 bg-slate-50/60">
-                <tr>
-                  <Th dense className="w-12">#</Th>
-                  <Th dense>Name</Th>
-                  <Th dense>Code</Th>
-                  <Th dense align="right">Duration (months)</Th>
-                  <Th dense align="right">Human readable</Th>
-                  <Th dense className="hidden md:table-cell">Description</Th>
-                  <Th dense>Status</Th>
-                  <Th dense align="right" />
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((c, idx) => (
-                  <Tr key={c.id} theme={THEMES.sky}>
-                    <td className="px-2.5 py-1.5">
-                      <span className={`w-8 h-8 rounded-xl flex items-center justify-center text-[11px] font-extrabold ${c.is_active ? 'bg-gradient-to-br from-sky-500 to-indigo-500 text-white shadow-md' : 'bg-slate-100 text-slate-400'}`}>
-                        {String(idx + 1).padStart(2, '0')}
-                      </span>
-                    </td>
-                    <td className="px-2.5 py-1.5">
-                      <div className="flex items-center gap-2">
-                        <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-sky-100 to-indigo-100 flex items-center justify-center text-sm shrink-0">📝</span>
-                        <span className="font-bold text-slate-700 truncate">{c.name}</span>
-                      </div>
-                    </td>
-                    <td className="px-2.5 py-1.5"><Badge tone="indigo">{c.code || '—'}</Badge></td>
-                    <td className="px-2.5 py-1.5 text-right">
-                      <span className="font-mono text-xs font-bold text-slate-700">{c.duration_months ?? 0}</span>
-                    </td>
-                    <td className="px-2.5 py-1.5 text-right">
-                      <Badge tone="violet">🗓️ {years(c.duration_months)}</Badge>
-                    </td>
-                    <td className="px-2.5 py-1.5 hidden md:table-cell text-xs text-slate-500 max-w-[220px] truncate">
-                      {c.description || '—'}
-                    </td>
-                    <td className="px-2.5 py-1.5"><StatusPill active={!!c.is_active} /></td>
-                    <td className="px-2.5 py-1.5">
-                      <RowActions onEdit={() => openModal(c)} onDelete={() => setDeleteTarget(c)} />
-                    </td>
-                  </Tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Panel>
+      <CuteDataTable
+        title="Contract Types"
+        icon="📝"
+        theme={THEMES.sky}
+        rows={items}
+        loading={loading}
+        columns={columns}
+        searchKeys={['name', 'code', 'description']}
+        addLabel="Add New"
+        onAdd={() => openModal()}
+        onEdit={(row: any) => openModal(row)}
+        onDelete={(row: any) => setDeleteTarget(row)}
+        emptyHint="Add the contract types your school issues, e.g. Permanent, One Year, Six Month."
+      />
 
       {modal && (
         <Modal theme={THEMES.sky} wide emoji={editing ? '✏️' : '📝'}

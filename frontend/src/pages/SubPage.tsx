@@ -23,6 +23,8 @@ const LazyStudentLedgerPage = React.lazy(() => import('./StudentLedgerPage'));
 const LazyDailyCollectionPage = React.lazy(() => import('./DailyCollectionPage'));
 const LazyCancelReceiptPage = React.lazy(() => import('./CancelReceiptPage'));
 const LazyReprintReceiptPage = React.lazy(() => import('./ReprintReceiptPage'));
+const LazyPrintReceiptPage = React.lazy(() => import('./PrintReceiptPage'));
+const LazyOnlinePaymentsPage = React.lazy(() => import('./OnlinePaymentsPage'));
 const LazyClassFeePage = React.lazy(() => import('./ClassFeePage'));
 const LazyTransportAllocationPage = React.lazy(() => import('./TransportAllocationPage'));
 const LazyTransportSettingsPage = React.lazy(() => import('./TransportSettingsPage'));
@@ -36,16 +38,27 @@ const LazyScholarshipPage = React.lazy(() => import('./ScholarshipPage'));
 const LazyFeeCollectionPage = React.lazy(() => import('./FeeCollectionPage'));
 const LazyOtherIncomePage = React.lazy(() => import('./OtherIncomePage'));
 const LazyIncomePage = React.lazy(() => import('./IncomePage'));
+const LazyYearlyCollectionReportPage = React.lazy(() => import('./YearlyCollectionReportPage'));
+const LazyIncomeReportPage = React.lazy(() => import('./IncomeReportPage'));
+const LazyExpenseReportPage = React.lazy(() => import('./ExpenseReportPage'));
+const LazyProfitLossReportPage = React.lazy(() => import('./ProfitLossReportPage'));
+const LazyCashBookReportPage = React.lazy(() => import('./CashBookReportPage'));
+const LazyClassWiseCollectionReportPage = React.lazy(() => import('./ClassWiseCollectionReportPage'));
+const LazyDiscountReportPage = React.lazy(() => import('./DiscountReportPage'));
 const LazyDonationPage = React.lazy(() => import('./DonationPage'));
 const LazyAdmissionIncomePage = React.lazy(() => import('./AdmissionIncomePage'));
 const LazyExpenseCategoriesPage = React.lazy(() => import('./ExpenseCategoriesPage'));
+const LazySalarySetupPage = React.lazy(() => import('./SalarySetupPage'));
+const LazyVoucherReportPage = React.lazy(() => import('./VoucherReportPage'));
 
-const lazyPageMap: Record<string, React.LazyExoticComponent<() => JSX.Element>> = {
+const lazyPageMap: Record<string, React.LazyExoticComponent<any>> = {
   '/finance/fee-invoice': LazyFeeInvoicePage,
   '/finance/student-invoice-detail': LazyStudentInvoiceDetailPage,
   '/finance/fee-receipt': LazyFeeReceiptPage,
   '/finance/pending-fees': LazyPendingFeesPage,
   '/finance/partial-payment': LazyPartialPaymentPage,
+  // Was feeCollectionConfig (a fee receipt list) — show the real gateway/transaction page.
+  '/finance/online-payment-setup': LazyOnlinePaymentsPage,
   '/finance/advance-payment': LazyAdvancePaymentPage,
   '/finance/refund': LazyRefundPage,
   '/finance/discount': LazyDiscountPage,
@@ -56,6 +69,18 @@ const lazyPageMap: Record<string, React.LazyExoticComponent<() => JSX.Element>> 
   '/finance/daily-collection': LazyDailyCollectionPage,
   '/finance/cancel-receipt': LazyCancelReceiptPage,
   '/finance/reprint-receipt': LazyReprintReceiptPage,
+  // Reports → Print Receipt must open the real receipt printer, not the
+  // generic read-only payments table (which has no print action).
+  '/reports/print-receipt': LazyPrintReceiptPage,
+  '/reports/yearly-collection': LazyYearlyCollectionReportPage,
+  '/reports/income-report': LazyIncomeReportPage,
+  '/reports/expense-report': LazyExpenseReportPage,
+  '/reports/profit-loss': LazyProfitLossReportPage,
+  '/reports/cash-book': LazyCashBookReportPage,
+  '/reports/class-wise-collection': LazyClassWiseCollectionReportPage,
+  '/reports/discount-report': LazyDiscountReportPage,
+  // Real voucher report: line items, debit/credit totals, filters and print.
+  '/reports/voucher-report': LazyVoucherReportPage,
   '/finance/class-fee': LazyClassFeePage,
   '/finance/transport-fee': LazyTransportFeePage,
   '/transport/allocations': LazyTransportAllocationPage,
@@ -74,6 +99,9 @@ const lazyPageMap: Record<string, React.LazyExoticComponent<() => JSX.Element>> 
   // income-transaction list cannot show them. Use the dedicated report.
   '/finance/admission-income': LazyAdmissionIncomePage,
   '/finance/expense-category': LazyExpenseCategoriesPage,
+  // Salary Setup needs HR-only toolbar actions (roll over / fill missing /
+  // bulk delete), so it gets a wrapper around the same cute generic table.
+  '/finance/salary-setup': LazySalarySetupPage,
 };
 
 const configModules: Record<string, () => Promise<any>> = {
@@ -90,7 +118,7 @@ const configModules: Record<string, () => Promise<any>> = {
   '/finance/fee-head': async () => (await import('./configs/feeConfigs')).feeHeadConfig,
   '/finance/fee-structure': async () => (await import('./configs/feeConfigs')).feeStructureConfigPage,
   '/finance/class-fee': async () => (await import('./configs/feeConfigs')).classFeeConfig,
-  '/finance/online-payment-setup': async () => (await import('./configs/feeConfigs')).feeCollectionConfig,
+
 
   '/finance/other-income': async () => (await import('./configs/incomeConfigs')).otherIncomeConfig,
   '/finance/admission-income': async () => (await import('./configs/incomeConfigs')).admissionIncomeConfig,
@@ -110,7 +138,6 @@ const configModules: Record<string, () => Promise<any>> = {
   '/finance/maintenance': async () => (await import('./configs/expenseConfigs')).maintenanceConfig,
   '/finance/petty-cash-expense': async () => (await import('./configs/expenseConfigs')).pettyCashConfig,
 
-  '/finance/salary-setup': async () => (await import('./configs/salaryConfigs')).salarySetupConfig,
   '/finance/allowance': async () => (await import('./configs/salaryConfigs')).allowanceConfig,
   '/finance/deduction': async () => (await import('./configs/salaryConfigs')).deductionConfig,
   '/finance/generate-salary': async () => (await import('./configs/salaryConfigs')).generateSalaryConfig,
@@ -173,20 +200,13 @@ const configModules: Record<string, () => Promise<any>> = {
 
   '/reports/daily-collection-report': async () => (await import('./configs/reportConfigs')).dailyCollectionReportConfig,
   '/reports/monthly-collection': async () => (await import('./configs/reportConfigs')).monthlyCollectionConfig,
-  '/reports/yearly-collection': async () => (await import('./configs/reportConfigs')).yearlyCollectionConfig,
-  '/reports/income-report': async () => (await import('./configs/reportConfigs')).incomeReportConfig,
-  '/reports/expense-report': async () => (await import('./configs/reportConfigs')).expenseReportConfig,
-  '/reports/profit-loss': async () => (await import('./configs/reportConfigs')).profitLossConfig,
   '/reports/balance-sheet': async () => (await import('./configs/reportConfigs')).balanceSheetConfig,
-  '/reports/cash-book': async () => (await import('./configs/reportConfigs')).cashBookReportConfig,
   '/reports/bank-book': async () => (await import('./configs/reportConfigs')).bankBookReportConfig,
   '/reports/ledger-report': async () => (await import('./configs/reportConfigs')).ledgerReportConfig,
   '/reports/student-ledger': async () => (await import('./configs/reportConfigs')).studentLedgerReportConfig,
-  '/reports/class-wise-collection': async () => (await import('./configs/reportConfigs')).classWiseCollectionConfig,
   '/reports/fee-head-report': async () => (await import('./configs/reportConfigs')).feeHeadReportConfig,
   '/reports/salary-report': async () => (await import('./configs/reportConfigs')).salaryReportConfig,
   '/reports/outstanding-due': async () => (await import('./configs/reportConfigs')).outstandingDueConfig,
-  '/reports/discount-report': async () => (await import('./configs/reportConfigs')).discountReportConfig,
   '/reports/fine-report': async () => (await import('./configs/reportConfigs')).fineReportConfig,
   '/reports/refund-report': async () => (await import('./configs/reportConfigs')).refundReportConfig,
   '/reports/voucher-report': async () => (await import('./configs/reportConfigs')).voucherReportConfig,

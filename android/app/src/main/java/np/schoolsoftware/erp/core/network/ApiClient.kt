@@ -1,0 +1,224 @@
+package np.schoolsoftware.erp.core.network
+
+import android.os.Build
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import np.schoolsoftware.erp.BuildConfig
+import np.schoolsoftware.erp.core.data.AppPreferences
+import np.schoolsoftware.erp.core.model.PageResult
+import np.schoolsoftware.erp.core.model.appJson
+import np.schoolsoftware.erp.core.model.asObjectOrNull
+import np.schoolsoftware.erp.core.model.str
+import np.schoolsoftware.erp.core.model.toPage
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.logging.HttpLoggingInterceptor
+import retrofit2.Response
+import retrofit2.Retrofit
+import retrofit2.converter.kotlinx.serialization.asConverterFactory
+import java.util.concurrent.TimeUnit
+
+class ApiException(
+    override val message: String,
+    val statusCode: Int = 0,
+    val body: JsonElement? = null,
+) : Exception(message)
+
+class ApiClient(private val prefs: AppPreferences) {
+
+    private val refreshMutex = Mutex()
+
+    @Volatile
+    var onSessionExpired: (() -> Unit)? = null
+
+    private val okHttp: OkHttpClient = OkHttpClient.Builder()
+        .addInterceptor { chain ->
+            val builder = chain.request().newBuilder()
+                .header("Accept", "application/json")
+                .header("X-Client-Platform", "android")
+                .header("X-Client-Version", BuildConfig.VERSION_NAME)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
+                builder.header("User-Agent", "SchoolSoftware-Android/${BuildConfig.VERSION_NAME}")
+            }
+            prefs.accessToken?.takeIf { it.isNotBlank() }?.let {
+                builder.header("Authorization", "Bearer $it")
+            }
+            chain.proceed(builder.build())
+        }
+        .addInterceptor(
+            HttpLoggingInterceptor().apply {
+                level = if (BuildConfig.DEBUG) {
+                    HttpLoggingInterceptor.Level.BASIC
+                } else {
+                    HttpLoggingInterceptor.Level.NONE
+                }
+            },
+        )
+        .connectTimeout(25, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .writeTimeout(60, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
+        .build()
+
+    private val service: ApiService = Retrofit.Builder()
+        .baseUrl("http://localhost/")
+        .client(okHttp)
+        .addConverterFactory(appJson.asConverterFactory("application/json".toMediaType()))
+        .build()
+        .create(ApiService::class.java)
+
+    fun absoluteUrl(path: String): String {
+        if (path.startsWith("http://") || path.startsWith("https://")) return path
+        return prefs.serverUrl + path.trimStart('/')
+    }
+
+    fun mediaUrl(path: String?): String? {
+        if (path.isNullOrBlank()) return null
+        if (path.startsWith("http://") || path.startsWith("https://")) return path
+        return prefs.mediaBaseUrl() + "/" + path.trimStart('/')
+    }
+
+    suspend fun login(
+        serverUrl: String,
+        username: String,
+        password: String,
+    ): JsonObject {
+        val base = AppPreferences.normalizeServerUrl(serverUrl)
+        val response = service.post(
+            base + "auth/login/",
+            buildJsonObject {
+                put("username", username.trim())
+                put("password", password)
+            },
+        )
+        val body = unwrap(response)
+        return body.asObjectOrNull() ?: throw ApiException("Unexpected login response.")
+    }
+
+    suspend fun testServer(serverUrl: String): String {
+        val base = AppPreferences.normalizeServerUrl(serverUrl)
+        val response = service.get(base)
+        if (!response.isSuccessful) {
+            throw ApiException("Server returned HTTP ${response.code()}.", response.code(), parseError(response))
+        }
+        val body = response.body()?.asObjectOrNull()
+        return body?.str("message")?.ifBlank { "Connection successful" } ?: "Connection successful"
+    }
+
+    suspend fun get(path: String, query: Map<String, String> = emptyMap()): JsonElement =
+        request { it.get(absoluteUrl(path), cleanQuery(query)) }
+
+    suspend fun getPage(
+        path: String,
+        page: Int = 1,
+        pageSize: Int = 50,
+        search: String = "",
+        query: Map<String, String> = emptyMap(),
+    ): PageResult {
+        val params = LinkedHashMap<String, String>()
+        params.putAll(query)
+        params["page"] = page.toString()
+        params["page_size"] = pageSize.toString()
+        if (search.isNotBlank()) params["search"] = search.trim()
+        return get(path, params).toPage(page)
+    }
+
+    suspend fun post(path: String, body: JsonElement): JsonElement =
+        request { it.post(absoluteUrl(path), body) }
+
+    suspend fun patch(path: String, body: JsonElement): JsonElement =
+        request { it.patch(absoluteUrl(path), body) }
+
+    suspend fun put(path: String, body: JsonElement): JsonElement =
+        request { it.put(absoluteUrl(path), body) }
+
+    suspend fun delete(path: String): JsonElement =
+        request { it.delete(absoluteUrl(path)) }
+
+    suspend fun options(path: String, query: Map<String, String> = emptyMap()): JsonElement =
+        request { it.options(absoluteUrl(path), cleanQuery(query)) }
+
+    suspend fun refreshTokens(): Boolean = refreshMutex.withLock {
+        val refresh = prefs.refreshToken?.takeIf { it.isNotBlank() } ?: return@withLock false
+        val response = try {
+            service.post(
+                absoluteUrl("auth/refresh/"),
+                buildJsonObject { put("refresh", refresh) },
+            )
+        } catch (_: Exception) {
+            return@withLock false
+        }
+        if (!response.isSuccessful) {
+            return@withLock false
+        }
+        val body = response.body()?.asObjectOrNull() ?: return@withLock false
+        val access = body.str("access")
+        if (access.isBlank()) return@withLock false
+        prefs.accessToken = access
+        val rotated = body.str("refresh")
+        if (rotated.isNotBlank()) prefs.refreshToken = rotated
+        true
+    }
+
+    private suspend fun request(block: suspend (ApiService) -> Response<JsonElement>): JsonElement {
+        var response = block(service)
+        if (response.code() == 401 && prefs.refreshToken != null) {
+            if (refreshTokens()) {
+                response = block(service)
+            } else {
+                prefs.clearSession()
+                onSessionExpired?.invoke()
+            }
+        }
+        return unwrap(response)
+    }
+
+    private fun unwrap(response: Response<JsonElement>): JsonElement {
+        if (!response.isSuccessful) {
+            val parsed = parseError(response)
+            val message = parsed.errorMessage().ifBlank { "Request failed (HTTP ${response.code()})." }
+            throw ApiException(message, response.code(), parsed)
+        }
+        return response.body() ?: JsonNull
+    }
+
+    private fun parseError(response: Response<JsonElement>): JsonElement? {
+        return try {
+            val raw = response.errorBody()?.string()
+            if (raw.isNullOrBlank()) null else appJson.parseToJsonElement(raw)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun JsonElement?.errorMessage(): String = when (this) {
+        null, JsonNull -> ""
+        is JsonPrimitive -> content
+        is JsonArray -> joinToString("; ") { it.errorMessage() }.trim(';', ' ')
+        is JsonObject -> {
+            val preferred = listOf("detail", "error", "message", "non_field_errors")
+                .firstNotNullOfOrNull { key ->
+                    this[key]?.errorMessage()?.takeIf { it.isNotBlank() }
+                }
+            preferred ?: entries.joinToString("; ") { (key, value) ->
+                val text = value.errorMessage()
+                if (text.isBlank()) "" else "${key.replace('_', ' ')}: $text"
+            }.trim(';', ' ')
+        }
+        else -> toString()
+    }
+
+    private fun cleanQuery(query: Map<String, String>): Map<String, String> =
+        query.filterValues { it.isNotBlank() }
+
+    companion object {
+        fun primitive(value: String): JsonPrimitive = JsonPrimitive(value)
+    }
+}

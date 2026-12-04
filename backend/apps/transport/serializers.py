@@ -27,16 +27,42 @@ class RouteSerializer(serializers.ModelSerializer):
 
 
 class StopSerializer(serializers.ModelSerializer):
+    # The fleet screen shows which route a pickup point belongs to. Without this
+    # declared field the UI fell back to "#<id>" and route search never matched.
+    route_name = serializers.CharField(source='route.name', read_only=True)
+
     class Meta:
         model = Stop
         fields = '__all__'
+        read_only_fields = ['route_name']
 
 
 class TripSerializer(serializers.ModelSerializer):
+    # Same display names the allocation serializer already exposes: a trip row
+    # is meaningless if route, bus and driver only show as foreign-key numbers.
+    route_name = serializers.CharField(source='route.name', read_only=True)
+    vehicle_no = serializers.CharField(source='vehicle.vehicle_no', read_only=True, default='')
+    driver_name = serializers.CharField(source='driver.name', read_only=True, default='')
+
     class Meta:
         model = Trip
         fields = '__all__'
-        read_only_fields = ['created_at']
+        read_only_fields = ['created_at', 'route_name', 'vehicle_no', 'driver_name']
+
+    def to_internal_value(self, data):
+        # Older rows were written with snake_case statuses. Accept both spellings
+        # so editing one of them does not fail DRF's choice validation, and store
+        # the canonical value the model declares.
+        if hasattr(data, 'get') and 'status' in data:
+            aliases = {
+                'in_progress': 'InProgress', 'inprogress': 'InProgress',
+                'in progress': 'InProgress', 'scheduled': 'Scheduled',
+                'completed': 'Completed', 'cancelled': 'Cancelled',
+            }
+            incoming = str(data.get('status') or '')
+            data = data.copy()
+            data['status'] = aliases.get(incoming.lower(), incoming)
+        return super().to_internal_value(data)
 
 
 class FareSlabSerializer(serializers.ModelSerializer):
@@ -152,10 +178,13 @@ class TransportAllocationSerializer(serializers.ModelSerializer):
 
 
 class FuelLogSerializer(serializers.ModelSerializer):
+    # Fuel rows are always read with the vehicle registration, not its id.
+    vehicle_no = serializers.CharField(source='vehicle.vehicle_no', read_only=True)
+
     class Meta:
         model = FuelLog
         fields = '__all__'
-        read_only_fields = ['created_at']
+        read_only_fields = ['created_at', 'vehicle_no']
 
 
 class TransportFeeSetupSerializer(serializers.ModelSerializer):
@@ -164,7 +193,7 @@ class TransportFeeSetupSerializer(serializers.ModelSerializer):
     label = serializers.CharField(read_only=True)
     # A stop price must belong to the route named on the same row, otherwise the
     # pair would describe a stop that is not on that route.
-    stop_route = serializers.PrimaryKeyRelatedField(source='stop.route', read_only=True)
+    stop_route = serializers.PrimaryKeyRelatedField(source='stop.route', read_only=True, default=None)
 
     class Meta:
         model = TransportFeeSetup

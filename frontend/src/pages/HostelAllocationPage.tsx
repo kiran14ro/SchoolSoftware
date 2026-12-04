@@ -14,6 +14,7 @@ import {
   Badge, LoadingState, EmptyState, StatusPill, RowActions, Modal, ModalFooter,
   AddButton, SearchInput, themeInputCls, NoticeBar,
 } from '../components/CuteUI';
+import { pickSessionWithData } from '../utils/sessionFallback';
 
 const theme: Theme = THEMES.sky;
 const inp = themeInputCls(theme);
@@ -41,6 +42,8 @@ export default function HostelAllocationPage() {
   const [rows, setRows] = useState<HostelAllocation[]>([]);
   const [years, setYears] = useState<AcademicYear[]>([]);
   const [selectedYear, setSelectedYear] = useState<number | ''>('');
+  const [autoPicked, setAutoPicked] = useState(false);
+  const [yearNotice, setYearNotice] = useState('');
   const [buildings, setBuildings] = useState<HostelBuilding[]>([]);
   const [allRooms, setAllRooms] = useState<HostelRoom[]>([]);
   const [occupancy, setOccupancy] = useState<HostelOccupancy | null>(null);
@@ -63,9 +66,22 @@ export default function HostelAllocationPage() {
     hostelApi.rooms.list({ is_active: true }).then(r => setAllRooms(r.data.results || [])).catch(() => setAllRooms([]));
   }, []);
 
+  // Beds are allotted per session. Open the session that actually holds
+  // residents when the globally current one is empty, and say why.
   useEffect(() => {
-    if (currentYear && !selectedYear) setSelectedYear(currentYear.id);
-  }, [currentYear?.id]);
+    if (autoPicked || !years.length || !currentYear) return;
+    setAutoPicked(true);
+    pickSessionWithData(years, currentYear, async y =>
+      (await hostelApi.allocations.list({ academic_year: y, page_size: 1 })).data.count || 0,
+    'hostel bed allocations').then(pick => {
+      if (pick) {
+        setSelectedYear(pick.yearId);
+        setYearNotice(pick.notice);
+      } else {
+        setSelectedYear(currentYear.id);
+      }
+    }).catch(() => setSelectedYear(currentYear.id));
+  }, [autoPicked, years, currentYear]);
 
   const load = useCallback(async (year: number) => {
     setLoading(true);
@@ -75,7 +91,7 @@ export default function HostelAllocationPage() {
         hostelApi.occupancy(year).catch(() => null),
       ]);
       setRows(allocRes.data.results || []);
-      if (occRes) setOccupancy(occRes.data);
+      setOccupancy(occRes?.data ?? null);
     } catch {
       setRows([]);
     } finally {
@@ -241,11 +257,11 @@ export default function HostelAllocationPage() {
         badge={{ emoji: '📆', value: yearName, label: 'Session' }} />
 
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
-        <StatCard dense theme={theme} emoji="🏠" label="Hostels" value={buildings.length} tint="bg-sky-400" />
-        <StatCard dense theme={theme} emoji="🛏️" label="Beds Allotted" value={rows.length} tint="bg-emerald-400" />
-        <StatCard dense theme={theme} emoji="💚" label="Active" value={activeRows.length} tint="bg-indigo-400" />
-        <StatCard dense theme={theme} emoji="🛏️" label="Total Beds" value={occupancy?.capacity ?? 0} tint="bg-violet-400" />
-        <StatCard dense theme={theme} emoji="✅" label="Free Beds" value={freeBeds} tint="bg-amber-400" />
+        <StatCard dense theme={theme} emoji="🏠" label="Hostels" value={buildings.length} tint="bg-sky-400" hint="school-wide" />
+        <StatCard dense theme={theme} emoji="🛏️" label="Beds Allotted" value={rows.length} tint="bg-emerald-400" hint={yearName} />
+        <StatCard dense theme={theme} emoji="💚" label="Active" value={activeRows.length} tint="bg-indigo-400" hint={`in ${yearName}`} />
+        <StatCard dense theme={theme} emoji="🛏️" label="Total Beds" value={occupancy?.capacity ?? 0} tint="bg-violet-400" hint="school-wide" />
+        <StatCard dense theme={theme} emoji="✅" label="Free Beds" value={freeBeds} tint="bg-amber-400" hint={`in ${yearName}`} />
       </div>
 
       <Panel>
@@ -267,6 +283,8 @@ export default function HostelAllocationPage() {
           <AddButton theme={theme} onClick={openCreate} label="Allot Bed" />
         </div>
       </Panel>
+
+      {yearNotice && <NoticeBar tone="sky" emoji="📆">{yearNotice}</NoticeBar>}
 
       {occupancy && freeBeds === 0 && occupancy.capacity > 0 && (
         <NoticeBar tone="amber" emoji="🛏️">
@@ -295,7 +313,7 @@ export default function HostelAllocationPage() {
             hint="Try another search term." />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Student Hostel Allocation</caption>
               <thead className="border-b border-slate-100 bg-slate-50/60">
                 <tr>
                   <Th>Student</Th>

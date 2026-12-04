@@ -52,6 +52,29 @@ class SchoolProfile(models.Model):
         ('session', 'Session-wise (2083-000001)'),
         ('global', 'Global (PAY-000001)'),
     ], default='session', help_text='Receipt numbering strategy: session-wise resets each year, global is continuous')
+
+    # --- Numbering, tax, bank and print settings ---------------------------
+    # These back the System Settings forms. Keeping them persisted on the
+    # profile means a "Save" in the UI actually stores something (previously
+    # the forms silently posted fields the serializer did not know about).
+    receipt_prefix = models.CharField(max_length=20, blank=True, default='RCP')
+    receipt_format = models.CharField(max_length=60, blank=True, default='{prefix}-{year}-{seq}')
+    receipt_next_number = models.PositiveIntegerField(default=1)
+    invoice_prefix = models.CharField(max_length=20, blank=True, default='INV')
+    invoice_format = models.CharField(max_length=60, blank=True, default='{prefix}-{year}-{seq}')
+    invoice_next_number = models.PositiveIntegerField(default=1)
+    tax_name = models.CharField(max_length=40, blank=True, default='VAT')
+    tax_rate = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    tax_enabled = models.BooleanField(default=False)
+    school_bank_name = models.CharField(max_length=120, blank=True, default='')
+    school_account_name = models.CharField(max_length=120, blank=True, default='')
+    school_account_no = models.CharField(max_length=60, blank=True, default='')
+    school_branch = models.CharField(max_length=120, blank=True, default='')
+    school_swift_code = models.CharField(max_length=30, blank=True, default='')
+    print_header = models.TextField(blank=True, default='')
+    print_footer = models.TextField(blank=True, default='')
+    paper_size = models.CharField(max_length=10, blank=True, default='A4')
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

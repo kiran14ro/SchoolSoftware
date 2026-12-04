@@ -351,7 +351,7 @@ export default function StudentsPage() {
             )
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Students</caption>
                 <thead className="border-b border-slate-100 bg-slate-50/60">
                   <tr>
                     <Th className="w-10">

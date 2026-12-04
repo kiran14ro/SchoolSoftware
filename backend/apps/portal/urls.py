@@ -19,4 +19,8 @@ urlpatterns = [
     path('teacher/dashboard/', views.teacher_dashboard, name='teacher-dashboard'),
     path('teacher/students/', views.teacher_students, name='teacher-students'),
     path('teacher/payslips/', views.teacher_payslips, name='teacher-payslips'),
+    # Staff Portal API
+    path('staff/dashboard/', views.staff_dashboard, name='staff-dashboard'),
+    # Receptionist Portal API
+    path('receptionist/dashboard/', views.receptionist_dashboard, name='receptionist-dashboard'),
 ]

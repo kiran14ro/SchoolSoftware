@@ -40,3 +40,16 @@ tempCodeRunnerFile.py
 
 # Docker
 *.pid
+
+# Render build artefact (React build copied into the Django image)
+backend/frontend_dist/
+
+# APKs: only the published backend copy belongs in Git (served for in-app updates)
+*.apk
+!backend/static/SchoolSoftware.apk
+
+# Local runtime / downloaded tooling (not part of the deploy)
+backend/venv_mac/
+venv_mac/
+logs/
+tools/cloudflared

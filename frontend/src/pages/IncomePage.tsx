@@ -1,7 +1,9 @@
+import { apiError } from '../utils/apiError';
 import { useEffect, useState, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
+import { useActiveAcademicYear } from '../context/AcademicYearContext';
 import NepaliDateField from '../components/NepaliDateField';
 import SignatureBlock from '../components/SignatureBlock';
 import DeleteConfirmModal from '../components/DeleteConfirmModal';
@@ -129,6 +131,7 @@ interface ReceiptDataState {
 
 export default function IncomePage() {
   const { user } = useAuth();
+  const { currentYear } = useActiveAcademicYear();
   const [tab, setTab] = useState<'income' | 'categories'>('income');
 
   // Data
@@ -140,7 +143,7 @@ export default function IncomePage() {
   const [categories, setCategories] = useState<IncomeCategory[]>([]);
 
   // Filters
-  const [filters, setFilters] = useState<Record<string, any>>({});
+  const [filters, setFilters] = useState<Record<string, any>>(() => currentYear?.id ? { academic_year: currentYear.id } : {});
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [search, setSearch] = useState('');
@@ -168,7 +171,7 @@ export default function IncomePage() {
   const isAdmin = user?.role === 'ADMIN';
 
   const buildParams = useCallback((p: Record<string, any> = {}) => {
-    const params: Record<string, any> = { page: p.page ?? page, page_size: 50, ordering: '-date,-created_at' };
+    const params: Record<string, any> = { page: p.page ?? 1, page_size: 50, ordering: '-date,-created_at' };
     if (filters.search || search) params.search = search || filters.search;
     if (filters.category) params.category = filters.category;
     if (filters.status) params.status = filters.status;
@@ -181,7 +184,7 @@ export default function IncomePage() {
     if (dateFrom) params.date_bs_from = dateFrom;
     if (dateTo) params.date_bs_to = dateTo;
     return params;
-  }, [page, filters, search, dateFrom, dateTo]);
+  }, [filters, search, dateFrom, dateTo]);
 
   const loadData = useCallback(async (p = page) => {
     setLoading(true);
@@ -195,9 +198,17 @@ export default function IncomePage() {
     } finally {
       setLoading(false);
     }
-  }, [buildParams, page]);
+  }, [buildParams]);
 
-  useEffect(() => { loadData(1); }, [loadData]);
+  useEffect(() => { loadData(page); }, [loadData, page]);
+
+  // The context may still be loading on first render; apply the running
+  // session as soon as it is known, without overwriting a user's choice.
+  useEffect(() => {
+    if (currentYear?.id) {
+      setFilters(prev => (prev.academic_year ? prev : { ...prev, academic_year: currentYear.id }));
+    }
+  }, [currentYear?.id]);
 
   useEffect(() => {
     Promise.all([
@@ -299,7 +310,7 @@ export default function IncomePage() {
   };
 
   const clearFilters = () => {
-    setFilters({});
+    setFilters(currentYear?.id ? { academic_year: currentYear.id } : {});
     setSearch('');
     setDateFrom('');
     setDateTo('');
@@ -524,7 +535,7 @@ export default function IncomePage() {
             ) : (
               <>
                 <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
+                  <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Income Management</caption>
                     <thead className="border-b border-slate-100 bg-slate-50/60">
                       <tr>
                         <Th className="w-10">#</Th>
@@ -709,7 +720,7 @@ function CategoriesTab({ categories, onChanged }: { categories: IncomeCategory[]
       setShowForm(false);
       reload();
     } catch (err: any) {
-      const msg = err?.response?.data ? Object.values(err.response.data).flat().join(', ') : 'Failed to save category';
+      const msg = apiError(err, 'Failed to save category');
       toast.error(msg);
     } finally {
       setSaving(false);
@@ -741,7 +752,7 @@ function CategoriesTab({ categories, onChanged }: { categories: IncomeCategory[]
             hint="Categories group your income streams and map them to ledger accounts." />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Income Management</caption>
               <thead className="border-b border-slate-100 bg-slate-50/60">
                 <tr>
                   <Th>Category</Th>
@@ -844,7 +855,9 @@ function IncomeFormModal({ editing, categories, bankAccounts, fiscalYears, onClo
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const { currentYear } = useActiveAcademicYear();
   const [form, setForm] = useState<any>(() => ({
+    academic_year: !editing && currentYear?.id ? currentYear.id : undefined,
     payment_method: editing?.payment_method || 'Cash',
     source_type: editing?.source_type || 'Other',
     status: editing?.status || 'Pending',
@@ -920,7 +933,7 @@ function IncomeFormModal({ editing, categories, bankAccounts, fiscalYears, onClo
       onSaved();
     } catch (err: any) {
       const d = err?.response?.data;
-      const msg = d?.detail || (d ? Object.values(d).flat().join(', ') : 'Failed to save income');
+      const msg = apiError({ response: { data: d } }, 'Failed to save income');
       toast.error(msg);
     } finally {
       setSaving(false);
@@ -1210,7 +1223,7 @@ function JournalModal({ journal, onClose }: { journal: IncomeJournal; onClose: (
         </div>
       }>
       <div className="-mx-6 -my-4 overflow-auto">
-        <table className="w-full text-sm">
+        <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Income Management</caption>
           <thead className="border-b border-slate-100 bg-slate-50/60">
             <tr>
               <Th>Account</Th>
@@ -1398,7 +1411,7 @@ function IncomeReceiptView({ income, school, copyLabel, forPrint }: {
         <div className="icp-meta-item"><span className="icp-meta-label">Date</span><span className="icp-meta-value">{income.date_bs || '-'} ({income.date || '-'})</span></div>
       </div>
       <div className="icp-body">
-        <table className="icp-table">
+        <table className="cute-table icp-table"><caption className="cute-caption">📋 Income Management</caption>
           <thead>
             <tr><th>Category</th><th>Description</th><th>Payment Method</th></tr>
           </thead>
@@ -1410,7 +1423,7 @@ function IncomeReceiptView({ income, school, copyLabel, forPrint }: {
             </tr>
           </tbody>
         </table>
-        <table className="icp-table" style={{ marginTop: 8 }}>
+        <table className="cute-table icp-table" style={{ marginTop: 8 }}><caption className="cute-caption">📋 Income Management</caption>
           <thead>
             <tr><th>Received From</th><th>Reference</th><th>Account</th></tr>
           </thead>

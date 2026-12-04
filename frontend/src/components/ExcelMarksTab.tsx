@@ -392,9 +392,12 @@ export default function ExcelMarksTab({ filters, onOpenTab }: Props) {
     };
   }, [selClass, yearId, importVersion]);
 
-  // auto-select single exam type
+  // Auto-pick an exam type when none is selected. The parent page no longer
+  // exposes an Exam Type picker, so without this the sheet upload / import
+  // flow is dead-ended even though all preview rows say "ready".
   useEffect(() => {
-    if (!selExamType && examTypes.length === 1) setSelExamType(examTypes[0].id);
+    if (selExamType || !examTypes.length) return;
+    setSelExamType(examTypes[0].id);
   }, [examTypes, selExamType]);
 
   // roster (paginated)
@@ -1234,6 +1237,26 @@ export default function ExcelMarksTab({ filters, onOpenTab }: Props) {
   const canImport = !!parsed && (autoCreate || parsed.problems.length === 0) &&
     (autoCreate || !!exam) && !!stats && stats.ready > 0 && autoSetupReady && !importing;
 
+  // A "ready" row in the preview is not enough on its own. Tell the user
+  // exactly why Import is still greyed out instead of leaving it a mystery.
+  const missingSetup = [
+    !sheetClass.trim() && "Class name",
+    !sheetExamType.trim() && "Exam Type name",
+  ].filter(Boolean) as string[];
+  const disabledReason = !parsed
+    ? "Upload an Excel file first."
+    : !stats || stats.ready === 0
+      ? "No rows with marks were recognised — check the column mapping above."
+      : !autoSetupReady
+        ? `Fill in ${missingSetup.join(" and ")} above (or pick them in the filters) to enable Import.`
+        : !autoCreate && parsed.problems.length > 0
+          ? "Fix the red column-mapping problems above to enable Import."
+          : !autoCreate && !exam
+            ? "Select an Exam Type above (or enable Auto-create) to prepare the exam."
+            : importing
+              ? "Saving…"
+              : null;
+
   const blocked = !yearId
     ? "year"
     : autoCreate
@@ -1555,7 +1578,7 @@ export default function ExcelMarksTab({ filters, onOpenTab }: Props) {
 
               {/* preview table */}
               <div className="mt-3 overflow-x-auto rounded-xl border border-slate-100">
-                <table className="w-full text-sm">
+                <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Excel Marks Tab</caption>
                   <thead className="border-b border-slate-100 bg-slate-50/60">
                     <tr>
                       <Th className="w-8">#</Th>
@@ -1679,7 +1702,9 @@ export default function ExcelMarksTab({ filters, onOpenTab }: Props) {
               )}
 
               <div className="mt-3 flex items-center justify-between gap-2 flex-wrap">
-                <p className="text-[11px] text-slate-400">Nothing is saved until you press Import. Re-uploading updates existing marks.</p>
+                <p className={`text-[11px] font-semibold ${disabledReason ? "text-amber-600" : "text-slate-400"}`}>
+                  {disabledReason ?? "Nothing is saved until you press Import. Re-uploading updates existing marks."}
+                </p>
                 <div className="flex gap-2">
                   <button
                     onClick={clearSheet}
@@ -1690,6 +1715,7 @@ export default function ExcelMarksTab({ filters, onOpenTab }: Props) {
                   <button
                     onClick={handleImport}
                     disabled={!canImport}
+                    title={disabledReason ?? undefined}
                     className={`px-5 py-2 text-sm font-bold bg-gradient-to-r ${theme.btn} text-white rounded-xl shadow-lg ${theme.btnShadow} hover:shadow-xl transition-all disabled:opacity-40`}
                   >
                     {importing ? "Saving…" : `📥 Import ${stats?.entries ?? 0} marks`}

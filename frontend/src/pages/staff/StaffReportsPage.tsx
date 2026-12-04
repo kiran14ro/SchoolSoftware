@@ -352,6 +352,12 @@ export default function StaffReportsPage() {
       : 'All records';
     const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${meta.label}</title>
 <style>
+  .cute-table{border-collapse:separate;border-spacing:0 6px}
+  .cute-table th{background:transparent!important;border:0!important;padding:3px 6px!important;color:#fb7185;font-size:9px;letter-spacing:.08em;text-transform:uppercase}
+  .cute-table td{background:rgba(255,255,255,.92);border:1px solid rgba(251,113,133,.18);padding:3px 6px!important}
+  .cute-table tbody td:first-child{border-radius:9px 0 0 9px}
+  .cute-table tbody td:last-child{border-radius:0 9px 9px 0}
+
   *{margin:0;padding:0;box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   body{font-family:'Segoe UI',Arial,sans-serif;color:#0f172a;padding:16px}
   .rep-head{display:flex;align-items:center;gap:12px;border-bottom:2px solid #e2e8f0;padding-bottom:10px;margin-bottom:12px}
@@ -370,7 +376,7 @@ export default function StaffReportsPage() {
     <div><h1>${escapeHtml(meta.label)}</h1><p>${escapeHtml(meta.desc)} · ${dateLine}</p></div>
     <div class="rep-tag">${displayRows.length} row(s)</div>
   </div>
-  <table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>
+  <table class="cute-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>
   <div class="foot"><span>Generated ${new Date().toLocaleString()}</span><span>${escapeHtml(meta.name)}</span></div>
 </body></html>`;
     writePrintDoc(html);
@@ -379,7 +385,7 @@ export default function StaffReportsPage() {
   const groupMax = Math.max(1, ...groups.map(g => Number(g?.count) || 0));
 
   return (
-    <div className="animate-fadeIn space-y-2.5">
+    <div className="animate-fadeIn space-y-2.5 expense-cute-page">
       <PageHeader dense theme={THEMES.sky} emoji="📊" title="Staff Reports"
         subtitle={`${ALL_REPORTS.length} ready-made reports across ${CATEGORIES.length} categories — pick one and go ✨`}
         badge={{ emoji: meta.emoji, value: meta.label, label: 'Current' }} />
@@ -555,7 +561,7 @@ export default function StaffReportsPage() {
           </div>
         ) : (
           <div className="overflow-x-auto px-2 py-1">
-            <table className="cute-table w-full text-[10px] leading-[1.35]">
+            <table className="cute-table w-full text-[10px] leading-[1.35]"><caption className="cute-caption">📋 Staff Reports</caption>
               <thead className="border-0 bg-transparent">
                 <tr>
                   <Th dense className="w-12">#</Th>

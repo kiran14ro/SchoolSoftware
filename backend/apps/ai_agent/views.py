@@ -32,17 +32,76 @@ class AISettingsViewSet(viewsets.ModelViewSet):
             return AISettings.objects.none()
         return AISettings.objects.all()
 
+    def _can_manage(self, request):
+        return getattr(request.user, 'role', None) in ['ADMIN', 'ACCOUNTANT']
+
     def list(self, request, *args, **kwargs):
         obj = AISettings.load()
+        if not self._can_manage(request):
+            return Response({
+                'provider': obj.provider,
+                'model': obj.model,
+                'is_enabled': obj.is_enabled,
+            })
         serializer = self.get_serializer(obj)
         return Response(serializer.data)
 
     def create(self, request, *args, **kwargs):
+        if not self._can_manage(request):
+            return Response({'error': 'Permission denied'}, status=403)
         obj = AISettings.load()
         serializer = self.get_serializer(obj, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return Response(serializer.data)
+
+    def patch(self, request, *args, **kwargs):
+        return self.create(request, *args, **kwargs)
+
+    def put(self, request, *args, **kwargs):
+        return self.create(request, *args, **kwargs)
+
+    @action(detail=False, methods=['get'])
+    def status(self, request):
+        obj = AISettings.load()
+        from .services.provider import AIProvider
+        provider = AIProvider(obj)
+        api_key = provider._get_api_key()
+        return Response({
+            'provider': obj.provider,
+            'model': obj.model,
+            'is_enabled': obj.is_enabled,
+            'has_api_key': bool(api_key),
+            'free_mode': obj.provider in ['auto', 'pollinations'] or (obj.provider == 'openai' and not api_key) or obj.provider == 'ollama',
+            'can_manage': self._can_manage(request),
+        })
+
+    @action(detail=False, methods=['post'])
+    def test(self, request):
+        if not self._can_manage(request):
+            return Response({'error': 'Permission denied'}, status=403)
+        obj = AISettings.load()
+        data = request.data or {}
+        # Allow testing unsaved provider config without persisting secrets permanently.
+        temp = AISettings(**{f.name: getattr(obj, f.name) for f in obj._meta.fields if f.name != 'id'})
+        for key in ['provider', 'api_key', 'model', 'temperature', 'max_tokens', 'custom_endpoint', 'is_enabled']:
+            if key in data and data[key] is not None:
+                setattr(temp, key, data[key])
+        if not temp.is_enabled:
+            temp.is_enabled = True
+
+        from .services.provider import AIProvider
+        provider = AIProvider(temp)
+        result = provider.chat([
+            {'role': 'system', 'content': 'You are a helpful assistant. Reply briefly.'},
+            {'role': 'user', 'content': 'Reply with exactly: AI connection successful.'},
+        ])
+        return Response({
+            'ok': not result.get('error'),
+            'response': result.get('content', ''),
+            'model': result.get('model', temp.model),
+            'error': result.get('error', False),
+        })
 
 
 class ConversationViewSet(viewsets.ModelViewSet):

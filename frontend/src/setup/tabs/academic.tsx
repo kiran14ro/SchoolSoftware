@@ -3,10 +3,11 @@ import { academicYears, schoolSetup, examApi, sections as sectionsApi } from '..
 import type { AcademicYear, ClassRoom, ExamType, Faculty, Level, Program, Section, Subject } from '../../types';
 import toast from 'react-hot-toast';
 import DeleteConfirmModal from '../../components/DeleteConfirmModal';
+import CuteDataTable, { type CuteColumn } from '../../components/CuteDataTable';
 import {
   THEMES, type Theme, themeInputCls, Panel, PageHeader, SectionTitle, GroupLabel, NoticeBar,
   SearchInput, Chips, StatCard, Badge, Field, ToggleRow, RowActions, AddButton,
-  Modal, ModalFooter, EmptyState, StatusPill, Th, Tr,
+  Modal, ModalFooter, EmptyState, StatusPill,
 } from '../../components/CuteUI';
 
 const theme: Theme = THEMES.sky;
@@ -252,7 +253,6 @@ export function AcademicYearTab({ years, onRefresh }: { years: AcademicYear[]; o
 export function ClassSetupTab({ classrooms, faculties = [], levels = [], programs = [], onRefresh }: {
   classrooms: ClassRoom[]; faculties?: Faculty[]; levels?: Level[]; programs?: Program[]; onRefresh: () => void;
 }) {
-  const [search, setSearch] = useState('');
   const [showBulkAdd, setShowBulkAdd] = useState(false);
   const [bulkText, setBulkText] = useState('');
   const [bulkSaving, setBulkSaving] = useState(false);
@@ -266,7 +266,27 @@ export function ClassSetupTab({ classrooms, faculties = [], levels = [], program
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [showBulkDelete, setShowBulkDelete] = useState(false);
 
-  const filtered = classrooms.filter(c => c.name.toLowerCase().includes(search.toLowerCase()));
+  // Keep the original sort order — CuteDataTable renders rows exactly as given.
+  const sorted = classrooms.slice().sort((a, b) => {
+    const oa = a.order || 0;
+    const ob = b.order || 0;
+    if (oa !== ob) return oa - ob;
+    const na = parseInt(a.name.replace(/\D/g, '')) || 0;
+    const nb = parseInt(b.name.replace(/\D/g, '')) || 0;
+    if (na !== nb) return na - nb;
+    return a.name.localeCompare(b.name);
+  });
+
+  const labelFor = (list: { id: number; name: string }[], id: any) =>
+    list.find(x => String(x.id) === String(id))?.name || '—';
+
+  const classColumns: CuteColumn<ClassRoom>[] = [
+    { key: 'name', label: 'Class', emoji: '🏫' },
+    { key: 'order', label: 'Order', type: 'number' },
+    { key: 'faculty', label: 'Faculty', render: (v: any) => labelFor(faculties, v) },
+    { key: 'level', label: 'Level', render: (v: any) => labelFor(levels, v) },
+    { key: 'program', label: 'Program', render: (v: any) => labelFor(programs, v) },
+  ];
 
   const emptyForm = () => ({
     name: '', order: 0, faculty: '' as string | number, level: '' as string | number, program: '' as string | number,
@@ -332,8 +352,13 @@ export function ClassSetupTab({ classrooms, faculties = [], levels = [], program
     setBulkSaving(false); onRefresh();
   };
 
-  const toggleSelect = (id: number) => setSelectedIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
-  const toggleAll = () => setSelectedIds(selectedIds.length === filtered.length ? [] : filtered.map(c => c.id));
+  const toggleSelect = (cl: ClassRoom, checked: boolean) =>
+    setSelectedIds(prev => checked ? Array.from(new Set([...prev, cl.id])) : prev.filter(id => id !== cl.id));
+  const toggleSelectAll = (rows: ClassRoom[], checked: boolean) =>
+    setSelectedIds(prev => checked
+      ? Array.from(new Set([...prev, ...rows.map(c => c.id)]))
+      : prev.filter(id => !rows.some(c => c.id === id)));
+  const toggleAll = () => setSelectedIds(selectedIds.length === classrooms.length ? [] : classrooms.map(c => c.id));
 
   const handleBulkDelete = async () => {
     try {
@@ -345,15 +370,24 @@ export function ClassSetupTab({ classrooms, faculties = [], levels = [], program
 
   return (
     <div className="animate-fadeIn space-y-3.5">
-      <Panel>
-        <div className="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-3">
-            <span className="w-10 h-10 rounded-2xl bg-gradient-to-br from-sky-100 to-indigo-100 flex items-center justify-center text-lg shrink-0">🏫</span>
-            <div>
-              <h3 className="text-sm font-bold text-slate-800 font-heading">Classrooms</h3>
-              <p className="text-[11px] text-slate-400 font-medium">{classrooms.length} class(es)</p>
-            </div>
-          </div>
+      <CuteDataTable
+        title="Classrooms"
+        icon="🏫"
+        theme={theme}
+        rows={sorted}
+        columns={classColumns}
+        searchPlaceholder="Search classes…"
+        searchKeys={['name']}
+        addLabel="Add New"
+        onAdd={openAdd}
+        onEdit={cl => openEdit(cl)}
+        onDelete={cl => setConfirmDelete(cl.id)}
+        emptyHint="Add your first class to get the roll started, or load Grades 1–10."
+        selectable
+        selectedIds={new Set<number | string>(selectedIds)}
+        onSelectRow={toggleSelect}
+        onSelectAll={toggleSelectAll}
+        toolbarExtra={
           <div className="flex items-center gap-2 flex-wrap">
             {selectedIds.length > 0 && (
               <button onClick={() => setShowBulkDelete(true)}
@@ -361,7 +395,6 @@ export function ClassSetupTab({ classrooms, faculties = [], levels = [], program
                 🗑️ Delete ({selectedIds.length})
               </button>
             )}
-            <AddButton theme={theme} onClick={openAdd} label="Add Class" />
             <button onClick={() => setShowBulkAdd(true)}
               className="px-4 py-2.5 bg-white/80 backdrop-blur-md border border-slate-200 text-slate-600 hover:bg-white hover:border-sky-200 text-sm font-bold rounded-2xl transition-all flex items-center gap-2">
               📚 Add Multiple
@@ -373,74 +406,22 @@ export function ClassSetupTab({ classrooms, faculties = [], levels = [], program
               </button>
             )}
           </div>
-        </div>
-
-        {/* Search + Select All */}
-        <div className="px-4 py-3 border-b border-slate-100/80 flex flex-wrap items-center gap-3">
-          <SearchInput value={search} onChange={setSearch} placeholder="Search classes…" />
-          {filtered.length > 0 && (
-            <button onClick={toggleAll}
-              className={`px-3 py-2 rounded-full text-[11px] font-bold transition-all border ${
-                selectedIds.length === filtered.length
-                  ? 'bg-sky-500 text-white border-sky-500 shadow-md shadow-sky-200/50'
-                  : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'}`}>
-              {selectedIds.length === filtered.length ? '✓ All' : '☐ All'}
-            </button>
-          )}
-          {selectedIds.length > 0 && <Badge tone="sky">🎯 {selectedIds.length} selected</Badge>}
-        </div>
-
-        {/* Grid */}
-        <div className="p-4">
-          {filtered.length === 0 ? (
-            <EmptyState theme={theme} emoji="🏫"
-              title={search ? 'No matches found' : 'No classes yet'}
-              hint={search ? 'Try a different search term.' : 'Add your first class to get the roll started.'}
-              actionLabel={search ? undefined : 'Add Class'}
-              onAction={search ? undefined : openAdd} />
-          ) : (
-            <div className="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8 gap-2">
-              {filtered.sort((a, b) => {
-                const oa = a.order || 0;
-                const ob = b.order || 0;
-                if (oa !== ob) return oa - ob;
-                const na = parseInt(a.name.replace(/\D/g, '')) || 0;
-                const nb = parseInt(b.name.replace(/\D/g, '')) || 0;
-                if (na !== nb) return na - nb;
-                return a.name.localeCompare(b.name);
-              }).map((cl, idx) => {
-                const isSelected = selectedIds.includes(cl.id);
-                const grad = ['from-sky-500 to-indigo-500', 'from-cyan-500 to-sky-500', 'from-indigo-500 to-violet-500', 'from-sky-400 to-indigo-400', 'from-teal-500 to-sky-600'][idx % 5];
-                const emoji = ['🎨', '🧸', '🚀', '⭐', '🌈', '📚', '✏️', '🎈', '🧩', '🦋', '🌻', '🍀', '🎯', '🔭', '🎵', '🖼️'][idx % 16];
-                return (
-                  <div key={cl.id} onClick={() => toggleSelect(cl.id)}
-                    className={`group relative overflow-hidden rounded-2xl border-2 cursor-pointer transition-all duration-200 text-center ${
-                      isSelected
-                        ? 'border-sky-400 bg-gradient-to-br from-sky-50 to-indigo-50 shadow-lg shadow-sky-100'
-                        : 'border-slate-100 bg-white hover:border-sky-200 hover:shadow-md hover:-translate-y-0.5'}`}>
-                    <div className="absolute -top-2 -right-2 text-4xl opacity-[0.12] group-hover:opacity-25 group-hover:scale-110 transition-all duration-300 select-none">{emoji}</div>
-                    {isSelected && (
-                      <div className="absolute top-1.5 right-1.5 z-10 w-5 h-5 bg-sky-500 rounded-full flex items-center justify-center shadow-md ring-2 ring-white text-[10px] text-white">✓</div>
-                    )}
-                    <div className="p-3 relative">
-                      <div className={`w-12 h-12 mx-auto rounded-full bg-gradient-to-br ${grad} flex items-center justify-center shadow-md shadow-sky-200/50 ring-4 ring-white mb-2 transition-transform duration-300 group-hover:scale-110`}>
-                        <span className="text-xl">{emoji}</span>
-                      </div>
-                      <p className={`font-bold text-[11px] truncate ${isSelected ? 'text-sky-700' : 'text-slate-700'}`}>{cl.name}</p>
-                      <div className="flex gap-1.5 justify-center mt-2">
-                        <button onClick={(e) => { e.stopPropagation(); openEdit(cl); }} title="Edit"
-                          className="w-7 h-7 rounded-full bg-sky-50 text-sky-600 flex items-center justify-center hover:bg-sky-100 hover:scale-110 transition-all shadow-sm text-[11px]">✏️</button>
-                        <button onClick={(e) => { e.stopPropagation(); setConfirmDelete(cl.id); }} title="Delete"
-                          className="w-7 h-7 rounded-full bg-rose-50 text-rose-500 flex items-center justify-center hover:bg-rose-100 hover:scale-110 transition-all shadow-sm text-[11px]">🗑️</button>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </Panel>
+        }
+        filtersAbove={
+          <div className="flex flex-wrap items-center gap-2 px-1">
+            {classrooms.length > 0 && (
+              <button onClick={toggleAll}
+                className={`px-3 py-2 rounded-full text-[11px] font-bold transition-all border ${
+                  selectedIds.length === classrooms.length
+                    ? 'bg-sky-500 text-white border-sky-500 shadow-md shadow-sky-200/50'
+                    : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'}`}>
+                {selectedIds.length === classrooms.length ? '✓ All' : '☐ All'}
+              </button>
+            )}
+            {selectedIds.length > 0 && <Badge tone="sky">🎯 {selectedIds.length} selected</Badge>}
+          </div>
+        }
+      />
 
       {/* Single Add/Edit Modal */}
       {showModal && (
@@ -595,17 +576,26 @@ export function SectionsTab({ sections: sectionData, allClassRooms, onRefresh }:
   const [editing, setEditing] = useState<number | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
-  const [search, setSearch] = useState('');
   const [filterClass, setFilterClass] = useState<number>(0);
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
 
-  const SECTION_COLORS = [
-    { bg: 'from-sky-500 to-indigo-500', light: 'bg-sky-50', border: 'border-sky-200', text: 'text-sky-700', tag: 'bg-sky-100 text-sky-700', tone: 'sky' as const },
-    { bg: 'from-indigo-500 to-violet-500', light: 'bg-indigo-50', border: 'border-indigo-200', text: 'text-indigo-700', tag: 'bg-indigo-100 text-indigo-700', tone: 'indigo' as const },
-    { bg: 'from-emerald-500 to-teal-500', light: 'bg-emerald-50', border: 'border-emerald-200', text: 'text-emerald-700', tag: 'bg-emerald-100 text-emerald-700', tone: 'emerald' as const },
-    { bg: 'from-amber-500 to-orange-500', light: 'bg-amber-50', border: 'border-amber-200', text: 'text-amber-700', tag: 'bg-amber-100 text-amber-700', tone: 'amber' as const },
-    { bg: 'from-rose-500 to-pink-500', light: 'bg-rose-50', border: 'border-rose-200', text: 'text-rose-700', tag: 'bg-rose-100 text-rose-700', tone: 'rose' as const },
-    { bg: 'from-cyan-500 to-sky-500', light: 'bg-cyan-50', border: 'border-cyan-200', text: 'text-cyan-700', tag: 'bg-cyan-100 text-cyan-700', tone: 'sky' as const },
+  const sectionColumns: CuteColumn<Section>[] = [
+    { key: 'name', label: 'Section', emoji: '✂️' },
+    {
+      key: 'class_room_names', label: 'Assigned Classes',
+      render: (_: any, sec: Section) => (sec.class_room_names || []).length
+        ? (
+          <span className="flex flex-wrap items-center gap-1.5">
+            {(sec.class_room_names || []).map((cn, i) => (
+              <span key={i} className="inline-flex items-center gap-1 rounded-lg bg-sky-100 px-2 py-0.5 text-[11px] font-bold text-sky-700">🏫 {cn}</span>
+            ))}
+          </span>
+        )
+        : <span className="italic text-slate-300">No classes assigned</span>,
+    },
+    {
+      key: 'class_rooms', label: 'Stats',
+      render: (_: any, sec: Section) => `▦ ${(sec.class_rooms || []).length} class${(sec.class_rooms || []).length === 1 ? '' : 'es'}`,
+    },
   ];
 
   const openCreate = () => { setEditing(null); setAddMode('single'); setForm({ name: '', class_rooms: [] }); setBulkNames(''); setShowModal(true); };
@@ -640,171 +630,41 @@ export function SectionsTab({ sections: sectionData, allClassRooms, onRefresh }:
     } finally { setSaving(false); }
   };
 
-  const filtered = sectionData.filter(s => {
-    if (search && !s.name.toLowerCase().includes(search.toLowerCase())) return false;
-    if (filterClass && !(s.class_rooms || []).includes(filterClass)) return false;
-    return true;
-  });
+  // Search lives inside CuteDataTable; only the class chips filter the rows here.
+  const filtered = filterClass
+    ? sectionData.filter(s => (s.class_rooms || []).includes(filterClass))
+    : sectionData;
 
   return (
     <div className="animate-fadeIn space-y-3.5">
-      {/* Toolbar */}
-      <Panel className="p-4">
-        <SectionTitle emoji="✂️" title="Sections"
-          sub={`${sectionData.length} section${sectionData.length !== 1 ? 's' : ''} across ${allClassRooms.length} class${allClassRooms.length !== 1 ? 'es' : ''}`}
-          right={
-            <div className="flex items-center gap-2">
-              <div className="flex items-center bg-slate-100 rounded-2xl p-1">
-                <button onClick={() => setViewMode('grid')} title="Grid view"
-                  className={`p-2 rounded-xl text-xs font-bold transition-all ${
-                    viewMode === 'grid' ? 'bg-white text-sky-600 shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}>
-                  ▦
-                </button>
-                <button onClick={() => setViewMode('list')} title="List view"
-                  className={`p-2 rounded-xl text-xs font-bold transition-all ${
-                    viewMode === 'list' ? 'bg-white text-sky-600 shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}>
-                  ☰
-                </button>
-              </div>
-              <AddButton theme={theme} onClick={openCreate} label="Add Section" />
-            </div>
-          } />
-
-        <div className="mt-3 flex flex-wrap items-center gap-2.5">
-          <SearchInput value={search} onChange={setSearch} placeholder="Search sections…" />
-          <Badge tone="emerald">● {filtered.length} of {sectionData.length} sections</Badge>
-        </div>
-      </Panel>
-
-      {/* Filter Pills */}
-      <Panel className="p-3.5">
-        <Chips theme={theme} value={String(filterClass)} onChange={k => setFilterClass(Number(k) || 0)}
-          items={[
-            { key: '0', label: '✂️ All Sections', count: sectionData.length },
-            ...allClassRooms
-              .map(cl => ({ key: String(cl.id), label: cl.name, count: sectionData.filter(s => (s.class_rooms || []).includes(cl.id)).length }))
-              .filter(c => (c.count ?? 0) > 0),
-          ]} />
-      </Panel>
-
-      {/* Content */}
-      {sectionData.length === 0 ? (
-        <Panel>
-          <EmptyState theme={theme} emoji="✂️" title="No sections created yet"
-            hint="Sections help organize students within classes. Create sections like A, B, C for your classes."
-            actionLabel="Create First Section" onAction={openCreate} />
-        </Panel>
-      ) : filtered.length === 0 ? (
-        <Panel>
-          <EmptyState theme={theme} emoji="🔍" title={`No sections match "${search}"`}
-            hint="Try a different search term or class filter." />
-        </Panel>
-      ) : viewMode === 'grid' ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {filtered.map((sec, idx) => {
-            const color = SECTION_COLORS[idx % SECTION_COLORS.length];
-            return (
-              <div key={sec.id}
-                className="group relative bg-white/80 rounded-2xl border overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
-                <div className={`bg-gradient-to-r ${color.bg} px-4 py-3.5 relative overflow-hidden`}>
-                  <div className="absolute -top-6 -right-6 w-20 h-20 bg-white/10 rounded-full blur-xl" />
-                  <div className="absolute -bottom-4 -left-4 w-16 h-16 bg-white/10 rounded-full blur-lg" />
-                  <div className="relative z-10 flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-10 h-10 bg-white/25 rounded-2xl flex items-center justify-center backdrop-blur-sm shrink-0">
-                        <span className="text-white font-bold text-lg">{sec.name}</span>
-                      </div>
-                      <div className="min-w-0">
-                        <h3 className="font-bold text-white text-sm truncate">Section {sec.name}</h3>
-                        <p className="text-white/70 text-[11px]">{(sec.class_rooms || []).length} class{(sec.class_rooms || []).length !== 1 ? 'es' : ''} assigned</p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button onClick={() => openEdit(sec)} title="Edit"
-                        className="p-1.5 bg-white/20 hover:bg-white/30 rounded-xl backdrop-blur-sm transition-colors text-[11px]">✏️</button>
-                      <button onClick={() => confirmDelete(sec.id, sec.name)} title="Delete"
-                        className="p-1.5 bg-white/20 hover:bg-rose-400/40 rounded-xl backdrop-blur-sm transition-colors text-[11px]">🗑️</button>
-                    </div>
-                  </div>
-                </div>
-                <div className="p-3">
-                  <div className="flex flex-wrap gap-1.5 min-h-[30px]">
-                    {(sec.class_room_names || []).length > 0 ? (
-                      (sec.class_room_names || []).map((cn, ci) => (
-                        <span key={ci} className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold ${color.tag}`}>
-                          🏫 {cn}
-                        </span>
-                      ))
-                    ) : (
-                      <span className="text-slate-300 text-xs italic">No classes assigned</span>
-                    )}
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      ) : (
-        <Panel>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="border-b border-slate-100 bg-slate-50/60">
-                <tr>
-                  <Th className="w-12">#</Th>
-                  <Th>Section</Th>
-                  <Th>Assigned Classes</Th>
-                  <Th>Stats</Th>
-                  <Th align="right">Actions</Th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((sec, idx) => {
-                  const color = SECTION_COLORS[idx % SECTION_COLORS.length];
-                  return (
-                    <Tr key={sec.id} theme={theme}>
-                      <td className="px-3 py-2.5 text-xs text-slate-400">{idx + 1}</td>
-                      <td className="px-3 py-2.5">
-                        <div className="flex items-center gap-2.5">
-                          <span className={`w-10 h-10 rounded-2xl bg-gradient-to-br ${color.bg} flex items-center justify-center shadow-md shrink-0`}>
-                            <span className="text-white font-bold text-base">{sec.name}</span>
-                          </span>
-                          <div className="min-w-0">
-                            <p className="font-bold text-slate-700 truncate">Section {sec.name}</p>
-                            <p className="text-[11px] text-slate-400">{(sec.class_room_names || []).length} class{(sec.class_room_names || []).length !== 1 ? 'es' : ''}</p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <div className="flex flex-wrap gap-1.5">
-                          {(sec.class_room_names || []).length > 0 ? (
-                            (sec.class_room_names || []).map((cn, ci) => (
-                              <span key={ci} className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold ${color.tag}`}>
-                                🏫 {cn}
-                              </span>
-                            ))
-                          ) : (
-                            <span className="text-slate-300 text-xs italic">No classes</span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <Badge tone={color.tone}>▦ {(sec.class_rooms || []).length}</Badge>
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <RowActions onEdit={() => openEdit(sec)} onDelete={() => confirmDelete(sec.id, sec.name)} />
-                      </td>
-                    </Tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          <div className="px-4 py-3 border-t border-slate-100 bg-slate-50/60 flex items-center justify-between gap-3 flex-wrap">
-            <p className="text-[11px] text-slate-400 font-medium">Showing {filtered.length} of {sectionData.length} sections</p>
-            <Badge tone="emerald">● Active</Badge>
-          </div>
-        </Panel>
-      )}
+      <CuteDataTable
+        title="Sections"
+        icon="✂️"
+        theme={theme}
+        subtitle={`${sectionData.length} section${sectionData.length !== 1 ? 's' : ''} across ${allClassRooms.length} class${allClassRooms.length !== 1 ? 'es' : ''}`}
+        rows={filtered}
+        columns={sectionColumns}
+        searchPlaceholder="Search sections…"
+        searchKeys={['name']}
+        addLabel="Add New"
+        onAdd={openCreate}
+        onEdit={sec => openEdit(sec)}
+        onDelete={sec => confirmDelete(sec.id, sec.name)}
+        emptyHint={filterClass
+          ? 'No sections assigned to this class — try another class chip.'
+          : 'Sections help organize students within classes. Create sections like A, B, C for your classes.'}
+        filtersAbove={
+          <Panel className="p-3.5">
+            <Chips theme={theme} value={String(filterClass)} onChange={k => setFilterClass(Number(k) || 0)}
+              items={[
+                { key: '0', label: '✂️ All Sections', count: sectionData.length },
+                ...allClassRooms
+                  .map(cl => ({ key: String(cl.id), label: cl.name, count: sectionData.filter(s => (s.class_rooms || []).includes(cl.id)).length }))
+                  .filter(c => (c.count ?? 0) > 0),
+              ]} />
+          </Panel>
+        }
+      />
 
       {/* Modal */}
       {showModal && (
@@ -886,7 +746,6 @@ export function SubjectDataTable({ items, onRefresh }: { items: Subject[]; onRef
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
-  const [search, setSearch] = useState('');
   const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
   const [form, setForm] = useState({ code: '', name: '', full_marks: 0, pass_marks: 0, practical_marks: 0, practical_pass_marks: 0, category: 'A', publish: false });
   const [showBulkAdd, setShowBulkAdd] = useState(false);
@@ -896,13 +755,24 @@ export function SubjectDataTable({ items, onRefresh }: { items: Subject[]; onRef
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [showBulkDelete, setShowBulkDelete] = useState(false);
 
-  const filtered = items.filter(s => s.name.toLowerCase().includes(search.toLowerCase()) || s.code.toLowerCase().includes(search.toLowerCase()));
+  const subjectColumns: CuteColumn<Subject>[] = [
+    { key: 'name', label: 'Subject', emoji: '📚' },
+    { key: 'code', label: 'Code', type: 'code' },
+    { key: 'full_marks', label: 'T-FM', type: 'number' },
+    { key: 'pass_marks', label: 'T-PM', type: 'number' },
+    { key: 'practical_marks', label: 'P-FM', type: 'number' },
+    { key: 'practical_pass_marks', label: 'P-PM', type: 'number' },
+    { key: 'category', label: 'Cat', type: 'badge', chipClass: 'from-violet-100 to-sky-100 text-violet-700' },
+    { key: 'publish', label: 'Published', render: (v: any) => (v ? '📣 Published' : '💤 Draft') },
+  ];
 
-  const toggleSelect = (id: number) => setSelectedIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
-  const toggleSelectAll = () => {
-    if (selectedIds.length === filtered.length) setSelectedIds([]);
-    else setSelectedIds(filtered.map(s => s.id));
-  };
+  const toggleSelect = (s: Subject, checked: boolean) =>
+    setSelectedIds(prev => checked ? Array.from(new Set([...prev, s.id])) : prev.filter(id => id !== s.id));
+  const toggleSelectAll = (rows: Subject[], checked: boolean) =>
+    setSelectedIds(prev => checked
+      ? Array.from(new Set([...prev, ...rows.map(s => s.id)]))
+      : prev.filter(id => !rows.some(s => s.id === id)));
+
   const handleBulkDelete = async () => {
     let success = 0, failed = 0;
     for (const id of selectedIds) {
@@ -972,15 +842,25 @@ export function SubjectDataTable({ items, onRefresh }: { items: Subject[]; onRef
         <StatCard dense theme={theme} emoji="⭐" label="Optional" value={items.filter(s => s.is_optional).length} tint="bg-amber-400" />
       </div>
 
-      <Panel>
-        <div className="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-3">
-            <span className="w-10 h-10 rounded-2xl bg-gradient-to-br from-sky-100 to-indigo-100 flex items-center justify-center text-lg shrink-0">📚</span>
-            <div>
-              <h3 className="text-sm font-bold text-slate-800 font-heading">Subject</h3>
-              <p className="text-[11px] text-slate-400 font-medium">{items.length} records</p>
-            </div>
-          </div>
+      <CuteDataTable
+        title="Subject"
+        icon="📚"
+        theme={theme}
+        rows={items}
+        columns={subjectColumns}
+        searchPlaceholder="Search name or code…"
+        searchKeys={['name', 'code']}
+        addLabel="Add New"
+        onAdd={openAdd}
+        onEdit={s => openEdit(s)}
+        onDelete={s => setConfirmDelete(s.id)}
+        emptyHint="Add your first subject to get the timetable going."
+        badgeEmoji="⭐"
+        selectable
+        selectedIds={new Set<number | string>(selectedIds)}
+        onSelectRow={toggleSelect}
+        onSelectAll={toggleSelectAll}
+        toolbarExtra={
           <div className="flex items-center gap-2 flex-wrap">
             {selectedIds.length > 0 && (
               <button onClick={() => setShowBulkDelete(true)}
@@ -988,80 +868,16 @@ export function SubjectDataTable({ items, onRefresh }: { items: Subject[]; onRef
                 🗑️ Delete ({selectedIds.length})
               </button>
             )}
-            <AddButton theme={theme} onClick={openAdd} label="Add" />
             <button onClick={() => setShowBulkAdd(true)}
               className="px-4 py-2.5 bg-white/80 backdrop-blur-md border border-slate-200 text-slate-600 hover:bg-white hover:border-sky-200 text-sm font-bold rounded-2xl transition-all flex items-center gap-2">
               📚 Add Multiple
             </button>
           </div>
-        </div>
-
-        <div className="px-4 py-3 border-b border-slate-100/80 flex flex-wrap items-center gap-2.5">
-          <SearchInput value={search} onChange={setSearch} placeholder="Search name or code…" />
-          {selectedIds.length > 0 && <Badge tone="sky">🎯 {selectedIds.length} selected</Badge>}
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="cute-table w-full text-sm">
-            <thead className="border-0 bg-transparent">
-              <tr>
-                <Th className="w-10">
-                  <input type="checkbox" checked={filtered.length > 0 && selectedIds.length === filtered.length}
-                    onChange={toggleSelectAll} className="w-3.5 h-3.5 rounded border-slate-300 accent-sky-500 cursor-pointer" />
-                </Th>
-                <Th className="w-10">SN</Th>
-                <Th className="w-16">Code</Th>
-                <Th>Name</Th>
-                <Th className="w-14">T-FM</Th>
-                <Th className="w-14">T-PM</Th>
-                <Th className="w-14">P-FM</Th>
-                <Th className="w-14">P-PM</Th>
-                <Th className="w-16">Cat</Th>
-                <Th className="w-20">Status</Th>
-                <Th align="right" className="w-16">Action</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.length === 0 ? (
-                <tr>
-                  <td colSpan={11} className="py-12">
-                    <EmptyState theme={theme} emoji="📚"
-                      title={search ? 'No matches found' : 'No subjects yet'}
-                      hint={search ? 'Try a different search term.' : 'Add your first subject to get the timetable going.'}
-                      actionLabel={search ? undefined : 'Add Subject'}
-                      onAction={search ? undefined : openAdd} />
-                  </td>
-                </tr>
-              ) : filtered.map((s, idx) => (
-                <Tr key={s.id} theme={theme} className="!border-0 hover:!bg-sky-50/70 transition-colors">
-                  <td className="px-3 py-2.5">
-                    <input type="checkbox" checked={selectedIds.includes(s.id)} onChange={() => toggleSelect(s.id)}
-                      className="w-3.5 h-3.5 rounded border-slate-300 accent-sky-500 cursor-pointer" />
-                  </td>
-                  <td className="px-3 py-2.5 text-[11px] text-slate-400 font-medium">{idx + 1}</td>
-                  <td className="px-3 py-2.5">
-                    <span className="inline-block px-1.5 py-0.5 rounded bg-slate-100 font-mono text-[11px] font-bold text-slate-500">{s.code || '—'}</span>
-                  </td>
-                  <td className="px-3 py-2.5">
-                    <span className="text-[13px] font-semibold text-slate-700 truncate">{s.name}</span>
-                  </td>
-                  <td className="px-3 py-2.5"><span className="text-xs font-bold text-slate-600">{s.full_marks}</span></td>
-                  <td className="px-3 py-2.5"><span className="text-xs font-bold text-amber-600">{s.pass_marks}</span></td>
-                  <td className="px-3 py-2.5"><span className="text-xs font-bold text-slate-600">{s.practical_marks || '—'}</span></td>
-                  <td className="px-3 py-2.5"><span className="text-xs font-bold text-amber-600">{s.practical_pass_marks || '—'}</span></td>
-                  <td className="px-3 py-2.5"><Badge tone="violet">{s.category || 'A'}</Badge></td>
-                  <td className="px-3 py-2.5">
-                    {s.publish ? <StatusPill active /> : <Badge tone="slate">○ Draft</Badge>}
-                  </td>
-                  <td className="px-3 py-2.5">
-                    <RowActions onEdit={() => openEdit(s)} onDelete={() => setConfirmDelete(s.id)} />
-                  </td>
-                </Tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Panel>
+        }
+        filtersAbove={
+          selectedIds.length > 0 ? <Badge tone="sky">🎯 {selectedIds.length} selected</Badge> : undefined
+        }
+      />
 
       {/* Delete Confirmation */}
       <DeleteConfirmModal

@@ -1,21 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react';
 import toast from 'react-hot-toast';
 import { signatureApi, type SignatureDesignation } from '../api';
 import { useAuth } from '../context/AuthContext';
 import type { SchoolProfile } from '../types';
 import { resolveMediaUrl } from '../utils/signatures';
-import {
-  THEMES, type Theme, themeInputCls, PageHeader, StatCard, Panel, SectionTitle,
-  NoticeBar, Field, LoadingState, Badge,
-} from '../components/CuteUI';
 
-const theme: Theme = THEMES.sky;
-const inp = themeInputCls(theme);
+const MAX_SIZE = 2 * 1024 * 1024;
+const ACCEPTED_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 
 interface DesignationConfig {
   key: SignatureDesignation;
   title: string;
-  icon: string;
+  short: string;
+  tone: string;
   desc: string;
   hint: string;
 }
@@ -24,298 +21,350 @@ const DESIGNATIONS: DesignationConfig[] = [
   {
     key: 'principal',
     title: 'Principal',
-    icon: '👨‍🏫',
-    desc: 'Signs certificates, admit cards, marksheets and invoices',
-    hint: 'Appears on certificates, report cards, admit cards and invoices',
+    short: 'P',
+    tone: 'teal',
+    desc: 'Signs certificates, admit cards, marksheets and invoices.',
+    hint: 'Shown on certificates, report cards, admit cards and invoices.',
   },
   {
     key: 'vice_principal',
     title: 'Vice Principal',
-    icon: '🧑‍🏫',
-    desc: 'Signs marksheets and report cards as school supervisor',
-    hint: 'Appears on report cards as School Supervisor',
+    short: 'V',
+    tone: 'indigo',
+    desc: 'Signs marksheets and report cards as school supervisor.',
+    hint: 'Shown on report cards as School Supervisor.',
   },
   {
     key: 'accountant',
     title: 'Accountant',
-    icon: '🧾',
-    desc: 'Signs fee receipts and collection bills',
-    hint: 'Appears on fee receipts, collection bills and invoices',
+    short: 'A',
+    tone: 'amber',
+    desc: 'Signs fee receipts, collection bills and invoices.',
+    hint: 'Shown on fee receipts, collection bills and invoices.',
   },
 ];
 
-const MAX_SIZE = 2 * 1024 * 1024;
+const ICONS = {
+  upload: 'M12 16V4m0 0-5 5m5-5 5 5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3',
+  pen: 'm14 5 5 5M4 20l1-4L16.5 4.5a2.12 2.12 0 0 1 3 3L8 19l-4 1Z',
+  check: 'm5 13 4 4L19 7',
+  lock: 'M7 10V7a5 5 0 0 1 10 0v3M5 10h14v11H5Z',
+  refresh: 'M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6',
+};
 
-/** One visual language for all three designations — same sizes everywhere. */
-const ACCENTS = [
-  {
-    grad: 'from-sky-400 to-blue-500',
-    soft: 'from-sky-50 to-indigo-50',
-    border: 'border-sky-200',
-    text: 'text-sky-700',
-    shadow: 'shadow-sky-200/50',
-    glow: 'bg-sky-400',
-  },
-  {
-    grad: 'from-violet-400 to-purple-500',
-    soft: 'from-violet-50 to-fuchsia-50',
-    border: 'border-violet-200',
-    text: 'text-violet-700',
-    shadow: 'shadow-violet-200/50',
-    glow: 'bg-violet-400',
-  },
-  {
-    grad: 'from-amber-400 to-orange-500',
-    soft: 'from-amber-50 to-orange-50',
-    border: 'border-amber-200',
-    text: 'text-amber-700',
-    shadow: 'shadow-amber-200/50',
-    glow: 'bg-amber-400',
-  },
-];
+function Icon({ name, size = 17 }: { name: keyof typeof ICONS; size?: number }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d={ICONS[name]} />
+    </svg>
+  );
+}
+
+function errorMessage(err: any): string {
+  const data = err?.response?.data;
+  if (!data) return err?.message || 'Could not save the signature.';
+  if (typeof data.detail === 'string') return data.detail;
+  if (Array.isArray(data.detail)) return data.detail.map((d: any) => d.detail || String(d)).join('; ');
+  if (typeof data === 'object') {
+    return Object.entries(data).map(([key, value]) => `${key}: ${Array.isArray(value) ? value.join(', ') : value}`).join('; ');
+  }
+  return 'Could not save the signature.';
+}
+
+type FlagRecord = Record<SignatureDesignation, boolean>;
+type TextRecord = Record<SignatureDesignation, string>;
+type FileRecord = Record<SignatureDesignation, File | null>;
+type PreviewRecord = Record<SignatureDesignation, string | null>;
+type InputRecord = Record<SignatureDesignation, HTMLInputElement | null>;
+
+const emptyFlags = (): FlagRecord => ({ principal: false, vice_principal: false, accountant: false });
+const emptyText = (): TextRecord => ({ principal: '', vice_principal: '', accountant: '' });
+const emptyFiles = (): FileRecord => ({ principal: null, vice_principal: null, accountant: null });
+const emptyPreviews = (): PreviewRecord => ({ principal: null, vice_principal: null, accountant: null });
+const emptyInputs = (): InputRecord => ({ principal: null, vice_principal: null, accountant: null });
 
 export default function SignatureSetupPage() {
   const { user } = useAuth();
   const isAccountant = user?.role === 'ACCOUNTANT';
+
   const [profile, setProfile] = useState<Partial<SchoolProfile> | null>(null);
   const [loading, setLoading] = useState(true);
-
-  const [names, setNames] = useState<Record<SignatureDesignation, string>>({
-    principal: '',
-    vice_principal: '',
-    accountant: '',
-  });
-  const [files, setFiles] = useState<Record<SignatureDesignation, File | null>>({
-    principal: null,
-    vice_principal: null,
-    accountant: null,
-  });
-  const [previews, setPreviews] = useState<Record<SignatureDesignation, string | null>>({
-    principal: null,
-    vice_principal: null,
-    accountant: null,
-  });
-  const [saving, setSaving] = useState<Record<SignatureDesignation, boolean>>({
-    principal: false,
-    vice_principal: false,
-    accountant: false,
-  });
-  const inputRefs = useRef<Record<SignatureDesignation, HTMLInputElement | null>>({
-    principal: null,
-    vice_principal: null,
-    accountant: null,
-  });
+  const [loadError, setLoadError] = useState(false);
+  const [names, setNames] = useState<TextRecord>(emptyText);
+  const [files, setFiles] = useState<FileRecord>(emptyFiles);
+  const [previews, setPreviews] = useState<PreviewRecord>(emptyPreviews);
+  const [saving, setSaving] = useState<FlagRecord>(emptyFlags);
+  const [errors, setErrors] = useState<PreviewRecord>(emptyPreviews);
+  const inputRefs = useRef<InputRecord>(emptyInputs());
 
   const load = useCallback(() => {
     setLoading(true);
-    signatureApi.get().then(r => {
-      setProfile(r.data);
+    setLoadError(false);
+    return signatureApi.get().then(response => {
+      const data = response.data || {};
+      setProfile(data);
       setNames({
-        principal: r.data.principal_name || '',
-        vice_principal: r.data.vice_principal_name || '',
-        accountant: r.data.accountant_name || '',
+        principal: data.principal_name || '',
+        vice_principal: data.vice_principal_name || '',
+        accountant: data.accountant_name || '',
       });
-    }).catch(() => toast.error('Failed to load school profile')).finally(() => setLoading(false));
+    }).catch(() => {
+      setLoadError(true);
+      toast.error('Could not load signature settings.');
+    }).finally(() => setLoading(false));
   }, []);
 
   useEffect(() => { load(); }, [load]);
 
   const isLocked = (key: SignatureDesignation) => isAccountant && key !== 'accountant';
+  const savedImage = (key: SignatureDesignation) => resolveMediaUrl(profile?.[`${key}_signature` as keyof SchoolProfile] as string | null | undefined);
+  const previewFor = (key: SignatureDesignation) => previews[key] || savedImage(key);
+  const isReady = (key: SignatureDesignation) => Boolean(names[key]?.trim() || savedImage(key));
+  const configuredCount = DESIGNATIONS.filter(designation => isReady(designation.key)).length;
 
-  const handleFileChange = useCallback((key: SignatureDesignation, e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (file.size > MAX_SIZE) { toast.error('Signature image must be under 2MB'); return; }
-    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) { toast.error('Only PNG, JPG or WebP images allowed'); return; }
-    setFiles(f => ({ ...f, [key]: file }));
-    const reader = new FileReader();
-    reader.onload = ev => setPreviews(p => ({ ...p, [key]: ev.target?.result as string }));
-    reader.readAsDataURL(file);
-  }, []);
-
-  const handleRemove = useCallback((key: SignatureDesignation) => {
-    setFiles(f => ({ ...f, [key]: null }));
-    setPreviews(p => ({ ...p, [key]: null }));
+  const clearFile = useCallback((key: SignatureDesignation) => {
+    setFiles(current => ({ ...current, [key]: null }));
+    setPreviews(current => ({ ...current, [key]: null }));
+    setErrors(current => ({ ...current, [key]: null }));
     if (inputRefs.current[key]) inputRefs.current[key].value = '';
   }, []);
 
-  const handleSave = useCallback(async (key: SignatureDesignation) => {
-    if (isLocked(key)) return;
-    if (saving[key]) return;
-    if (!names[key].trim() && !files[key]) {
-      toast.error('Enter a name and/or choose a signature image');
+  const handleFileChange = useCallback((key: SignatureDesignation, event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    let problem: string | null = null;
+    if (!ACCEPTED_TYPES.includes(file.type)) problem = 'Use a PNG, JPG or WebP image.';
+    else if (file.size > MAX_SIZE) problem = 'Image must be smaller than 2 MB.';
+
+    if (problem) {
+      setErrors(current => ({ ...current, [key]: problem }));
+      toast.error(problem);
+      event.target.value = '';
       return;
     }
-    setSaving(s => ({ ...s, [key]: true }));
-    try {
-      await signatureApi.update(key, names[key].trim(), files[key]);
-      toast.success(`${DESIGNATIONS.find(d => d.key === key)?.title} signature saved`);
-      setFiles(f => ({ ...f, [key]: null }));
-      setPreviews(p => ({ ...p, [key]: null }));
-      if (inputRefs.current[key]) inputRefs.current[key].value = '';
-      load();
-    } catch (err: any) {
-      const data = err?.response?.data;
-      const msg = data?.detail
-        ? (Array.isArray(data.detail) ? data.detail.map((d: any) => d.detail || String(d)).join('; ') : data.detail)
-        : data
-          ? Object.entries(data).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v}`).join('; ')
-          : err?.message || 'Failed to save signature';
-      toast.error(msg);
-    } finally {
-      setSaving(s => ({ ...s, [key]: false }));
+
+    setErrors(current => ({ ...current, [key]: null }));
+    setFiles(current => ({ ...current, [key]: file }));
+    const reader = new FileReader();
+    reader.onload = ev => setPreviews(current => ({ ...current, [key]: ev.target?.result as string }));
+    reader.readAsDataURL(file);
+  }, []);
+
+  const handleSave = useCallback(async (key: SignatureDesignation) => {
+    if (isLocked(key) || saving[key]) return;
+
+    const name = (names[key] || '').trim();
+    const file = files[key];
+    let problem: string | null = null;
+    if (!name && !file) problem = 'Add a name or choose an image before saving.';
+    else if (file && !ACCEPTED_TYPES.includes(file.type)) problem = 'Use a PNG, JPG or WebP image.';
+    else if (file && file.size > MAX_SIZE) problem = 'Image must be smaller than 2 MB.';
+
+    if (problem) {
+      setErrors(current => ({ ...current, [key]: problem }));
+      toast.error(problem);
+      return;
     }
-  }, [names, files, saving, isLocked, load]);
+
+    setSaving(current => ({ ...current, [key]: true }));
+    setErrors(current => ({ ...current, [key]: null }));
+    try {
+      await signatureApi.update(key, name, file);
+      toast.success(`${DESIGNATIONS.find(designation => designation.key === key)?.title} signature saved.`);
+      clearFile(key);
+      await load();
+    } catch (err: any) {
+      const message = errorMessage(err);
+      setErrors(current => ({ ...current, [key]: message }));
+      toast.error(message);
+    } finally {
+      setSaving(current => ({ ...current, [key]: false }));
+    }
+  }, [names, files, saving, isAccountant, load, clearFile]);
 
   if (loading && !profile) {
     return (
-      <div className="animate-fadeIn space-y-3.5">
-        <PageHeader dense theme={theme} emoji="✍️" title="Signature Management"
-          subtitle="Upload signature images once — they are automatically shown on printed documents 💙"
-          badge={{ emoji: '⏳', value: '—', label: 'Loading' }} />
-        <Panel><LoadingState theme={theme} label="Loading signature settings…" /></Panel>
+      <div className="sg-page animate-fadeIn setup-cute-page">
+        <div className="sg-head">
+          <div className="sg-head-copy">
+            <div className="sg-eyebrow">School setup / Signatures</div>
+            <h1 className="sg-title">Signature Management</h1>
+            <p className="sg-subtitle">Loading signature settings…</p>
+          </div>
+        </div>
+        <div className="sg-grid">
+          {DESIGNATIONS.map(designation => (
+            <div className="sg-card sg-loading" key={designation.key}>
+              <div className="sg-skeleton sg-skeleton-title" />
+              <div className="sg-skeleton sg-skeleton-box" />
+              <div className="sg-skeleton sg-skeleton-line" />
+              <div className="sg-skeleton sg-skeleton-btn" />
+            </div>
+          ))}
+        </div>
       </div>
     );
   }
 
-  const configuredCount = DESIGNATIONS.filter(d => names[d.key]?.trim() || profile?.[`${d.key}_signature` as keyof SchoolProfile]).length;
-
   return (
-    <div className="animate-fadeIn space-y-3.5">
-      <PageHeader dense theme={theme} emoji="✍️" title="Signature Management"
-        subtitle="Upload signature images once — they are automatically shown on printed documents 💙"
-        decor={['🖋️', '✨', '💫']}
-        badge={{ emoji: '✅', value: `${configuredCount}/3`, label: 'Configured' }} />
+    <div className="sg-page animate-fadeIn setup-cute-page">
+      <div className="sg-head">
+        <div className="sg-head-copy">
+          <div className="sg-eyebrow">School setup / Signatures</div>
+          <h1 className="sg-title">Signature Management</h1>
+          <p className="sg-subtitle">
+            Upload each signature once. Certificates, report cards and receipts pick the right one automatically.
+          </p>
+        </div>
+        <div className="sg-head-status">
+          <div className="sg-count">
+            <strong>{configuredCount}</strong>
+            <span>/ 3</span>
+          </div>
+          <span className="sg-count-label">signatures ready</span>
+        </div>
+      </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
-        <StatCard dense theme={theme} emoji="✅" label="Configured" value={`${configuredCount}/3`} tint="bg-emerald-400" />
-        <StatCard dense theme={theme} emoji="👨‍🏫" label="Principal" value={names.principal?.trim() ? 'Ready' : 'Pending'} tint="bg-sky-400" />
-        <StatCard dense theme={theme} emoji="🧑‍🏫" label="Vice Principal" value={names.vice_principal?.trim() ? 'Ready' : 'Pending'} tint="bg-indigo-400" />
-        <StatCard dense theme={theme} emoji="🧾" label="Accountant" value={names.accountant?.trim() ? 'Ready' : 'Pending'} tint="bg-violet-400" />
-        <StatCard dense theme={theme} emoji="🖼️" label="Formats" value="PNG·JPG·WebP" tint="bg-amber-400" hint="max 2 MB" />
+      <div className="sg-strip">
+        <div className="sg-strip-item">
+          <span className="sg-strip-dot" />
+          <span><b>{configuredCount} of 3</b> configured</span>
+        </div>
+        <span className="sg-strip-divider" />
+        <div className="sg-strip-item"><b>PNG · JPG · WebP</b> · max 2 MB</div>
+        <span className="sg-strip-divider" />
+        <div className="sg-strip-item">Transparent images work best</div>
       </div>
 
       {isAccountant && (
-        <NoticeBar tone="amber" emoji="🔒">
-          You are logged in as an Accountant — you can only manage the <b>Accountant</b> signature. Other signatures are managed by the admin.
-        </NoticeBar>
+        <div className="sg-notice">
+          <Icon name="lock" size={16} />
+          <span>
+            Signed in as Accountant — only the <b>Accountant</b> signature can be changed here. The other two are managed by an administrator.
+          </span>
+        </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
-        {DESIGNATIONS.map((designation, index) => {
+      {loadError && (
+        <div className="sg-notice sg-notice-error">
+          <span>Profile details could not be loaded.</span>
+          <button className="sg-inline-btn" onClick={() => load()}>
+            <Icon name="refresh" size={14} /> Retry
+          </button>
+        </div>
+      )}
+
+      <div className="sg-grid">
+        {DESIGNATIONS.map(designation => {
           const key = designation.key;
           const locked = isLocked(key);
-          const accent = ACCENTS[index];
-          const imageUrl = resolveMediaUrl(profile?.[`${key}_signature` as keyof SchoolProfile] as string | null);
-          const preview = previews[key] || imageUrl;
+          const preview = previewFor(key);
+          const ready = isReady(key);
+          const file = files[key];
+          const busy = saving[key];
+          const error = errors[key];
+
           return (
-            <Panel key={key} className={`relative overflow-hidden h-full flex flex-col p-0 transition-all duration-200 hover:-translate-y-1 hover:shadow-xl ${locked ? 'opacity-90' : ''}`}>
-              {/* same-size cute header for every designation */}
-              <div className={`relative h-[92px] bg-gradient-to-r ${accent.grad} px-4 py-3 overflow-hidden`}>
-                <div className="absolute -top-8 -right-4 w-28 h-28 rounded-full bg-white/15 blur-xl" />
-                <div className="absolute -bottom-10 left-2 w-24 h-24 rounded-full bg-white/10 blur-lg" />
-                <div className="relative z-10 flex items-center gap-3">
-                  <span className="w-11 h-11 rounded-2xl bg-white/25 border border-white/40 backdrop-blur-sm grid place-items-center text-xl shrink-0 shadow-inner">
-                    {designation.icon}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <h3 className="text-[15px] font-extrabold text-white leading-tight font-heading truncate">{designation.title}</h3>
-                    <p className="text-[10px] text-white/85 leading-snug line-clamp-2">{designation.desc}</p>
-                  </div>
-                  <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${accent.glow} ring-4 ring-white/25`} title={preview ? 'Ready' : 'Pending'} />
+            <article className={`sg-card sg-${designation.tone}${locked ? ' is-locked' : ''}`} key={key}>
+              <div className="sg-card-head">
+                <div className="sg-avatar">{designation.short}</div>
+                <div className="sg-card-title">
+                  <h2>{designation.title}</h2>
+                  <p>{designation.desc}</p>
                 </div>
+                <span className={`sg-status ${ready ? 'is-ready' : 'is-pending'}`}>
+                  <Icon name={ready ? 'check' : 'pen'} size={13} />
+                  {ready ? 'Ready' : 'Pending'}
+                </span>
               </div>
 
-              <div className="p-4 flex flex-col flex-1">
-                {/* identical preview frame on all three cards */}
-                <div className={`w-full h-28 rounded-2xl border-2 border-dashed ${accent.border} bg-gradient-to-br ${accent.soft} grid place-items-center overflow-hidden relative`}>
-                  {preview ? (
-                    <img src={preview} alt={`${designation.title} preview`}
-                      className="max-w-[92%] max-h-[86%] object-contain" />
-                  ) : (
-                    <div className="text-center">
-                      <span className="text-3xl block opacity-40">✒️</span>
-                      <span className={`text-[10px] font-bold ${accent.text}`}>No signature yet</span>
-                    </div>
-                  )}
-                  <span className="absolute top-2 left-2 text-[9px] font-extrabold text-slate-400 bg-white/70 px-1.5 py-0.5 rounded-md">
-                    {preview ? '🖼️ Preview' : '⏳ Empty'}
-                  </span>
-                </div>
-
-                <p className="mt-2 text-[11px] leading-snug text-slate-400 min-h-[32px]">{designation.hint}</p>
-
-                <div className="mt-auto space-y-2.5 pt-2">
-                  <div className="flex items-center justify-between gap-2 flex-wrap min-h-[38px]">
-                    {locked ? (
-                      <Badge tone="amber">🔒 Admin only</Badge>
-                    ) : (
-                      <>
-                        <input
-                          ref={el => { inputRefs.current[key] = el; }}
-                          type="file"
-                          accept="image/png,image/jpeg,image/webp"
-                          onChange={e => handleFileChange(key, e)}
-                          className="hidden"
-                          id={`sig-upload-${key}`}
-                        />
-                        <label htmlFor={`sig-upload-${key}`}
-                          className={`inline-flex items-center gap-1.5 h-9 px-3.5 bg-gradient-to-r ${accent.grad} text-white rounded-xl text-[11px] font-extrabold shadow-md ${accent.shadow} cursor-pointer hover:shadow-lg hover:scale-[1.02] active:scale-95 transition-all`}>
-                          <span>📤</span> {imageUrl ? 'Replace' : 'Upload'}
-                        </label>
-                        {(previews[key] || imageUrl) && (
-                          <button onClick={() => handleRemove(key)}
-                            className="inline-flex items-center gap-1 h-9 px-3 bg-rose-50 text-rose-600 text-[11px] font-bold rounded-xl hover:bg-rose-100 transition-colors">
-                            ✕ Remove
-                          </button>
-                        )}
-                      </>
-                    )}
+              <div className={`sg-preview${preview ? ' has-image' : ''}`}>
+                {preview ? (
+                  <img src={preview} alt={`${designation.title} signature`} />
+                ) : (
+                  <div className="sg-preview-empty">
+                    <Icon name="pen" size={24} />
+                    <span>No signature uploaded</span>
                   </div>
+                )}
+                <span className="sg-preview-tag">{file ? 'New selection' : preview ? 'On file' : 'Awaiting upload'}</span>
+              </div>
 
-                  {files[key] && (
-                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-emerald-50 text-emerald-700 border border-emerald-100 rounded-xl text-[10px] font-semibold truncate max-w-full">
-                      ✅ <span className="truncate">{files[key].name}</span> ({(files[key].size / 1024).toFixed(0)} KB)
-                    </div>
-                  )}
+              <p className="sg-hint">{designation.hint}</p>
 
-                  <Field label="Name on document">
+              <label className="sg-label" htmlFor={`sig-name-${key}`}>Name on document</label>
+              <input
+                id={`sig-name-${key}`}
+                type="text"
+                value={names[key]}
+                disabled={locked}
+                placeholder={`${designation.title} name`}
+                className={`sg-input${locked ? ' is-disabled' : ''}`}
+                onChange={event => {
+                  const value = event.target.value;
+                  setNames(current => ({ ...current, [key]: value }));
+                  if (errors[key]) setErrors(current => ({ ...current, [key]: null }));
+                }}
+              />
+
+              {error && <div className="sg-error">{error}</div>}
+
+              {locked ? (
+                <div className="sg-locked"><Icon name="lock" size={14} /> Managed by an administrator</div>
+              ) : (
+                <div className="sg-controls">
+                  <label className="sg-upload" htmlFor={`sig-file-${key}`}>
                     <input
-                      type="text"
-                      value={names[key]}
-                      onChange={e => setNames(n => ({ ...n, [key]: e.target.value }))}
-                      disabled={locked}
-                      placeholder={`${designation.title} name`}
-                      className={`${inp} disabled:bg-slate-50 disabled:text-slate-400`}
+                      id={`sig-file-${key}`}
+                      ref={element => { inputRefs.current[key] = element; }}
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      style={{ display: 'none' }}
+                      onChange={event => handleFileChange(key, event)}
                     />
-                  </Field>
-
-                  {!locked && (
-                    <button
-                      onClick={() => handleSave(key)}
-                      disabled={saving[key] || (!names[key].trim() && !files[key])}
-                      className={`w-full h-10 bg-gradient-to-r ${accent.grad} text-white rounded-xl font-bold text-xs inline-flex items-center justify-center gap-2 shadow-lg ${accent.shadow} hover:shadow-xl hover:scale-[1.01] active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100`}
-                    >
-                      {saving[key] ? (
-                        <>
-                          <span className="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin" />
-                          Saving...
-                        </>
-                      ) : (
-                        <><span>💾</span> Save {designation.title} Signature</>
-                      )}
-                    </button>
+                    <Icon name="upload" size={15} />
+                    {preview ? 'Replace image' : 'Upload image'}
+                  </label>
+                  {file && (
+                    <button type="button" className="sg-clear" onClick={() => clearFile(key)}>Clear</button>
                   )}
+                  <button
+                    type="button"
+                    className="sg-save"
+                    disabled={busy}
+                    onClick={() => handleSave(key)}
+                  >
+                    {busy ? 'Saving…' : 'Save signature'}
+                  </button>
                 </div>
-              </div>
-            </Panel>
+              )}
+
+              {file && (
+                <div className="sg-filechip">
+                  <span className="sg-filechip-name">{file.name}</span>
+                  <span>{(file.size / 1024).toFixed(0)} KB</span>
+                </div>
+              )}
+            </article>
           );
         })}
       </div>
 
-      <NoticeBar tone="sky" emoji="💡">
-        Tip: keep signature images transparent PNG, roughly the same width — they are scaled to a <b>uniform size</b> on certificates, report cards and receipts automatically.
-      </NoticeBar>
+      <div className="sg-tip">
+        <b>Tip&nbsp; </b>
+        Keep signature images on a transparent background and roughly the same width — they are scaled to a uniform size on every printed document.
+      </div>
     </div>
   );
 }

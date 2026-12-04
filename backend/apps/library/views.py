@@ -1,3 +1,7 @@
+import logging
+
+logger = logging.getLogger(__name__)
+
 import datetime
 import uuid
 from decimal import Decimal
@@ -828,6 +832,8 @@ class LibraryFineViewSet(DateRangeFilterMixin, viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'])
     def pay(self, request, pk=None):
+        from config.permissions import require_roles
+        require_roles(request, 'ADMIN', 'ACCOUNTANT', 'LIBRARIAN')
         fine = self.get_object()
         if fine.status in ('paid', 'waived'):
             return Response({'detail': f'Fine is already {fine.status}.'},
@@ -866,6 +872,8 @@ class LibraryFineViewSet(DateRangeFilterMixin, viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'])
     def waive(self, request, pk=None):
+        from config.permissions import require_roles
+        require_roles(request, 'ADMIN', 'ACCOUNTANT', 'LIBRARIAN')
         fine = self.get_object()
         if fine.status in ('paid', 'waived'):
             return Response({'detail': f'Fine is already {fine.status}.'},
@@ -973,6 +981,8 @@ class LibraryLostBookViewSet(DateRangeFilterMixin, viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'])
     def settle(self, request, pk=None):
+        from config.permissions import require_roles
+        require_roles(request, 'ADMIN', 'ACCOUNTANT', 'LIBRARIAN')
         lost = self.get_object()
         if lost.status == 'settled':
             return Response({'detail': 'Already settled.'},

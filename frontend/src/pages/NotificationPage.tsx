@@ -174,7 +174,7 @@ export default function NotificationPage() {
                 hint="Once the school sends an SMS, it will appear right here." />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Notifications</caption>
                   <thead className="border-b border-slate-100 bg-slate-50/60">
                     <tr>
                       <Th className="w-12">S.N.</Th><Th>Date</Th><Th>Recipient</Th><Th>Message</Th><Th>Gateway</Th><Th>Status</Th>
@@ -211,7 +211,7 @@ export default function NotificationPage() {
                 hint="Outgoing school emails will be listed here once they are sent." />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Notifications</caption>
                   <thead className="border-b border-slate-100 bg-slate-50/60">
                     <tr>
                       <Th className="w-12">S.N.</Th><Th>Date</Th><Th>Recipient</Th><Th>Subject</Th><Th>Status</Th>
@@ -251,7 +251,7 @@ export default function NotificationPage() {
                 actionLabel="Add Notification" onAction={() => { setNotifForm({}); setShowNotifForm(true); }} />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Notifications</caption>
                   <thead className="border-b border-slate-100 bg-slate-50/60">
                     <tr>
                       <Th>Title</Th><Th>Message</Th><Th>Recipient</Th><Th>Role</Th><Th>Read</Th><Th>Type</Th><Th>Date</Th><Th align="right">Actions</Th>
@@ -297,7 +297,7 @@ export default function NotificationPage() {
                     actionLabel="Add SMS Template" onAction={() => { setSmsTplForm({ is_active: true }); setShowSmsTplForm(true); }} />
                 ) : (
                   <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
+                    <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Notifications</caption>
                       <thead className="border-b border-slate-100 bg-slate-50/60">
                         <tr>
                           <Th className="w-12">S.N.</Th><Th>Name</Th><Th>Content</Th><Th>Status</Th><Th align="right">Actions</Th>
@@ -338,7 +338,7 @@ export default function NotificationPage() {
                     actionLabel="Add Email Template" onAction={() => { setEmailTplForm({ is_active: true }); setShowEmailTplForm(true); }} />
                 ) : (
                   <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
+                    <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Notifications</caption>
                       <thead className="border-b border-slate-100 bg-slate-50/60">
                         <tr>
                           <Th className="w-12">S.N.</Th><Th>Name</Th><Th>Subject</Th><Th>Body</Th><Th>Status</Th><Th align="right">Actions</Th>

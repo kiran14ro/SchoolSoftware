@@ -233,6 +233,7 @@ export default function NepaliCalendarPicker({
         if (jsDate) onAdChange(getLocalDateString(jsDate));
       } catch {}
     }
+    setIsOpen(false);
   };
 
   const years = Array.from({ length: 101 }, (_, i) => 2000 + i);

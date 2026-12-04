@@ -48,6 +48,8 @@ export default function TransportFeePage() {
   const { currentYear } = useActiveAcademicYear();
   const [years, setYears] = useState<AcademicYear[]>([]);
   const [selectedYear, setSelectedYear] = useState<number | ''>('');
+  const [autoPicked, setAutoPicked] = useState(false);
+  const [yearNotice, setYearNotice] = useState('');
   const [grid, setGrid] = useState<FareGridRoute[]>([]);
   const [cells, setCells] = useState<Record<string, Cell>>({});
   const [loading, setLoading] = useState(true);
@@ -58,9 +60,30 @@ export default function TransportFeePage() {
     academicYears.list().then(r => setYears(r.data.results || [])).catch(() => setYears([]));
   }, []);
 
+  // Fares are stored per session. If the globally current session has none but
+  // another one does, open that one with a visible explanation rather than an
+  // empty grid that looks like data loss.
   useEffect(() => {
-    if (currentYear && !selectedYear) setSelectedYear(currentYear.id);
-  }, [currentYear?.id]);
+    if (autoPicked || !years.length || !currentYear) return;
+    setAutoPicked(true);
+    (async () => {
+      const counts = await Promise.all(years.map(y =>
+        transportApi.fareGrid(y.id).then(res => {
+          const routes = res.data.routes || [];
+          return routes.reduce((n, r: any) =>
+            n + (r.setup ? 1 : 0) + r.stops.filter((s: any) => s.setup).length, 0);
+        }).catch(() => 0)));
+      const withFares = years.map((y, i) => ({ year: y, count: counts[i] }))
+        .filter(c => c.count > 0).sort((a, b) => b.year.id - a.year.id);
+      if (!counts[years.findIndex(y => y.id === currentYear.id)] && withFares.length) {
+        const best = withFares[0];
+        setSelectedYear(best.year.id);
+        setYearNotice(`No fares are set for ${currentYear.name}. Showing ${best.year.name} instead — ${best.count} fare(s) are recorded there.`);
+      } else {
+        setSelectedYear(currentYear.id);
+      }
+    })();
+  }, [autoPicked, years, currentYear]);
 
   /** Loads the saved fares for the session and seeds the editable grid. */
   const load = useCallback(async (year: number) => {
@@ -175,11 +198,10 @@ export default function TransportFeePage() {
   const dirtyCells = useMemo(() => Object.values(cells).filter(c => c.dirty), [cells]);
 
   /**
-   * A stop further along the route costs the same or more than the whole-route
-   * fare, never less - a stop fee is a way to charge by boarding point, and
-   * letting it undercut the route price means two students on the same bus,
-   * riding the same distance, are charged different amounts for no reason.
-   * Caught here rather than at save so the offending cell is on screen.
+   * A stop fare must never exceed the whole-route fare: the route price is the
+   * ceiling for everyone on that bus. A stop can be cheaper because that child
+   * boards later, but a higher stop price would charge them more than someone
+   * riding the full route. Caught here, not only at save, so the cell is on screen.
    */
   const violations = useMemo(() => {
     const out: { routeId: number; routeName: string; stopId: number; stopName: string; amount: number; routeAmount: number }[] = [];
@@ -205,17 +227,17 @@ export default function TransportFeePage() {
   const stats = useMemo(() => {
     const routeCells = Object.values(cells).filter(c => c.route && c.amount > 0);
     const stopCells = Object.values(cells).filter(c => c.stop && c.amount > 0);
-    // What the school expects to collect across the session, using the
-    // frequency each cell was set to.
-    let projected = 0;
-    for (const c of [...routeCells, ...stopCells]) {
-      projected += c.amount * timesPerYear(c.frequency);
-    }
+    // A student is charged for the route OR their stop, never both, so adding
+    // every cell would double-count the same ride. Show the highest single
+    // annualised rate instead — the number of riders is not on this page, so a
+    // real collection total cannot be worked out here.
+    const topRate = [...routeCells, ...stopCells]
+      .reduce((max, c) => Math.max(max, c.amount * timesPerYear(c.frequency)), 0);
     return {
       priced: routeCells.length + stopCells.length,
       routes: routeCells.length,
       stops: stopCells.length,
-      projected,
+      topRate,
     };
   }, [cells]);
 
@@ -360,9 +382,11 @@ export default function TransportFeePage() {
         <StatCard dense theme={theme} emoji="💰" label="Fares Set" value={stats.priced} tint="bg-emerald-400" />
         <StatCard dense theme={theme} emoji="📍" label="Stop Fares" value={stats.stops} tint="bg-violet-400" />
         <StatCard dense theme={theme} emoji="🛣️" label="Route Fares" value={stats.routes} tint="bg-indigo-400" />
-        <StatCard dense theme={theme} emoji="📈" label="Projected / Year"
-          value={`Rs. ${money(stats.projected)}`} tint="bg-amber-400" />
+        <StatCard dense theme={theme} emoji="📈" label="Top Rate / Year"
+          value={`Rs. ${money(stats.topRate)}`} tint="bg-amber-400" hint="highest single fare, not a collection total" />
       </div>
+
+      {yearNotice && <NoticeBar tone="sky" emoji="📆">{yearNotice}</NoticeBar>}
 
       <Panel>
         <div className="p-4 flex items-center justify-between flex-wrap gap-3">
@@ -493,7 +517,7 @@ export default function TransportFeePage() {
                 </div>
 
                 <div className="overflow-x-auto">
-                  <table className="w-full text-xs">
+                  <table className="cute-table w-full text-xs"><caption className="cute-caption">📋 Transport Fee Setup</caption>
                     <thead className="border-b border-slate-100 bg-slate-50/60">
                       <tr>
                         <Th>Applies to</Th>

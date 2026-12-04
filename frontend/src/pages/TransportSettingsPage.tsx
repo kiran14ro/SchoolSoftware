@@ -87,6 +87,8 @@ export default function TransportSettingsPage() {
   const [routes, setRoutes] = useState<Route[]>([]);
   const [years, setYears] = useState<AcademicYear[]>([]);
   const [selectedYear, setSelectedYear] = useState<number | ''>('');
+  const [autoPicked, setAutoPicked] = useState(false);
+  const [yearNotice, setYearNotice] = useState('');
   const [slabs, setSlabs] = useState<FareSlab[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -105,9 +107,26 @@ export default function TransportSettingsPage() {
     academicYears.list().then(r => setYears(r.data.results || [])).catch(() => setYears([]));
   }, []);
 
+  // Bands belong to a session. Where the active session has none, show the one
+  // that does instead of an empty table that looks like the feature is broken.
   useEffect(() => {
-    if (currentYear && !selectedYear) setSelectedYear(currentYear.id);
-  }, [currentYear?.id]);
+    if (autoPicked || !years.length || !currentYear) return;
+    setAutoPicked(true);
+    (async () => {
+      const counts = await Promise.all(years.map(y =>
+        transportApi.fareSlabs.list({ academic_year: y.id, page_size: 200 })
+          .then(r => r.data.results?.length || 0).catch(() => 0)));
+      const withBands = years.map((y, i) => ({ year: y, count: counts[i] }))
+        .filter(c => c.count > 0).sort((a, b) => b.year.id - a.year.id);
+      if (!counts[years.findIndex(y => y.id === currentYear.id)] && withBands.length) {
+        const best = withBands[0];
+        setSelectedYear(best.year.id);
+        setYearNotice(`No distance bands are set for ${currentYear.name}. Showing ${best.year.name} instead — ${best.count} band(s) are recorded there.`);
+      } else {
+        setSelectedYear(currentYear.id);
+      }
+    })();
+  }, [autoPicked, years, currentYear]);
 
   const loadSlabs = useCallback(async (year: number) => {
     setLoading(true);
@@ -154,8 +173,8 @@ export default function TransportSettingsPage() {
     if (s) {
       setSlabForm({
         id: s.id, route: s.route,
-        from_km: String(s.from_km), to_km: s.to_km === null ? '' : String(s.to_km),
-        amount: String(s.amount), frequency: s.frequency,
+        from_km: String(s.from_km ?? 0), to_km: s.to_km === null || s.to_km === undefined ? '' : String(s.to_km),
+        amount: String(s.amount ?? 0), frequency: s.frequency || 'monthly',
       });
     } else {
       setSlabForm({ ...EMPTY_SLAB });
@@ -350,6 +369,8 @@ export default function TransportSettingsPage() {
             </div>
           </Panel>
 
+          {yearNotice && <NoticeBar tone="sky" emoji="📆">{yearNotice}</NoticeBar>}
+
           <Panel>
             <div className="px-4 py-3 border-b border-slate-100 bg-gradient-to-r from-violet-50/70 to-indigo-50/40
               flex items-center justify-between gap-3 flex-wrap">
@@ -357,11 +378,11 @@ export default function TransportSettingsPage() {
                 sub="Distance bands, used only when the mode above is Distance wise" />
               <div className="flex items-center gap-2">
                 <select value={selectedYear} className={`${inp} !w-auto`}
-                  onChange={e => setSelectedYear(e.target.value ? Number(e.target.value) : 0)}>
+                  onChange={e => { setYearNotice(''); setSelectedYear(e.target.value ? Number(e.target.value) : 0); }}>
                   <option value="">Select session</option>
                   {years.map(y => <option key={y.id} value={y.id}>{y.name}</option>)}
                 </select>
-                <AddButton theme={theme} onClick={() => openSlab()} label="Add Band" />
+                <AddButton theme={theme} onClick={() => selectedYear ? openSlab() : toast.error('Select a session first')} label="Add Band" />
               </div>
             </div>
 
@@ -396,7 +417,7 @@ export default function TransportSettingsPage() {
                           No bands for this route — students on it will not be charged.
                         </p>
                       ) : (
-                        <table className="w-full text-xs">
+                        <table className="cute-table w-full text-xs"><caption className="cute-caption">📋 Transport Settings</caption>
                           <thead className="border-b border-slate-100">
                             <tr>
                               <Th>Distance</Th><Th align="right">Monthly Fare</Th>

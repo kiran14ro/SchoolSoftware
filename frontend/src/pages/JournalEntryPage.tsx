@@ -160,7 +160,7 @@ export default function JournalEntryPage() {
               actionLabel="New Entry" onAction={openCreate} />
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Journal Entries</caption>
                 <thead className="border-b border-slate-100 bg-slate-50/60">
                   <tr>
                     <Th>Voucher #</Th>
@@ -257,7 +257,7 @@ export default function JournalEntryPage() {
 
               <div className="mt-3 border border-slate-200 rounded-2xl overflow-hidden bg-white/70">
                 <div className="overflow-x-auto">
-                  <table className="w-full text-[11px]">
+                  <table className="cute-table w-full text-[11px]"><caption className="cute-caption">📋 Journal Entries</caption>
                     <thead className="border-b border-slate-100 bg-slate-50/60">
                       <tr>
                         <Th>Account</Th>

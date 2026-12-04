@@ -183,7 +183,7 @@ export default function QuickCollectionPage() {
                 hint="Try adjusting your search or filters." />
             ) : (
               <div className="overflow-x-auto -mx-4 -mb-4">
-                <table className="w-full text-xs">
+                <table className="cute-table w-full text-xs"><caption className="cute-caption">📋 Quick Fee Collection</caption>
                   <thead className="border-b border-slate-100 bg-slate-50/60">
                     <tr>
                       <Th className="w-12">#</Th>

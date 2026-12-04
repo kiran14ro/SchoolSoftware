@@ -1,3 +1,4 @@
+import { apiError } from '../utils/apiError';
 import { useEffect, useState } from 'react';
 import { expenses } from '../api';
 import type { Expense } from '../types';
@@ -96,7 +97,7 @@ export default function ExpensesPage() {
       fetchData();
       showToast(editing ? 'Expense updated' : 'Expense created');
     } catch (err: any) {
-      const msg = err?.response?.data?.detail || (err?.response?.data ? Object.values(err.response.data).flat().join(', ') : 'Error saving expense');
+      const msg = apiError(err, 'Error saving expense');
       showToast(msg);
     }
     finally { setSaving(false); }
@@ -195,7 +196,7 @@ export default function ExpensesPage() {
               actionLabel="Add Expense" onAction={openCreate} />
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Expenses</caption>
                 <thead className="border-b border-slate-100 bg-slate-50/60">
                   <tr>
                     <Th className="w-12">#</Th>

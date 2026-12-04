@@ -4,6 +4,7 @@ import {
   THEMES, PageHeader, StatCard, Panel, SectionTitle, Th, Tr,
   LoadingState, EmptyState, Badge, SearchInput, themeInputCls,
 } from '../components/CuteUI';
+import NepaliDateField from '../components/NepaliDateField';
 import { facilityApi, academicYears, students, feeHeads, classrooms } from '../api';
 import type { Facility, StudentFacility } from '../types';
 import { BENEFIT_TYPES } from '../types';
@@ -348,7 +349,7 @@ export default function StudentFacilitiesSetupPage() {
                 />
               ) : (
                 <div className="overflow-x-auto -mx-4">
-                  <table className="w-full min-w-[900px] text-left text-sm">
+                  <table className="cute-table w-full min-w-[900px] text-left text-sm"><caption className="cute-caption">📋 Student Facilities & Benefits</caption>
                     <thead className="border-b border-slate-100 bg-slate-50/60">
                       <tr>
                         <Th className="w-12">SN</Th>
@@ -551,16 +552,12 @@ export default function StudentFacilitiesSetupPage() {
                 </select>
               </label>
               <label className="block">
-                <span className="text-[10px] font-bold text-slate-500">Start date</span>
-                <input type="date" value={form.start_date}
-                  onChange={e => setForm({ ...form, start_date: e.target.value })}
-                  className={themeInputCls(THEMES.sky)} />
+                <span className="text-[10px] font-bold text-slate-500">Start date (BS)</span>
+                <NepaliDateField value={form.start_date} onChange={(v) => setForm({ ...form, start_date: v })} />
               </label>
               <label className="block">
-                <span className="text-[10px] font-bold text-slate-500">End date</span>
-                <input type="date" value={form.end_date}
-                  onChange={e => setForm({ ...form, end_date: e.target.value })}
-                  className={themeInputCls(THEMES.sky)} />
+                <span className="text-[10px] font-bold text-slate-500">End date (BS)</span>
+                <NepaliDateField value={form.end_date} onChange={(v) => setForm({ ...form, end_date: v })} />
               </label>
               <label className="block sm:col-span-2">
                 <span className="text-[10px] font-bold text-slate-500">Detail</span>
@@ -694,7 +691,7 @@ export default function StudentFacilitiesSetupPage() {
               <p className="text-[11px] text-slate-400 text-center py-6">Nothing recorded yet.</p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[640px] text-left text-sm">
+                <table className="cute-table w-full min-w-[640px] text-left text-sm"><caption className="cute-caption">📋 Student Facilities & Benefits</caption>
                   <thead className="border-b border-slate-100 bg-slate-50/60">
                     <tr>
                       <Th>Facility</Th><Th>Session</Th><Th>Period</Th><Th>Status</Th><Th>Detail</Th>
@@ -826,7 +823,7 @@ function ReportsTab({ session, years }: { session: number | ''; years: any[] }) 
                   <StatCard dense theme={THEMES.sky} emoji="🟡" label="Pending" value={totals.pending} tint="bg-amber-400" />
                 </div>
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[640px] text-left text-sm">
+                  <table className="cute-table w-full min-w-[640px] text-left text-sm"><caption className="cute-caption">📋 Student Facilities & Benefits</caption>
                     <thead className="border-b border-slate-100 bg-slate-50/60">
                       <tr>
                         <Th>Facility</Th><Th>Category</Th><Th align="right">Assignments</Th>

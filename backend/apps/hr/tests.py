@@ -100,6 +100,22 @@ class DeductionEngineTestCase(TestCase):
             self.assertTrue(ln['account_code'],
                             f"{ln['label']} has no account code to post to")
 
+    def test_deactivating_a_statutory_catalogue_row_stops_its_fallback(self):
+        """The Deductions page's Active switch must not be decorative.
+
+        Statutory money comes off SalaryStructure, but the catalogue row is the
+        switch that page exposes. Turning PF off there has to stop the fallback,
+        otherwise the screen says inactive while payslips keep charging it.
+        """
+        pf = Deduction.objects.get(code='PF')
+        pf.is_active = False
+        pf.save(update_fields=['is_active'])
+
+        lines, total, _ = deduction_engine.compute(
+            self.employee, self.structure, BS_YEAR, BS_MONTH)
+        self.assertIsNone(self.line_named(lines, 'Provident Fund'))
+        self.assertEqual(Decimal(total), Decimal('2400'))  # 5400 - 3000 PF
+
     # ------------------------------------------------------------------
     # Staff assignments
     # ------------------------------------------------------------------

@@ -9,9 +9,13 @@ Principles:
     FeeStructure when projecting new charges.
   - Carry-forward dues are returned per current session, oldest first.
 """
+import logging
+
 from decimal import Decimal, ROUND_HALF_UP
 
 from django.db import models, transaction
+
+logger = logging.getLogger(__name__)
 
 from .models import (
     FeeHead, FeeStructure, Invoice, InvoiceItem, CarryForwardDue,
@@ -1369,7 +1373,8 @@ class FeeCalculationService:
                     cf_remaining += remaining
                     cf_total += remaining
         except Exception:
-            pass
+            # Never silently under-report what a family owes.
+            logger.exception('Failed to calculate carry-forward dues for student %s', getattr(self.student, 'pk', '?'))
 
         # Student advance (credit): only the UNUSED remainder offsets dues.
         # Consumed portions (amount_used) already settled older charges and
@@ -1395,7 +1400,7 @@ class FeeCalculationService:
                 advance_balance += remaining_adv
             advance_balance = _q(advance_balance)
         except Exception:
-            pass
+            logger.exception('Failed to calculate student advances for student %s', getattr(self.student, 'pk', '?'))
 
         net_due = _q(total_due)
         grand_due = _q(max(net_due + cf_remaining - advance_balance, Decimal('0.00')))
@@ -1554,7 +1559,10 @@ def calculate_student_bill(student, academic_year, billing_month=None,
                 continue
             nf_gross += _d(ln['amount'])
             nf_disc += _d(ln['discount'])
-            nf_fine += _d(ln['fine'])
+            # A waived fine is not payable. Keep it out of the preview totals
+            # (m.due already subtracts it) so the bill never asks for money the
+            # school wrote off.
+            nf_fine += max(_d(ln['fine']) - _d(ln.get('fine_waived', 0)), Decimal('0.00'))
             nf_paid += _d(ln['paid'])
             nf_due += _q(max(_q(_d(ln['amount']) - _d(ln['discount']) + _d(ln['fine'])
                                  - _d(ln.get('fine_waived', 0))) - _d(ln['paid']), Decimal('0.00')))
@@ -1578,7 +1586,9 @@ def calculate_student_bill(student, academic_year, billing_month=None,
             continue
         b_gross = _q(sum((_d(ln['amount']) for ln in lines), Decimal('0.00')))
         b_disc = _q(sum((_d(ln['discount']) for ln in lines), Decimal('0.00')))
-        b_fine = _q(sum((_d(ln['fine']) for ln in lines), Decimal('0.00')))
+        b_fine = _q(sum((max(_d(ln['fine']) - _d(ln.get('fine_waived', 0)), Decimal('0.00'))
+                         for ln in lines), Decimal('0.00')))
+        b_waived = _q(sum((_d(ln.get('fine_waived', 0)) for ln in lines), Decimal('0.00')))
         b_paid = _q(sum((_d(ln['paid']) for ln in lines), Decimal('0.00')))
         b_net = _q(b_gross - b_disc + b_fine)
         b_due = _q(max(b_net - b_paid, Decimal('0.00')))
@@ -1592,6 +1602,7 @@ def calculate_student_bill(student, academic_year, billing_month=None,
             'gross': b_gross,
             'discount': b_disc,
             'fine': b_fine,
+            'fine_waived': b_waived,
             'net': b_net,
             'paid': b_paid,
             'due': b_due,
@@ -1612,15 +1623,17 @@ def calculate_student_bill(student, academic_year, billing_month=None,
     unpaid_current = _q(max(current_bill_total - session_paid, Decimal('0.00')))
 
     # TOTAL PAYABLE = unpaid current session dues + cross-session previous
-    # due - usable advance + cashier preview adjustments. previous_due_total
-    # already contains past-month remainders + carry-forward, so cross-check
-    # both equations (both include the extras).
-    total_payable = _q(max(
-        session_due + cf_remaining - advance_balance + extra_fine - extra_discount,
-        Decimal('0.00')))
-    check_total = _q(max(
-        previous_due_total + current_month_due - advance_balance + extra_fine - extra_discount,
-        Decimal('0.00')))
+    # due + cashier FINE - cashier discount - usable advance.
+    #
+    # Prior advance can settle existing dues only; the allocation engine never
+    # lets it pay a fine keyed in by this cashier (services.py: adv_cap =
+    # net_due - fine). Subtracting the whole advance from a total that INCLUDES
+    # extra_fine used to suggest Rs 0 cash for a fine that must be paid in cash.
+    base_payable = max(session_due + cf_remaining - extra_discount, Decimal('0.00'))
+    usable_advance = min(advance_balance, base_payable)
+    total_payable = _q(max(base_payable - usable_advance, Decimal('0.00')) + extra_fine)
+    check_base = max(previous_due_total + current_month_due - extra_discount, Decimal('0.00'))
+    check_total = _q(max(check_base - usable_advance, Decimal('0.00')) + extra_fine)
 
     payment_amount = _q(payment_amount)
     if payment_amount > 0:

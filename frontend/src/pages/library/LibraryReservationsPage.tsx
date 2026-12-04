@@ -1,3 +1,4 @@
+import { apiError } from '../../utils/apiError';
 import { useEffect, useState, useCallback } from 'react';
 import toast from 'react-hot-toast';
 import { libraryApi } from '../../api';
@@ -102,7 +103,7 @@ export default function LibraryReservationsPage() {
       setBookQuery(''); setMemberQuery('');
       fetchData();
     } catch (err: any) {
-      const msg = err?.response?.data ? Object.values(err.response.data).flat().join(', ') : 'Failed to create reservation';
+      const msg = apiError(err, 'Failed to create reservation');
       toast.error(msg);
     } finally { setSaving(false); }
   };
@@ -179,7 +180,7 @@ export default function LibraryReservationsPage() {
             )
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Reservations</caption>
                 <thead className="border-b border-slate-100 bg-slate-50/60">
                   <tr>
                     <Th className="w-12">S.N.</Th>

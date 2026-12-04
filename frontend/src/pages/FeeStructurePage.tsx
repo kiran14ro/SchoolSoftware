@@ -178,7 +178,7 @@ export default function FeeStructurePage() {
           </div>
           <div class="ctotal"><span>Monthly</span><b>Rs. ${c.total.toLocaleString()}</b></div>
         </div>
-        <table>
+        <table class="cute-table">
           <thead><tr><th class="num">#</th><th>Fee Head</th><th>Type</th><th class="r">Amount</th></tr></thead>
           <tbody>
             ${rows.length === 0 ? `<tr><td colspan="4" class="none">No matching fee heads</td></tr>`
@@ -198,6 +198,12 @@ export default function FeeStructurePage() {
     w.document.write(`
       <html><head><title>Fee Structure — ${yearLabel}</title>
       <style>
+  .cute-table{border-collapse:separate;border-spacing:0 6px}
+  .cute-table th{background:transparent!important;border:0!important;padding:3px 6px!important;color:#fb7185;font-size:9px;letter-spacing:.08em;text-transform:uppercase}
+  .cute-table td{background:rgba(255,255,255,.92);border:1px solid rgba(251,113,133,.18);padding:3px 6px!important}
+  .cute-table tbody td:first-child{border-radius:9px 0 0 9px}
+  .cute-table tbody td:last-child{border-radius:0 9px 9px 0}
+
         *{box-sizing:border-box}
         body{font-family:'Segoe UI',system-ui,-apple-system,sans-serif;margin:0;padding:24px;background:#eef2ff;color:#334155;-webkit-print-color-adjust:exact;print-color-adjust:exact}
         .sheet{max-width:900px;margin:0 auto;background:#fff;border-radius:22px;padding:26px 26px 18px;box-shadow:0 10px 40px -12px rgba(99,102,241,.35)}

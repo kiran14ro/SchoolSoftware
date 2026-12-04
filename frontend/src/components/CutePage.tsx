@@ -1,6 +1,7 @@
 import { useEffect, useState, useMemo } from 'react';
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
+import { useActiveAcademicYear } from '../context/AcademicYearContext';
 import api from '../api/client';
 import { LARGE_PAGE_SIZE } from '../utils/constants';
 import type { SchoolProfile } from '../types';
@@ -67,12 +68,16 @@ export interface CuteConfig {
 
 export default function CutePage({ config }: { config: CuteConfig }) {
   const { user } = useAuth();
+  const { currentYear } = useActiveAcademicYear();
   const [school, setSchool] = useState<SchoolProfile | null>(null);
   const [rows, setRows] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [filterValues, setFilterValues] = useState<Record<string, string>>({});
+  // Session filters default to the running academic year (is_current).
+  const hasYearFilter = config.filters?.some(f => f.name === 'academic_year') || false;
+  const [yearOptions, setYearOptions] = useState<{ label: string; value: string }[]>([]);
   const [activeChip, setActiveChip] = useState('');
   const [sortField, setSortField] = useState(config.columns[0]?.key || '');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
@@ -90,6 +95,25 @@ export default function CutePage({ config }: { config: CuteConfig }) {
   useEffect(() => {
     loadData();
   }, []);
+
+  useEffect(() => {
+    if (!hasYearFilter) return;
+    api.get('/students/academic-years/', { params: { page_size: 1000 } })
+      .then(res => {
+        const items = (res.data.results || []) as any[];
+        setYearOptions([
+          { label: 'All Sessions', value: '' },
+          ...items.map(y => ({ label: y.name, value: String(y.id) })),
+        ]);
+      })
+      .catch(() => {});
+  }, [hasYearFilter]);
+
+  useEffect(() => {
+    if (hasYearFilter && currentYear?.id) {
+      setFilterValues(prev => (prev.academic_year ? prev : { ...prev, academic_year: String(currentYear.id) }));
+    }
+  }, [hasYearFilter, currentYear?.id]);
 
   const loadData = async () => {
     setLoading(true);
@@ -242,7 +266,9 @@ export default function CutePage({ config }: { config: CuteConfig }) {
                   <select value={filterValues[f.name] || ''}
                     onChange={e => setFilterValues(prev => ({ ...prev, [f.name]: e.target.value }))}
                     className={inp}>
-                    {f.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                    {!(f.name === 'academic_year' && yearOptions.length) && !f.options.some(o => o.value === '')
+                      && <option value="">All {f.label}</option>}
+                    {(f.name === 'academic_year' && yearOptions.length ? yearOptions : f.options).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
                   </select>
                 </Field>
               </div>
@@ -270,7 +296,7 @@ export default function CutePage({ config }: { config: CuteConfig }) {
             onAction={canCreate ? openCreate : undefined} />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-xs">
+            <table className="cute-table w-full text-xs"><caption className="cute-caption">📋 Cute</caption>
               <thead className="border-b border-slate-100 bg-slate-50/60">
                 <tr>
                   <Th className="w-10">#</Th>

@@ -13,12 +13,15 @@ class AISettingsSerializer(serializers.ModelSerializer):
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
-        if instance.api_key:
-            key = instance.api_key
+        key = instance.api_key or ''
+        if key:
             if len(key) > 8:
                 data['api_key_masked'] = key[:4] + '****' + key[-4:]
             else:
                 data['api_key_masked'] = '****'
+        data['has_api_key'] = bool(key)
+        # Never leak the raw key in normal API responses.
+        data['api_key'] = ''
         return data
 
 

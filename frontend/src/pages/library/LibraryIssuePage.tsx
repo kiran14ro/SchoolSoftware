@@ -181,8 +181,10 @@ export default function LibraryIssuePage() {
     const todayBs = new NepaliDate().format('YYYY-MM-DD') || getCurrentBsFormatted();
     setIssueDateBs(todayBs);
     academicYears.list().then(res => {
-      const years = (res.data.results || []).map((y: any) => ({ id: y.id, name: y.name }));
-      setAllAcademicYears(years);
+      const years = (res.data.results || []) as any[];
+      setAllAcademicYears(years.map((y: any) => ({ id: y.id, name: y.name })));
+      // Keep is_current so the running session is selected, not just the
+      // first row returned by the API (years are ordered by -start_date).
       const current = years.find((y: any) => y.is_current) || years[0];
       if (current) setAcademicYearId(current.id);
     }).catch(() => {});
@@ -728,7 +730,7 @@ export default function LibraryIssuePage() {
               hint="Issued books appear here the moment one goes out." />
           ) : (
             <ChalkTable>
-              <table className="w-full text-sm">
+              <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Issue Book</caption>
                 <thead className="bg-[#f3f0fe]">
                   <tr>
                     <th className={chalkTh}>Issue ID</th>

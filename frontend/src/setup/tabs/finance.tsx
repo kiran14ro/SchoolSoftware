@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import {
-  THEMES, type Theme, themeInputCls, StatCard, Panel, SectionTitle, SearchInput,
-  Modal, ModalFooter, Field, ToggleRow, AddButton, RowActions, Badge, Money,
-  EmptyState, LoadingState,
+  THEMES, type Theme, themeInputCls, StatCard, Panel, SectionTitle,
+  Modal, ModalFooter, Field, ToggleRow,
 } from '../../components/CuteUI';
+import CuteDataTable, { type CuteColumn } from '../../components/CuteDataTable';
 
 const theme: Theme = THEMES.sky;
 const inp = themeInputCls(theme);
@@ -16,7 +16,6 @@ export function DiscountConfig() {
   const [editing, setEditing] = useState<any>(null);
   const [form, setForm] = useState({ name: '', discount_type: 'percentage', value: 0, is_active: true, description: '' });
   const [saving, setSaving] = useState(false);
-  const [search, setSearch] = useState('');
 
   useEffect(() => { load(); }, []);
 
@@ -60,84 +59,54 @@ export function DiscountConfig() {
     } catch { toast.error('Delete failed'); }
   };
 
-  const filtered = items.filter(i => !search || i.name?.toLowerCase().includes(search.toLowerCase()));
   const activeCount = items.filter(i => i.is_active).length;
   const percentageCount = items.filter(i => i.discount_type === 'percentage').length;
   const fixedCount = items.filter(i => i.discount_type === 'fixed').length;
 
+  const columns: CuteColumn[] = [
+    { key: 'name', label: 'Name', emoji: '🏷️' },
+    { key: 'discount_type', label: 'Type',
+      render: (v: any) => v === 'percentage' ? '📊 Percentage' : '💎 Fixed Amount' },
+    {
+      key: 'value', label: 'Value', align: 'right',
+      render: (v: any, row: any) => row.discount_type === 'percentage'
+        ? `${Number(v)}%`
+        : `Rs. ${Number(v || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+    },
+    { key: 'is_active', label: 'Status', type: 'status' },
+    { key: 'description', label: 'Description' },
+  ];
+
+  const stats = (
+    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+      <StatCard dense theme={theme} emoji="🏷️" label="Total Rules" value={items.length} tint="bg-violet-400" />
+      <StatCard dense theme={theme} emoji="💚" label="Active" value={activeCount} tint="bg-emerald-400" />
+      <StatCard dense theme={theme} emoji="📊" label="Percentage" value={percentageCount} tint="bg-sky-400" />
+      <StatCard dense theme={theme} emoji="💎" label="Fixed Amount" value={fixedCount} tint="bg-amber-400" />
+    </div>
+  );
+
   return (
     <div className="animate-fadeIn space-y-3.5">
-      {/* ==================== STATS ==================== */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-        <StatCard dense theme={theme} emoji="🏷️" label="Total Rules" value={items.length} tint="bg-violet-400" />
-        <StatCard dense theme={theme} emoji="💚" label="Active" value={activeCount} tint="bg-emerald-400" />
-        <StatCard dense theme={theme} emoji="📊" label="Percentage" value={percentageCount} tint="bg-sky-400" />
-        <StatCard dense theme={theme} emoji="💎" label="Fixed Amount" value={fixedCount} tint="bg-amber-400" />
-      </div>
-
-      {/* ==================== TOOLBAR ==================== */}
-      <Panel className="p-4">
-        <SectionTitle emoji="💲" title="Discount Rules"
-          sub={`${filtered.length} rule${filtered.length === 1 ? '' : 's'} configured — tap a card to tweak it`} />
-        <div className="mt-3 flex flex-wrap items-center gap-2.5">
-          <SearchInput value={search} onChange={setSearch} placeholder="Search discounts…" />
-          <div className="ml-auto">
-            <AddButton theme={theme} onClick={openAdd} label="Add Discount" />
-          </div>
-        </div>
-      </Panel>
-
-      {/* ==================== DISCOUNT LIST ==================== */}
-      <Panel>
-        {loading ? (
-          <LoadingState theme={theme} label="Loading discounts…" />
-        ) : filtered.length === 0 ? (
-          <EmptyState theme={theme} emoji="🏷️" title="No discounts found"
-            hint="Create your first discount rule to get started."
-            actionLabel="Add Discount" onAction={openAdd} />
-        ) : (
-          <div className="p-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-            {filtered.map(item => (
-              <div key={item.id}
-                className={`group relative bg-white/80 rounded-2xl border p-3 hover:shadow-md transition-all duration-200 ${
-                  item.is_active ? 'border-sky-100 hover:border-sky-200' : 'border-slate-100 opacity-70 hover:opacity-95'}`}>
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className={`w-10 h-10 rounded-2xl flex items-center justify-center text-lg shrink-0 ${
-                      item.discount_type === 'percentage'
-                        ? 'bg-gradient-to-br from-sky-100 to-indigo-100'
-                        : 'bg-gradient-to-br from-violet-100 to-purple-100'}`}>
-                      {item.discount_type === 'percentage' ? '📊' : '💎'}
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold text-slate-800 truncate">{item.name}</p>
-                      <div className="mt-1">
-                        <Badge tone={item.is_active ? 'emerald' : 'slate'}>
-                          {item.is_active ? '● Active' : '○ Inactive'}
-                        </Badge>
-                      </div>
-                    </div>
-                  </div>
-                  <RowActions onEdit={() => openEdit(item)} onDelete={() => remove(item.id)} />
-                </div>
-
-                <div className="mt-2.5 flex items-center justify-between gap-2 rounded-2xl bg-sky-50/70 border border-sky-100 px-3 py-2">
-                  <span className="text-[11px] font-semibold text-slate-500">
-                    {item.discount_type === 'percentage' ? 'Discount' : 'Amount'}
-                  </span>
-                  {item.discount_type === 'percentage' ? (
-                    <span className="text-sm font-extrabold text-sky-700">{item.value}%</span>
-                  ) : (
-                    <Money value={item.value} tone="emerald" strong />
-                  )}
-                </div>
-
-                {item.description && <p className="text-[11px] text-slate-400 mt-2 line-clamp-2">{item.description}</p>}
-              </div>
-            ))}
-          </div>
-        )}
-      </Panel>
+      {/* ==================== DISCOUNT TABLE ==================== */}
+      <CuteDataTable
+        title="Discount Rules"
+        subtitle={`${items.length} rule${items.length === 1 ? '' : 's'} configured — tap a row to tweak it`}
+        icon="💲"
+        theme={theme}
+        rows={items}
+        columns={columns}
+        loading={loading}
+        searchPlaceholder="Search discounts…"
+        searchKeys={['name', 'description']}
+        addLabel="Add New"
+        onAdd={openAdd}
+        onEdit={(item: any) => openEdit(item)}
+        onDelete={(item: any) => remove(item.id)}
+        emptyHint="Create your first discount rule to get started."
+        hideTotal
+        filtersAbove={stats}
+      />
 
       {/* ==================== MODAL ==================== */}
       {showForm && (
@@ -190,7 +159,6 @@ export function FineConfig() {
   const [editing, setEditing] = useState<any>(null);
   const [form, setForm] = useState({ name: '', fine_type: 'daily', amount: 0, is_active: true, description: '' });
   const [saving, setSaving] = useState(false);
-  const [search, setSearch] = useState('');
 
   useEffect(() => { load(); }, []);
 
@@ -234,7 +202,6 @@ export function FineConfig() {
     } catch { toast.error('Delete failed'); }
   };
 
-  const filtered = items.filter(i => !search || i.name?.toLowerCase().includes(search.toLowerCase()));
   const activeCount = items.filter(i => i.is_active).length;
   const totalValue = items.reduce((s, i) => s + (Number(i.amount) || 0), 0);
 
@@ -245,74 +212,48 @@ export function FineConfig() {
     fixed: { emoji: '💎', tone: 'slate' },
   };
 
+  const columns: CuteColumn[] = [
+    { key: 'name', label: 'Name', emoji: '🚨' },
+    { key: 'fine_type', label: 'Type',
+      render: (v: any) => {
+        const ft = FINE_TYPES[String(v || 'fixed')] || FINE_TYPES.fixed;
+        return `${ft.emoji} ${v || 'fixed'}`;
+      } },
+    { key: 'is_active', label: 'Status', type: 'status' },
+    { key: 'amount', label: 'Amount', type: 'currency', align: 'right' },
+    { key: 'description', label: 'Description' },
+  ];
+
+  const stats = (
+    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+      <StatCard dense theme={theme} emoji="🚨" label="Total Fines" value={items.length} tint="bg-rose-400" />
+      <StatCard dense theme={theme} emoji="💚" label="Active" value={activeCount} tint="bg-emerald-400" />
+      <StatCard dense theme={theme} emoji="💰" label="Total Value (Rs.)" value={totalValue.toLocaleString()} tint="bg-amber-400" />
+      <StatCard dense theme={theme} emoji="📊" label="Daily Fines" value={items.filter(i => i.fine_type === 'daily').length} tint="bg-sky-400" />
+    </div>
+  );
+
   return (
     <div className="animate-fadeIn space-y-3.5">
-      {/* ==================== STATS ==================== */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-        <StatCard dense theme={theme} emoji="🚨" label="Total Fines" value={items.length} tint="bg-rose-400" />
-        <StatCard dense theme={theme} emoji="💚" label="Active" value={activeCount} tint="bg-emerald-400" />
-        <StatCard dense theme={theme} emoji="💰" label="Total Value (Rs.)" value={totalValue.toLocaleString()} tint="bg-amber-400" />
-        <StatCard dense theme={theme} emoji="📊" label="Daily Fines" value={items.filter(i => i.fine_type === 'daily').length} tint="bg-sky-400" />
-      </div>
-
-      {/* ==================== TOOLBAR ==================== */}
-      <Panel className="p-4">
-        <SectionTitle emoji="⚠️" title="Fine Rules"
-          sub={`${filtered.length} rule${filtered.length === 1 ? '' : 's'} configured — keep things fair and friendly`} />
-        <div className="mt-3 flex flex-wrap items-center gap-2.5">
-          <SearchInput value={search} onChange={setSearch} placeholder="Search fines…" />
-          <div className="ml-auto">
-            <AddButton theme={theme} onClick={openAdd} label="Add Fine" />
-          </div>
-        </div>
-      </Panel>
-
-      {/* ==================== FINE LIST ==================== */}
-      <Panel>
-        {loading ? (
-          <LoadingState theme={theme} label="Loading fines…" />
-        ) : filtered.length === 0 ? (
-          <EmptyState theme={theme} emoji="🚨" title="No fines found"
-            hint="Create your first fine rule to get started."
-            actionLabel="Add Fine" onAction={openAdd} />
-        ) : (
-          <div className="p-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-            {filtered.map(item => {
-              const ft = FINE_TYPES[item.fine_type] || FINE_TYPES.fixed;
-              return (
-                <div key={item.id}
-                  className={`group relative bg-white/80 rounded-2xl border p-3 hover:shadow-md transition-all duration-200 ${
-                    item.is_active ? 'border-rose-100 hover:border-rose-200' : 'border-slate-100 opacity-70 hover:opacity-95'}`}>
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="w-10 h-10 rounded-2xl bg-gradient-to-br from-rose-100 to-sky-100 flex items-center justify-center text-lg shrink-0">
-                        {ft.emoji}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="text-sm font-bold text-slate-800 truncate">{item.name}</p>
-                        <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                          <Badge tone={ft.tone}>{item.fine_type}</Badge>
-                          <Badge tone={item.is_active ? 'emerald' : 'slate'}>
-                            {item.is_active ? '● Active' : '○ Inactive'}
-                          </Badge>
-                        </div>
-                      </div>
-                    </div>
-                    <RowActions onEdit={() => openEdit(item)} onDelete={() => remove(item.id)} />
-                  </div>
-
-                  <div className="mt-2.5 flex items-center justify-between gap-2 rounded-2xl bg-rose-50/70 border border-rose-100 px-3 py-2">
-                    <span className="text-[11px] font-semibold text-slate-500">Fine Amount</span>
-                    <Money value={item.amount} tone="rose" strong />
-                  </div>
-
-                  {item.description && <p className="text-[11px] text-slate-400 mt-2 line-clamp-2">{item.description}</p>}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </Panel>
+      {/* ==================== FINE TABLE ==================== */}
+      <CuteDataTable
+        title="Fine Rules"
+        subtitle={`${items.length} rule${items.length === 1 ? '' : 's'} configured — keep things fair and friendly`}
+        icon="⚠️"
+        theme={theme}
+        rows={items}
+        columns={columns}
+        loading={loading}
+        searchPlaceholder="Search fines…"
+        searchKeys={['name', 'description']}
+        addLabel="Add New"
+        onAdd={openAdd}
+        onEdit={(item: any) => openEdit(item)}
+        onDelete={(item: any) => remove(item.id)}
+        emptyHint="Create your first fine rule to get started."
+        totalKey="amount"
+        filtersAbove={stats}
+      />
 
       {/* ==================== MODAL ==================== */}
       {showForm && (

@@ -16,8 +16,10 @@ router.register(r'buildings', HostelBuildingViewSet)
 router.register(r'rooms', HostelRoomViewSet)
 router.register(r'beds', HostelBedViewSet)
 router.register(r'allocations', HostelAllocationViewSet)
-router.register(r'food-menus', HostelFoodMenuViewSet)
-router.register(r'attendances', HostelAttendanceViewSet)
+router.register(r'food-menu', HostelFoodMenuViewSet)
+router.register(r'food-menus', HostelFoodMenuViewSet, basename='hostel-food-menu-legacy')
+router.register(r'attendance', HostelAttendanceViewSet)
+router.register(r'attendances', HostelAttendanceViewSet, basename='hostel-attendance-legacy')
 router.register(r'fee-setups', HostelFeeSetupViewSet)
 # Computes a nested occupancy report rather than a queryset, so the router needs
 # the name spelled out.

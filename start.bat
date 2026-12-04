@@ -19,7 +19,7 @@ echo  ============================================
 echo.
 echo  Double-click garepachhi aru kehi garnu pardaina.
 echo  Database + Backend + Frontend afai suru hunchha,
-echo  browser afai khulchha, accountant auto-login hunchha.
+echo  browser afai khulchha, login page dekhauchha.
 echo  Login: accountant / accountant123
 echo.
 
@@ -129,6 +129,8 @@ echo        Accountant user (accountant / accountant123) ready gardai...
 python manage.py shell -c "from apps.accounts.models import User; u,_=User.objects.get_or_create(username='accountant', defaults={'email':'accountant@schoolsoftware.com','first_name':'Account','last_name':'User','role':'ACCOUNTANT','is_active':True,'is_verified':True}); u.set_password('accountant123'); u.role='ACCOUNTANT'; u.is_active=True; u.is_verified=True; u.save(); print('accountant ready')"
 echo        Admin user (admin / admin123) ready gardai...
 python manage.py shell -c "from apps.accounts.models import User; u,_=User.objects.get_or_create(username='admin', defaults={'email':'admin@school.com','role':'ADMIN','is_staff':True,'is_superuser':True,'is_active':True,'is_verified':True}); u.set_password('admin123'); u.role='ADMIN'; u.is_staff=True; u.is_superuser=True; u.is_active=True; u.is_verified=True; u.save(); print('admin ready')"
+echo        Sabai role login users ready gardai...
+python manage.py ensure_all_logins
 echo        Backend start gardai (port %BACKEND_PORT%)...
 start "SchoolBackend" cmd /k "cd /d "%BACKEND_DIR%" && venv\Scripts\activate.bat && python manage.py runserver 0.0.0.0:%BACKEND_PORT%"
 set /a "becount=0"
@@ -196,25 +198,10 @@ goto fe_loop
 :fe_done
 echo.
 
-REM ---------- 4) Browser auto-open + accountant auto-login ----------
-echo  [4/4] Browser kholdai + accountant auto-login...
+REM ---------- 4) Browser auto-open (always at the login page) ----------
+echo  [4/4] Browser login page kholdai...
 timeout /t 2 /nobreak >nul
-cd /d "%BACKEND_DIR%"
-call venv\Scripts\activate.bat
-set "ACC_ACCESS="
-set "ACC_REFRESH="
-for /f "tokens=1,2" %%A in ('python mint_token.py accountant') do (
-    set "ACC_ACCESS=%%A"
-    set "ACC_REFRESH=%%B"
-)
-if "!ACC_ACCESS!"=="" (
-    echo  [WARNING] Auto-login token banauna milena - normal login kholdai...
-    echo            Login: accountant / accountant123
-    start "" "%LOGIN_URL%"
-    goto browser_done
-)
-echo        Accountant auto-login link kholdai...
-start "" "http://localhost:3001/autologin?access=!ACC_ACCESS!&refresh=!ACC_REFRESH!"
+start "" "http://localhost:3001/login?fresh=1"
 
 :browser_done
 
@@ -223,7 +210,7 @@ echo  ============================================
 echo    SchoolSoftware is Running!
 echo  ============================================
 echo.
-echo    Project:   http://localhost:3001/ (auto-login)
+echo    Project:   http://localhost:3001/login (fresh login)
 echo    Login:     http://localhost:3001/login
 echo    Dashboard: http://localhost:3001/
 echo    Backend:   http://localhost:8000

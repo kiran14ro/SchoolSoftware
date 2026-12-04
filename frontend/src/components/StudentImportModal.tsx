@@ -235,7 +235,7 @@ export default function StudentImportModal({ onClose, academicYear, yearLabel, o
               <div className="rounded-2xl border border-slate-100 bg-white p-3">
                 <p className="mb-1.5 text-xs font-extrabold text-slate-600">Peek at the first rows</p>
                 <div className="overflow-x-auto">
-                  <table className="w-full text-[11px]">
+                  <table className="cute-table w-full text-[11px]"><caption className="cute-caption">📋 Import students from Excel</caption>
                     <thead>
                       <tr>
                         {showColumns.map((header, i) => (

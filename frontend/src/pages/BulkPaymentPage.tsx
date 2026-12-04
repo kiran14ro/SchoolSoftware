@@ -328,7 +328,7 @@ export default function BulkPaymentPage() {
           </div>
 
           <div className="overflow-x-auto max-h-[52vh] overflow-y-auto">
-            <table className="w-full text-xs">
+            <table className="cute-table w-full text-xs"><caption className="cute-caption">📋 Bulk Fee Payment</caption>
               <thead className="sticky top-0 z-10 border-b border-slate-100 bg-slate-50/95 backdrop-blur">
                 <tr>
                   <Th className="w-10">

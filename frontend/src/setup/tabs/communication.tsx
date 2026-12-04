@@ -72,7 +72,7 @@ export function EmailSettings() {
 export function NotificationSettings() {
   return (
     <Panel>
-      <div className="text-center py-12 relative overflow-hidden">
+      <div className="setup-empty-state text-center py-12 relative overflow-hidden">
         <div className="w-20 h-20 bg-gradient-to-br from-sky-100 via-indigo-100 to-violet-100 rounded-3xl flex items-center justify-center mx-auto mb-4 shadow-inner">
           <span className="text-4xl">🔔</span>
         </div>

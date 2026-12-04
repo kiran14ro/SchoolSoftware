@@ -38,6 +38,8 @@ class CertificateViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'])
     def issue(self, request, pk=None):
+        from config.permissions import require_roles
+        require_roles(request, 'ADMIN')
         certificate = self.get_object()
         if certificate.status == 'issued':
             return Response({'detail': 'Certificate already issued.'}, status=status.HTTP_400_BAD_REQUEST)
@@ -48,6 +50,8 @@ class CertificateViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'])
     def cancel(self, request, pk=None):
+        from config.permissions import require_roles
+        require_roles(request, 'ADMIN')
         certificate = self.get_object()
         if certificate.status == 'cancelled':
             return Response({'detail': 'Certificate already cancelled.'}, status=status.HTTP_400_BAD_REQUEST)

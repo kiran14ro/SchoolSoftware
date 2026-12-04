@@ -559,7 +559,7 @@ export default function BulkPayrollPage() {
                 hint="Try a different search term, or switch back to All." />
             ) : (
               <div className="max-h-[26rem] overflow-y-auto">
-                <table className="w-full text-xs">
+                <table className="cute-table w-full text-xs"><caption className="cute-caption">📋 Bulk Generate Payslips</caption>
                   <thead className="sticky top-0 z-10 border-b border-slate-100 bg-slate-50/95 backdrop-blur">
                     <tr>
                       <TH className="w-10">#</TH>
@@ -752,7 +752,7 @@ export default function BulkPayrollPage() {
              figures, so no extra request is needed to verify the bill. */}
           {result.created?.length > 0 && (
             <div className="mt-3 overflow-hidden rounded-2xl bg-white/85 ring-1 ring-emerald-100">
-              <table className="w-full text-[11px]">
+              <table className="cute-table w-full text-[11px]"><caption className="cute-caption">📋 Bulk Generate Payslips</caption>
                 <thead className="bg-emerald-50/80 text-slate-500">
                   <tr>
                     <th className="px-3 py-2 text-left font-extrabold">Staff</th>
@@ -816,7 +816,7 @@ export default function BulkPayrollPage() {
               hint="Paid salary months show up here as soon as a batch is released." /></div>
           ) : (
             <div className="mt-3 overflow-x-auto rounded-2xl ring-1 ring-slate-100">
-              <table className="w-full text-[11px]">
+              <table className="cute-table w-full text-[11px]"><caption className="cute-caption">📋 Bulk Generate Payslips</caption>
                 <thead className="bg-slate-50/80 text-slate-400">
                   <tr>
                     <th className={TH_BASE}>Staff / slip</th>

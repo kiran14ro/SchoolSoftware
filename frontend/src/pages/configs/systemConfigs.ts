@@ -6,14 +6,14 @@ export const financialYearConfig: PageConfig = {
   endpoint: '/school/fiscal-years/',
   fields: [
     { name: 'name', label: 'Year Name', type: 'text', required: true, placeholder: 'e.g. 2082/83' },
-    { name: 'start_date', label: 'Start Date', type: 'date', required: true },
-    { name: 'end_date', label: 'End Date', type: 'date', required: true },
+    { name: 'start_date', adField: 'start_date', label: 'Start Date', type: 'nepali-date', required: true },
+    { name: 'end_date', adField: 'end_date', label: 'End Date', type: 'nepali-date', required: true },
     { name: 'is_current', label: 'Current Year', type: 'checkbox' },
   ],
   columns: [
     { key: 'name', label: 'Name' },
-    { key: 'start_date', label: 'Start', type: 'date' },
-    { key: 'end_date', label: 'End', type: 'date' },
+    { key: 'start_date', label: 'Start', type: 'nepali-date' },
+    { key: 'end_date', label: 'End', type: 'nepali-date' },
     { key: 'is_current', label: 'Current', render: (v: boolean) => v ? 'Yes' : 'No' },
   ],
 };
@@ -22,6 +22,7 @@ export const receiptNumberFormatConfig: PageConfig = {
   title: 'Receipt Number Format',
   subtitle: 'Configure receipt number format',
   endpoint: '/school/school-profile/1/',
+  singleRecord: true,
   fields: [
     { name: 'receipt_prefix', label: 'Prefix', type: 'text', placeholder: 'e.g. RCP' },
     { name: 'receipt_format', label: 'Format', type: 'text', placeholder: 'e.g. {prefix}-{year}-{seq}' },
@@ -38,6 +39,7 @@ export const invoiceNumberConfig: PageConfig = {
   title: 'Invoice Number',
   subtitle: 'Configure invoice number format',
   endpoint: '/school/school-profile/1/',
+  singleRecord: true,
   fields: [
     { name: 'invoice_prefix', label: 'Prefix', type: 'text', placeholder: 'e.g. INV' },
     { name: 'invoice_format', label: 'Format', type: 'text', placeholder: 'e.g. {prefix}-{year}-{seq}' },
@@ -54,6 +56,7 @@ export const taxSetupConfig: PageConfig = {
   title: 'Tax Setup',
   subtitle: 'Configure tax settings',
   endpoint: '/school/school-profile/1/',
+  singleRecord: true,
   fields: [
     { name: 'tax_name', label: 'Tax Name', type: 'text', placeholder: 'e.g. VAT' },
     { name: 'tax_rate', label: 'Tax Rate (%)', type: 'number', min: 0, max: 100 },
@@ -70,6 +73,7 @@ export const schoolBankDetailsConfig: PageConfig = {
   title: 'School Bank Details',
   subtitle: 'Configure school bank information',
   endpoint: '/school/school-profile/1/',
+  singleRecord: true,
   fields: [
     { name: 'school_bank_name', label: 'Bank Name', type: 'text' },
     { name: 'school_account_name', label: 'Account Name', type: 'text' },
@@ -88,6 +92,7 @@ export const receiptFooterConfig: PageConfig = {
   title: 'Receipt Footer',
   subtitle: 'Configure receipt footer message',
   endpoint: '/school/school-profile/1/',
+  singleRecord: true,
   fields: [
     { name: 'receipt_footer', label: 'Footer Text', type: 'textarea', placeholder: 'Thank you for your payment!' },
   ],
@@ -100,6 +105,7 @@ export const printSettingsConfig: PageConfig = {
   title: 'Print Settings',
   subtitle: 'Configure print options',
   endpoint: '/school/school-profile/1/',
+  singleRecord: true,
   fields: [
     { name: 'print_header', label: 'Print Header', type: 'textarea' },
     { name: 'print_footer', label: 'Print Footer', type: 'textarea' },
@@ -113,7 +119,8 @@ export const printSettingsConfig: PageConfig = {
 export const myProfileConfig: PageConfig = {
   title: 'My Profile',
   subtitle: 'View and update your profile',
-  endpoint: '/auth/users/',
+  endpoint: '/auth/profile/',
+  singleRecord: true,
   fields: [
     { name: 'first_name', label: 'First Name', type: 'text', required: true },
     { name: 'last_name', label: 'Last Name', type: 'text', required: true },
@@ -132,16 +139,24 @@ export const myProfileConfig: PageConfig = {
 export const changePasswordConfig: PageConfig = {
   title: 'Change Password',
   subtitle: 'Update your account password',
-  endpoint: '/auth/users/',
+  endpoint: '/auth/change-password/',
+  saveEndpoint: '/auth/change-password/',
+  saveMethod: 'post',
+  skipFetch: true,
   fields: [
-    { name: 'old_password', label: 'Current Password', type: 'text', required: true },
-    { name: 'new_password', label: 'New Password', type: 'text', required: true },
-    { name: 'confirm_password', label: 'Confirm Password', type: 'text', required: true },
+    { name: 'old_password', label: 'Current Password', type: 'password', required: true },
+    { name: 'new_password', label: 'New Password', type: 'password', required: true },
+    { name: 'confirm_password', label: 'Confirm Password', type: 'password', required: true },
   ],
+  buildPayload: (form) => {
+    if (form.new_password !== form.confirm_password) throw new Error('New passwords do not match');
+    return { old_password: form.old_password, new_password: form.new_password };
+  },
   columns: [],
 };
 
 export const activityLogConfig: PageConfig = {
+  readOnly: true,
   title: 'Activity Log',
   subtitle: 'View system activity logs',
   endpoint: '/audit/logs/',
@@ -151,6 +166,6 @@ export const activityLogConfig: PageConfig = {
     { key: 'user_name', label: 'User' },
     { key: 'model_name', label: 'Model' },
     { key: 'object_repr', label: 'Object' },
-    { key: 'created_at', label: 'Time', type: 'date' },
+    { key: 'created_at', label: 'Time', type: 'nepali-date' },
   ],
 };

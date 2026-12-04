@@ -210,8 +210,7 @@ export default function IdCardDesigner() {
 
   const getParentStyles = () => Array.from(document.querySelectorAll('style, link[rel="stylesheet"][href]')).map(el => el.outerHTML).join('');
 
-  const PRINT_STYLE = `<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Noto+Sans+Devanagari:wght@400;600;700&display=swap" rel="stylesheet">
-<style>
+  const PRINT_STYLE = `<style>
 *{margin:0;padding:0;box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 body{background:#eef2f7;font-family:'Inter',sans-serif;padding:10mm}
 .print-sheet{page-break-after:always}

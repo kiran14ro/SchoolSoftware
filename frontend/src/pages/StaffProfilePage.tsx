@@ -275,6 +275,12 @@ export default function StaffProfilePage() {
       <td>${escapeHtml(c.is_renewed ? 'Renewed' : 'Active')}</td></tr>`).join('');
     w.document.write(
       `<!doctype html><html><head><title>Staff Profile</title><style>
+  .cute-table{border-collapse:separate;border-spacing:0 6px}
+  .cute-table th{background:transparent!important;border:0!important;padding:3px 6px!important;color:#fb7185;font-size:9px;letter-spacing:.08em;text-transform:uppercase}
+  .cute-table td{background:rgba(255,255,255,.92);border:1px solid rgba(251,113,133,.18);padding:3px 6px!important}
+  .cute-table tbody td:first-child{border-radius:9px 0 0 9px}
+  .cute-table tbody td:last-child{border-radius:0 9px 9px 0}
+
        body{font-family:system-ui,Segoe UI,Roboto,sans-serif;padding:26px;color:#0f172a}
        h1{font-size:19px;margin:0 0 2px}h2{font-size:14px;margin:18px 0 6px;color:#0369a1}
        p.sub{font-size:11px;color:#64748b;margin:0 0 10px}
@@ -284,17 +290,17 @@ export default function StaffProfilePage() {
        </style></head><body>
        <h1>${escapeHtml(nameOf(emp))}</h1>
        <p class="sub">Employee Code: ${escapeHtml(emp.employee_code)} · ${escapeHtml(emp.department_name)} · ${escapeHtml(emp.designation_name)}</p>
-       <h2>Employment</h2><table>
+       <h2>Employment</h2><table class="cute-table">
        ${row('Department', emp.department_name)}${row('Designation', emp.designation_name)}
        ${row('Staff Type', emp.staff_type_name)}${row('Employment Type', emp.employment_type)}
        ${row('Shift', emp.shift)}${row('Joining Date', fmtDate(emp.joining_date))}
        ${row('Working Status', statusOf(emp))}${row('Phone', emp.phone)}${row('Email', emp.email)}</table>
-       <h2>Permanent Address</h2><table>
+       <h2>Permanent Address</h2><table class="cute-table">
        ${row('Province', emp.perm_province)}${row('District', emp.perm_district)}
        ${row('Municipality', emp.perm_municipality)}${row('Ward No', emp.perm_ward_no)}${row('Address', emp.address)}</table>
        <h2>Contracts</h2>
        ${contracts
-          ? `<table><thead><tr><Th dense>Number</th><Th dense>Type</th><Th dense>From</th><Th dense>To</th><Th dense>State</th></tr></thead><tbody>${contracts}</tbody></table>`
+          ? `<table class="cute-table"><thead><tr><Th dense>Number</th><Th dense>Type</th><Th dense>From</th><Th dense>To</th><Th dense>State</th></tr></thead><tbody>${contracts}</tbody></table>`
           : '<p class="sub">No contract records.</p>'}
        <p class="sub" style="margin-top:20px">Printed ${new Date().toLocaleString()}</p>
        </body></html>`
@@ -544,7 +550,7 @@ export default function StaffProfilePage() {
                 hint="Contract records appear here once a contract is registered for this staff member." />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-xs">
+                <table className="cute-table w-full text-xs"><caption className="cute-caption">📋 Staff Profile</caption>
                   <thead className="border-b border-slate-100 bg-slate-50/60">
                     <tr>
                       <Th dense>Contract No</Th><Th dense>Type</Th><Th dense>From</Th><Th dense>To</Th>
@@ -606,7 +612,7 @@ export default function StaffProfilePage() {
                   ))}
                 </div>
                 <div className="overflow-x-auto">
-                  <table className="w-full text-xs">
+                  <table className="cute-table w-full text-xs"><caption className="cute-caption">📋 Staff Profile</caption>
                     <thead className="border-b border-slate-100 bg-slate-50/60">
                       <tr>
                         <Th dense>Date</Th><Th dense className="hidden md:table-cell">Date (BS)</Th>
@@ -678,7 +684,7 @@ export default function StaffProfilePage() {
                 hint="Applications submitted for this staff member will be listed here." />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-xs">
+                <table className="cute-table w-full text-xs"><caption className="cute-caption">📋 Staff Profile</caption>
                   <thead className="border-b border-slate-100 bg-slate-50/60">
                     <tr>
                       <Th dense>From</Th><Th dense>To</Th><Th dense align="right">Days</Th>
@@ -786,7 +792,7 @@ export default function StaffProfilePage() {
                     hint="Generate payslips for this staff member from the Payroll page to see them here." />
                 ) : (
                   <div className="overflow-x-auto">
-                    <table className="w-full text-xs">
+                    <table className="cute-table w-full text-xs"><caption className="cute-caption">📋 Staff Profile</caption>
                       <thead className="border-b border-slate-100 bg-slate-50/60">
                         <tr>
                           <Th dense>Payslip No</Th><Th dense>Period</Th>
@@ -882,7 +888,7 @@ export default function StaffProfilePage() {
                 hint="Degrees, boards and certifications entered against this staff member show up here." />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-xs">
+                <table className="cute-table w-full text-xs"><caption className="cute-caption">📋 Staff Profile</caption>
                   <thead className="border-b border-slate-100 bg-slate-50/60">
                     <tr>
                       <Th dense>Qualification</Th><Th dense>Board / University</Th><Th dense className="hidden md:table-cell">Institution</Th>
@@ -923,7 +929,7 @@ export default function StaffProfilePage() {
                 hint="Workshops, refresher courses and certifications attended by this staff member appear here." />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-xs">
+                <table className="cute-table w-full text-xs"><caption className="cute-caption">📋 Staff Profile</caption>
                   <thead className="border-b border-slate-100 bg-slate-50/60">
                     <tr>
                       <Th dense>Training</Th><Th dense>Type</Th><Th dense className="hidden md:table-cell">Organizer</Th>
@@ -1006,7 +1012,7 @@ export default function StaffProfilePage() {
                 hint="Laptops, projectors or other equipment issued to this staff member appear here." />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-xs">
+                <table className="cute-table w-full text-xs"><caption className="cute-caption">📋 Staff Profile</caption>
                   <thead className="border-b border-slate-100 bg-slate-50/60">
                     <tr>
                       <Th dense>Asset</Th><Th dense>Code</Th><Th dense>Assigned</Th>

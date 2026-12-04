@@ -282,7 +282,7 @@ export default function SalaryBatchesPage() {
                 </div>
               </div>
 
-              <table className="w-full text-sm mt-3">
+              <table className="cute-table w-full text-sm mt-3"><caption className="cute-caption">📋 Salary Payment Batches</caption>
                 <thead className="sticky top-0 bg-slate-50 border-b border-slate-200">
                   <tr>
                     <Th>Staff</Th><Th>Slip No</Th><Th>Period</Th><Th align="right">Amount</Th>

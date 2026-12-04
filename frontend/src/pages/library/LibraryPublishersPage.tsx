@@ -197,7 +197,7 @@ export default function LibraryPublishersPage() {
             )
           ) : (
             <ChalkTable>
-              <table className="w-full text-sm">
+              <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Publishers</caption>
                 <thead className="bg-[#f3f0fe]">
                   <tr>
                     <th className={`${chalkTh} w-12`}>S.N.</th>

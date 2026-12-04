@@ -44,25 +44,46 @@ export const journalEntryConfigPage: PageConfig = {
   title: 'Journal Entries',
   subtitle: 'Record accounting journal entries',
   endpoint: '/accounting/vouchers/',
+  noEdit: true,
+  noDelete: true,
   fields: [
     { name: 'voucher_type', label: 'Entry Type', type: 'dropdown', required: true, options: VOUCHER_TYPES },
-    { name: 'date', label: 'Date', type: 'nepali-date', required: true },
-    { name: 'reference_no', label: 'Reference No', type: 'text' },
+    { name: 'date', adField: 'date', label: 'Date', type: 'nepali-date', required: true },
+    { name: 'ref_no', label: 'Reference No', type: 'text' },
     { name: 'description', label: 'Description', type: 'textarea', required: true },
+    { name: 'debit_account', label: 'Debit Account', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/accounting/accounts/', labelField: 'name', valueField: 'id' } },
+    { name: 'credit_account', label: 'Credit Account', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/accounting/accounts/', labelField: 'name', valueField: 'id' } },
+    { name: 'amount', label: 'Amount', type: 'number', required: true, min: 0.01, prefix: 'Rs.' },
   ],
+  buildPayload: (f) => {
+    if (!f.debit_account || !f.credit_account) throw new Error('Select both a debit and a credit account');
+    if (String(f.debit_account) === String(f.credit_account)) throw new Error('Debit and credit accounts must be different');
+    const amount = Number(f.amount);
+    if (!Number.isFinite(amount) || amount <= 0) throw new Error('Enter an amount greater than zero');
+    return {
+      date: f.date, date_bs: f.date_bs || '',
+      voucher_type: f.voucher_type === 'Opening' ? 'Journal' : f.voucher_type,
+      ref_no: f.ref_no || '', description: f.description,
+      items: [
+        { account: Number(f.debit_account), debit: amount, credit: 0 },
+        { account: Number(f.credit_account), debit: 0, credit: amount },
+      ],
+    };
+  },
   columns: [
     { key: 'voucher_no', label: 'Entry #' },
-    { key: 'date', label: 'Date', type: 'date' },
+    { key: 'date', label: 'Date', type: 'nepali-date' },
     { key: 'voucher_type', label: 'Type', type: 'badge', badgeColors: { Payment: 'bg-rose-100 text-rose-700', Receipt: 'bg-green-100 text-green-700', Journal: 'bg-blue-100 text-blue-700', Contra: 'bg-purple-100 text-purple-700' } },
     { key: 'description', label: 'Description' },
     { key: 'total_debit', label: 'Debit', type: 'currency', align: 'right' },
     { key: 'total_credit', label: 'Credit', type: 'currency', align: 'right' },
-    { key: 'status', label: 'Status', type: 'badge', badgeColors: { draft: 'bg-gray-100 text-gray-700', posted: 'bg-green-100 text-green-700' } },
+    { key: 'status', label: 'Status', type: 'badge', badgeColors: { Draft: 'bg-gray-100 text-gray-700', Posted: 'bg-green-100 text-green-700', Cancelled: 'bg-rose-100 text-rose-700' } },
   ],
   filters: [{ name: 'voucher_type', label: 'Type', type: 'dropdown', options: VOUCHER_TYPES }],
 };
 
 export const ledgerConfig: PageConfig = {
+  readOnly: true,
   title: 'Ledger',
   subtitle: 'View account ledger balances',
   endpoint: '/accounting/ledger/',
@@ -79,37 +100,49 @@ export const ledgerConfig: PageConfig = {
 };
 
 export const cashBookConfig: PageConfig = {
+  readOnly: true,
   title: 'Cash Book',
   subtitle: 'View cash transactions',
-  endpoint: '/accounting/ledger/',
+  // /accounting/ledger/ is an account summary, not a cash book. The dedicated
+  // report returns dated voucher rows with running balance under `rows`.
+  endpoint: '/accounting/reports/cash-book/',
+  responseKey: 'rows',
   fields: [],
   columns: [
-    { key: 'date', label: 'Date', type: 'date' },
+    { key: 'date', label: 'Date', type: 'nepali-date' },
     { key: 'voucher_no', label: 'Voucher #' },
+    { key: 'voucher_type', label: 'Type' },
     { key: 'description', label: 'Description' },
-    { key: 'debit', label: 'Debit', type: 'currency', align: 'right' },
-    { key: 'credit', label: 'Credit', type: 'currency', align: 'right' },
-    { key: 'balance', label: 'Balance', type: 'currency', align: 'right' },
+    { key: 'account_name', label: 'Account' },
+    { key: 'cash_in', label: 'Cash In', type: 'currency', align: 'right' },
+    { key: 'cash_out', label: 'Cash Out', type: 'currency', align: 'right' },
+    { key: 'running_balance', label: 'Balance', type: 'currency', align: 'right' },
   ],
   filters: [{ name: 'fiscal_year', label: 'Fiscal Year', type: 'search-dropdown', apiOptions: { endpoint: '/school/fiscal-years/', labelField: 'name', valueField: 'id' } }],
 };
 
 export const bankBookConfig: PageConfig = {
+  readOnly: true,
   title: 'Bank Book',
   subtitle: 'View bank transactions',
-  endpoint: '/accounting/ledger/',
+  endpoint: '/accounting/reports/bank-book/',
+  responseKey: 'rows',
   fields: [],
   columns: [
-    { key: 'date', label: 'Date', type: 'date' },
+    { key: 'date', label: 'Date', type: 'nepali-date' },
     { key: 'voucher_no', label: 'Voucher #' },
+    { key: 'voucher_type', label: 'Type' },
     { key: 'description', label: 'Description' },
-    { key: 'debit', label: 'Debit', type: 'currency', align: 'right' },
-    { key: 'credit', label: 'Credit', type: 'currency', align: 'right' },
-    { key: 'balance', label: 'Balance', type: 'currency', align: 'right' },
+    { key: 'account_name', label: 'Account' },
+    { key: 'bank_in', label: 'Bank In', type: 'currency', align: 'right' },
+    { key: 'bank_out', label: 'Bank Out', type: 'currency', align: 'right' },
+    { key: 'running_balance', label: 'Balance', type: 'currency', align: 'right' },
   ],
+  filters: [{ name: 'fiscal_year', label: 'Fiscal Year', type: 'search-dropdown', apiOptions: { endpoint: '/school/fiscal-years/', labelField: 'name', valueField: 'id' } }],
 };
 
 export const generalLedgerConfig: PageConfig = {
+  readOnly: true,
   title: 'General Ledger',
   subtitle: 'View all ledger entries',
   endpoint: '/accounting/ledger/',
@@ -124,9 +157,12 @@ export const generalLedgerConfig: PageConfig = {
 };
 
 export const trialBalanceConfig: PageConfig = {
+  readOnly: true,
   title: 'Trial Balance',
   subtitle: 'View trial balance report',
   endpoint: '/accounting/reports/trial-balance/',
+  // This report returns { accounts: [...], totals: {...} }, not { results }.
+  responseKey: 'accounts',
   fields: [],
   columns: [
     { key: 'account_code', label: 'Code' },
@@ -140,6 +176,11 @@ export const openingBalanceConfig: PageConfig = {
   title: 'Opening Balance',
   subtitle: 'Set opening balances for accounts',
   endpoint: '/accounting/accounts/',
+  noEdit: true,
+  noDelete: true,
+  saveMethod: 'patch',
+  saveEndpointBuilder: (f) => `/accounting/accounts/${f.account}/`,
+  buildPayload: (f) => ({ opening_balance: Number(f.opening_balance) }),
   fields: [
     { name: 'account', label: 'Account', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/accounting/accounts/', labelField: 'name', valueField: 'id' } },
     { name: 'opening_balance', label: 'Opening Balance', type: 'number', required: true, prefix: 'Rs.' },
@@ -154,6 +195,7 @@ export const openingBalanceConfig: PageConfig = {
 };
 
 export const closingBalanceConfig: PageConfig = {
+  readOnly: true,
   title: 'Closing Balance',
   subtitle: 'View closing balances for accounts',
   endpoint: '/accounting/ledger/',
@@ -166,58 +208,54 @@ export const closingBalanceConfig: PageConfig = {
   ],
 };
 
-export const contraEntryConfig: PageConfig = {
-  title: 'Contra Entry',
-  subtitle: 'Record contra entries between cash and bank',
-  endpoint: '/accounting/vouchers/',
-  fields: [
-    { name: 'date', label: 'Date', type: 'nepali-date', required: true },
-    { name: 'from_account', label: 'From Account', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/accounting/accounts/', labelField: 'name', valueField: 'id' } },
-    { name: 'to_account', label: 'To Account', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/accounting/accounts/', labelField: 'name', valueField: 'id' } },
-    { name: 'amount', label: 'Amount', type: 'number', required: true, min: 0, prefix: 'Rs.' },
-    { name: 'description', label: 'Description', type: 'textarea' },
-  ],
-  columns: [
-    { key: 'voucher_no', label: 'Voucher #' },
-    { key: 'date', label: 'Date', type: 'date' },
-    { key: 'description', label: 'Description' },
-    { key: 'total_debit', label: 'Amount', type: 'currency', align: 'right' },
-    { key: 'status', label: 'Status', type: 'badge', badgeColors: { draft: 'bg-gray-100 text-gray-700', posted: 'bg-green-100 text-green-700' } },
-  ],
-};
+// Vouchers are double-entry. The previous flat {from_account, to_account,
+// amount} payloads were rejected by VoucherWriteSerializer (needs `items`),
+// and the lists showed every voucher type instead of just this one. Reuse the
+// same buildPayload / defaultParams pattern as voucherConfigs.ts.
+function makeNoteConfig(voucherType: 'Contra' | 'Debit Note' | 'Credit Note', title: string, subtitle: string): PageConfig {
+  return {
+    title, subtitle,
+    endpoint: '/accounting/vouchers/',
+    noEdit: true,
+    noDelete: true,
+    defaultParams: { voucher_type: voucherType },
+    fields: [
+      { name: 'date', adField: 'date', label: 'Date', type: 'nepali-date', required: true },
+      { name: 'fiscal_year', label: 'Fiscal Year', type: 'search-dropdown', apiOptions: { endpoint: '/school/fiscal-years/', labelField: 'name', valueField: 'id' } },
+      { name: 'ref_no', label: 'Reference No', type: 'text' },
+      { name: 'description', label: 'Description', type: 'textarea', required: true },
+      { name: 'debit_account', label: 'Debit Account', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/accounting/accounts/', labelField: 'name', valueField: 'id' } },
+      { name: 'credit_account', label: 'Credit Account', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/accounting/accounts/', labelField: 'name', valueField: 'id' } },
+      { name: 'amount', label: 'Amount', type: 'number', required: true, min: 0.01, prefix: 'Rs.' },
+    ],
+    buildPayload: (f) => {
+      const amount = Number(f.amount);
+      if (!f.debit_account || !f.credit_account) throw new Error('Select both a debit and a credit account');
+      if (String(f.debit_account) === String(f.credit_account)) throw new Error('Debit and credit accounts must be different');
+      if (!Number.isFinite(amount) || amount <= 0) throw new Error('Enter an amount greater than zero');
+      return {
+        date: f.date,
+        date_bs: f.date_bs || '',
+        voucher_type: voucherType,
+        fiscal_year: f.fiscal_year || undefined,
+        ref_no: f.ref_no || '',
+        description: f.description,
+        items: [
+          { account: Number(f.debit_account), debit: amount, credit: 0 },
+          { account: Number(f.credit_account), debit: 0, credit: amount },
+        ],
+      };
+    },
+    columns: [
+      { key: 'voucher_no', label: 'Voucher #' },
+      { key: 'date', label: 'Date', type: 'nepali-date' },
+      { key: 'description', label: 'Description' },
+      { key: 'total_amount', label: 'Amount', type: 'currency', align: 'right' },
+      { key: 'status', label: 'Status', type: 'badge', badgeColors: { Draft: 'bg-gray-100 text-gray-700', Posted: 'bg-green-100 text-green-700', Cancelled: 'bg-rose-100 text-rose-700' } },
+    ],
+  };
+}
 
-export const debitNoteConfig: PageConfig = {
-  title: 'Debit Note',
-  subtitle: 'Record debit notes',
-  endpoint: '/accounting/vouchers/',
-  fields: [
-    { name: 'date', label: 'Date', type: 'nepali-date', required: true },
-    { name: 'account', label: 'Account', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/accounting/accounts/', labelField: 'name', valueField: 'id' } },
-    { name: 'amount', label: 'Amount', type: 'number', required: true, min: 0, prefix: 'Rs.' },
-    { name: 'description', label: 'Description', type: 'textarea' },
-  ],
-  columns: [
-    { key: 'voucher_no', label: 'Note #' },
-    { key: 'date', label: 'Date', type: 'date' },
-    { key: 'description', label: 'Description' },
-    { key: 'total_debit', label: 'Amount', type: 'currency', align: 'right' },
-  ],
-};
-
-export const creditNoteConfig: PageConfig = {
-  title: 'Credit Note',
-  subtitle: 'Record credit notes',
-  endpoint: '/accounting/vouchers/',
-  fields: [
-    { name: 'date', label: 'Date', type: 'nepali-date', required: true },
-    { name: 'account', label: 'Account', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/accounting/accounts/', labelField: 'name', valueField: 'id' } },
-    { name: 'amount', label: 'Amount', type: 'number', required: true, min: 0, prefix: 'Rs.' },
-    { name: 'description', label: 'Description', type: 'textarea' },
-  ],
-  columns: [
-    { key: 'voucher_no', label: 'Note #' },
-    { key: 'date', label: 'Date', type: 'date' },
-    { key: 'description', label: 'Description' },
-    { key: 'total_credit', label: 'Amount', type: 'currency', align: 'right' },
-  ],
-};
+export const contraEntryConfig = makeNoteConfig('Contra', 'Contra Entry', 'Record contra entries between cash and bank');
+export const debitNoteConfig = makeNoteConfig('Debit Note', 'Debit Note', 'Record debit notes');
+export const creditNoteConfig = makeNoteConfig('Credit Note', 'Credit Note', 'Record credit notes');

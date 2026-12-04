@@ -3,9 +3,9 @@ import { useSearchParams } from 'react-router-dom';
 import { academicYears as academicYearsApi, classrooms as classroomsApi, sections as sectionsApi, schoolSetup, examApi } from '../api';
 import type { AcademicYear, ClassRoom, Section, StudentType, StudentGroup, StudentSubtype, StudentCaste, StudentHobby, GuardianRelation, GuardianGroup, Faculty, Level, Program, DocumentName, Grade, Division } from '../types';
 import toast from 'react-hot-toast';
-import NepaliDateField from '../components/NepaliDateField';
 import DeleteConfirmModal from '../components/DeleteConfirmModal';
 import { useActiveAcademicYear } from '../context/AcademicYearContext';
+import { adToBs, bsToAd } from '../utils/nepaliDate';
 import {
   THEMES, Theme, themeInputCls, PageHeader, NoticeBar, SearchInput, Chips,
   Panel, SectionTitle, Th, Tr, LoadingState, EmptyState, Badge,
@@ -281,7 +281,7 @@ export default function AcademicSetupPage() {
   };
 
   return (
-    <div className="animate-fadeIn space-y-3.5">
+    <div className="animate-fadeIn space-y-3.5 academic-setup-page">
       <PageHeader theme={theme} dense emoji="🎓" title="Academic Setup"
         subtitle={currentYear
           ? `Academic Year ${currentYear.name} · classes, sections, grades & references`
@@ -390,9 +390,23 @@ function AcademicYearsTab({ years, onRefresh }: { years: AcademicYear[]; onRefre
   };
 
   const openEdit = (yr: AcademicYear) => {
+    const startAd = yr.start_date || (yr.start_date_bs ? bsToAd(yr.start_date_bs) : '');
+    const endAd = yr.end_date || (yr.end_date_bs ? bsToAd(yr.end_date_bs) : '');
     setEditing(yr.id);
-    setForm({ name: yr.name, start_date: yr.start_date || '', start_date_bs: yr.start_date_bs || '', end_date: yr.end_date || '', end_date_bs: yr.end_date_bs || '', is_current: yr.is_current });
+    setForm({
+      name: yr.name,
+      start_date: startAd,
+      start_date_bs: startAd ? adToBs(startAd) : '',
+      end_date: endAd,
+      end_date_bs: endAd ? adToBs(endAd) : '',
+      is_current: yr.is_current,
+    });
     setShowModal(true);
+  };
+
+  const updateAdDate = (field: 'start_date' | 'end_date', value: string) => {
+    const bsField = field === 'start_date' ? 'start_date_bs' : 'end_date_bs';
+    setForm(f => ({ ...f, [field]: value, [bsField]: value ? adToBs(value) : '' }));
   };
 
   const confirmDelete = (id: number, name: string) => {
@@ -412,11 +426,22 @@ function AcademicYearsTab({ years, onRefresh }: { years: AcademicYear[]; onRefre
     if (!form.start_date || !form.end_date) { toast.error('Both dates are required'); return; }
     setSaving(true);
     try {
+      // The AD dates are the source of truth. The BS values shown below them
+      // are derived automatically for preview, and the API keeps both sides in
+      // sync when the year is saved.
+      const payload = {
+        name: form.name.trim(),
+        start_date: form.start_date,
+        end_date: form.end_date,
+        start_date_bs: form.start_date_bs,
+        end_date_bs: form.end_date_bs,
+        is_current: form.is_current,
+      };
       if (editing) {
-        await academicYearsApi.update(editing, form);
+        await academicYearsApi.update(editing, payload);
         toast.success('Academic year updated');
       } else {
-        await academicYearsApi.create(form);
+        await academicYearsApi.create(payload);
         toast.success('Academic year created');
       }
       setShowModal(false);
@@ -446,9 +471,9 @@ function AcademicYearsTab({ years, onRefresh }: { years: AcademicYear[]; onRefre
             actionLabel="Add Academic Year" onAction={openCreate} />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Academic Setup</caption>
               <thead>
-                <tr className="border-b border-slate-100 bg-slate-50/60">
+                <tr className="cute-thead border-b border-slate-100 bg-slate-50/60">
                   <Th>🎓 Session</Th>
                   <Th>📅 Period</Th>
                   <Th align="right">⚙️ Actions</Th>
@@ -510,9 +535,35 @@ function AcademicYearsTab({ years, onRefresh }: { years: AcademicYear[]; onRefre
               <input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
                 className={inp} placeholder="e.g. 2082-2083" />
             </Field>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <NepaliDateField label="Start Date (BS)" value={form.start_date_bs} onChange={v => setForm(f => ({ ...f, start_date_bs: v }))} onAdChange={v => setForm(f => ({ ...f, start_date: v }))} required />
-              <NepaliDateField label="End Date (BS)" value={form.end_date_bs} onChange={v => setForm(f => ({ ...f, end_date_bs: v }))} onAdChange={v => setForm(f => ({ ...f, end_date: v }))} required />
+            <div className="space-y-2">
+              <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Date Range (AD)</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Field label="Start Date (AD)" required hint="Gregorian calendar">
+                  <input type="date" value={form.start_date}
+                    onChange={e => updateAdDate('start_date', e.target.value)}
+                    className={inp} required />
+                </Field>
+                <Field label="End Date (AD)" required hint="Gregorian calendar">
+                  <input type="date" value={form.end_date}
+                    onChange={e => updateAdDate('end_date', e.target.value)}
+                    className={inp} required />
+                </Field>
+              </div>
+            </div>
+            <div className="rounded-2xl bg-sky-50/60 border border-sky-100 p-3 space-y-2">
+              <p className="text-[10px] font-extrabold uppercase tracking-wider text-sky-500 flex items-center gap-1.5">
+                <span>🗓️</span> Auto-converted BS dates
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Field label="Start Date (BS)" hint="Converted automatically from AD">
+                  <input value={form.start_date_bs || ''} readOnly placeholder="—"
+                    className={`${inp} bg-white/70 cursor-default`} />
+                </Field>
+                <Field label="End Date (BS)" hint="Converted automatically from AD">
+                  <input value={form.end_date_bs || ''} readOnly placeholder="—"
+                    className={`${inp} bg-white/70 cursor-default`} />
+                </Field>
+              </div>
             </div>
             <ToggleRow checked={form.is_current} onChange={v => setForm(f => ({ ...f, is_current: v }))}
               title="Set as current year" sub="This session becomes the active academic year" />
@@ -653,9 +704,9 @@ function ClassroomsTab({ classrooms: classRoomData, onRefresh }: { classrooms: C
             actionLabel="Add Classroom" onAction={openCreate} />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Academic Setup</caption>
               <thead>
-                <tr className="border-b border-slate-100 bg-slate-50/60">
+                <tr className="cute-thead border-b border-slate-100 bg-slate-50/60">
                   <Th className="w-10" />
                   <Th>🏫 Classroom</Th>
                   <Th className="hidden sm:table-cell">🔢 Sort Order</Th>
@@ -867,9 +918,9 @@ function SectionsTab({ sections: sectionData, allClassRooms, onRefresh }: { sect
             hint="Try a different search term or clear the class filter." />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Academic Setup</caption>
               <thead>
-                <tr className="border-b border-slate-100 bg-slate-50/60">
+                <tr className="cute-thead border-b border-slate-100 bg-slate-50/60">
                   <Th>✂️ Section</Th>
                   <Th>🏫 Assigned Classes</Th>
                   <Th align="right">⚙️ Actions</Th>
@@ -1038,9 +1089,9 @@ function GradeTab({ grades, onRefresh }: { grades: Grade[]; onRefresh: () => voi
             actionLabel="Add Grade" onAction={openCreate} />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Academic Setup</caption>
               <thead>
-                <tr className="border-b border-slate-100 bg-slate-50/60">
+                <tr className="cute-thead border-b border-slate-100 bg-slate-50/60">
                   <Th>🏅 Grade</Th>
                   <Th>⭐ Grade Point</Th>
                   <Th className="hidden lg:table-cell">📝 Description</Th>
@@ -1157,9 +1208,9 @@ function DivisionTab({ divisions, onRefresh }: { divisions: Division[]; onRefres
             actionLabel="Add Division" onAction={openCreate} />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Academic Setup</caption>
               <thead>
-                <tr className="border-b border-slate-100 bg-slate-50/60">
+                <tr className="cute-thead border-b border-slate-100 bg-slate-50/60">
                   <Th>🏆 Division</Th>
                   <Th>📊 Score Range</Th>
                   <Th className="hidden xl:table-cell">📏 Coverage</Th>
@@ -1301,9 +1352,9 @@ function GuardianGroupCrudTab({ items, onRefresh }: { items: GuardianGroup[]; on
             actionLabel="Add Guardian Group" onAction={() => openModal()} />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Academic Setup</caption>
               <thead>
-                <tr className="border-b border-slate-100 bg-slate-50/60">
+                <tr className="cute-thead border-b border-slate-100 bg-slate-50/60">
                   <Th>👪 Group</Th>
                   <Th className="hidden lg:table-cell">📝 Remarks</Th>
                   <Th align="right">⚙️ Actions</Th>
@@ -1516,9 +1567,9 @@ function SimpleRefTab({ label, icon, description, api, items, onRefresh, seedDat
             actionLabel={`Add ${label}`} onAction={() => openModal()} />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Academic Setup</caption>
               <thead>
-                <tr className="border-b border-slate-100 bg-slate-50/60">
+                <tr className="cute-thead border-b border-slate-100 bg-slate-50/60">
                   <Th><span className="text-sm mr-1">{icon}</span>{label}</Th>
                   <Th align="right">⚙️ Actions</Th>
                 </tr>

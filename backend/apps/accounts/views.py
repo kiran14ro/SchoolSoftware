@@ -1,4 +1,5 @@
 from rest_framework import status, generics, permissions, viewsets
+from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.decorators import action
@@ -8,12 +9,25 @@ from django.db import transaction
 
 from .models import Permission, Role, RolePermission, UserRole
 from .serializers import (
-    UserSerializer, UserCreateSerializer, LoginSerializer,
+    UserSerializer, UserCreateSerializer, PublicRegisterSerializer, LoginSerializer,
     ChangePasswordSerializer, PermissionSerializer, RoleSerializer,
 )
 from apps.audit_log.models import LoginHistory
+from config.permissions import IsAdminOrReadForAccountant as SharedAdminOrRead
 
 User = get_user_model()
+
+
+class IsAdmin(BasePermission):
+    """Role-based admin check (the custom User is not is_staff=True)."""
+    def has_permission(self, request, view):
+        return bool(request.user and request.user.is_authenticated
+                    and request.user.role == 'ADMIN')
+
+
+class IsAdminOrReadForAccountant(SharedAdminOrRead):
+    """Accountants may view roles/users/permissions, but only admins may change them."""
+    pass
 
 
 class LoginView(APIView):
@@ -64,7 +78,7 @@ class LoginView(APIView):
 
 class RegisterView(generics.CreateAPIView):
     queryset = User.objects.all()
-    serializer_class = UserCreateSerializer
+    serializer_class = PublicRegisterSerializer
     permission_classes = [permissions.AllowAny]
 
 
@@ -91,6 +105,9 @@ class ChangePasswordView(APIView):
 
 class UserViewSet(viewsets.ModelViewSet):
     queryset = User.objects.all()
+    # Only an admin may create/edit users (UserCreateSerializer has a writable
+    # `role`, so an ordinary JWT must not reach it).
+    permission_classes = [IsAdminOrReadForAccountant]
     filterset_fields = ['role', 'is_active']
     search_fields = ['username', 'first_name', 'last_name', 'email']
 
@@ -102,6 +119,7 @@ class UserViewSet(viewsets.ModelViewSet):
 
 class PermissionViewSet(viewsets.ModelViewSet):
     queryset = Permission.objects.all()
+    permission_classes = [IsAdminOrReadForAccountant]
     serializer_class = PermissionSerializer
     search_fields = ['codename', 'name', 'module']
     filterset_fields = ['module']
@@ -109,6 +127,7 @@ class PermissionViewSet(viewsets.ModelViewSet):
 
 class RoleViewSet(viewsets.ModelViewSet):
     queryset = Role.objects.all()
+    permission_classes = [IsAdminOrReadForAccountant]
     serializer_class = RoleSerializer
     search_fields = ['name']
     filterset_fields = ['is_system']

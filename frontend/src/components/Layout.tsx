@@ -82,12 +82,12 @@ const navGroups = [
     { path: '/academic-setup', label: 'Academic Setup', icon: <IconExam /> },
   ]},
   { label: 'Academic', items: [
-    { path: '/students', label: 'Students', icon: <IconStudents /> },
-    { path: '/promotion-wizard', label: 'Students Promotion', icon: <IconExam /> },
-    { path: '/attendance', label: 'Attendance', icon: <IconAttendance /> },
-    { path: '/examination', label: 'Examination', icon: <IconExam /> },
-    { path: '/cas', label: 'CAS Assessment', icon: <IconExam /> },
-    { path: '/scholarships', label: 'Scholarships', icon: <IconFee /> },
+    { path: '/students', label: 'Students', icon: <IconStudents />, roles: ['ADMIN', 'ACCOUNTANT', 'TEACHER', 'RECEPTIONIST'] },
+    { path: '/promotion-wizard', label: 'Students Promotion', icon: <IconExam />, roles: ['ADMIN', 'ACCOUNTANT'] },
+    { path: '/attendance', label: 'Attendance', icon: <IconAttendance />, roles: ['ADMIN', 'ACCOUNTANT', 'TEACHER', 'STUDENT'] },
+    { path: '/examination', label: 'Examination', icon: <IconExam />, roles: ['ADMIN', 'ACCOUNTANT', 'TEACHER', 'STUDENT'] },
+    { path: '/cas', label: 'CAS Assessment', icon: <IconExam />, roles: ['ADMIN', 'ACCOUNTANT', 'TEACHER', 'STUDENT', 'PARENT'] },
+    { path: '/scholarships', label: 'Scholarships', icon: <IconFee />, roles: ['ADMIN', 'ACCOUNTANT'] },
   ]},
   { label: 'Staff', items: [
     { label: 'Staff Management', icon: <IconHR />, children: [
@@ -311,6 +311,7 @@ const navGroups = [
     { path: '/notifications', label: 'Notifications', icon: <IconNotification /> },
   ]},
   { label: 'System', items: [
+    { path: '/settings', label: 'System Settings', icon: <I.settings /> },
     { label: 'Settings (Limited)', icon: <IconSchool />, children: [
       { path: '/system/financial-year', label: 'Financial Year', icon: <I.settings /> },
       { path: '/system/receipt-number-format', label: 'Receipt Number Format', icon: <I.settings /> },
@@ -330,9 +331,34 @@ const navGroups = [
   { label: 'AI', items: [
     { path: '/ai-chat', label: 'AI Chat', icon: <svg className="w-[18px] h-[18px]" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09zM18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 00-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 002.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 002.455 2.456L21.75 6l-1.036.259a3.375 3.375 0 00-2.455 2.456zM16.894 20.567L16.5 21.75l-.394-1.183a2.25 2.25 0 00-1.423-1.423L13.5 18.75l1.183-.394a2.25 2.25 0 001.423-1.423l.394-1.183.394 1.183a2.25 2.25 0 001.423 1.423l1.183.394-1.183.394a2.25 2.25 0 00-1.423 1.423z" /></svg> },
     { path: '/ai-settings', label: 'AI Settings', icon: <I.settings /> },
-    { path: '/ai-audit-log', label: 'AI Audit Log', icon: <svg className="w-[18px] h-[18px]" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z" /></svg>, roles: ['ADMIN'] },
+    { path: '/ai-audit-log', label: 'AI Audit Log', icon: <svg className="w-[18px] h-[18px]" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z" /></svg> },
   ]},
 ];
+
+// ---- Single-source-of-truth for the sidebar's active item -----------------
+// A URL such as /students/12/edit has no exact menu entry. Without this helper
+// nothing (or, with prefix matching, several things) lights up. We resolve it
+// to exactly ONE nav path — the longest matching one — so every page always
+// highlights one and only one menu item.
+function collectNavPaths(groups: typeof navGroups): string[] {
+  const out: string[] = [];
+  for (const group of groups) {
+    for (const item of (group.items || []) as any[]) {
+      if (item.path) out.push(item.path);
+      if (Array.isArray(item.children)) {
+        for (const child of item.children) if (child.path) out.push(child.path);
+      }
+    }
+  }
+  return out;
+}
+
+function resolveActivePath(pathname: string, groups: typeof navGroups): string {
+  const paths = collectNavPaths(groups);
+  if (paths.includes(pathname)) return pathname;
+  const matches = paths.filter(p => pathname.startsWith(`${p}/`));
+  return matches.sort((a, b) => b.length - a.length)[0] || pathname;
+}
 
 function SubGroup({ item, activePath }: { item: { label: string; icon?: React.ReactNode; children: { path: string; label: string; icon?: React.ReactNode; roles?: string[] }[] }; activePath: string }) {
   const { user } = useAuth();
@@ -344,23 +370,25 @@ function SubGroup({ item, activePath }: { item: { label: string; icon?: React.Re
   );
   const childActive = visibleChildren.some(c => c.path && c.path === activePath);
   const [childOpen, setChildOpen] = useState(childActive);
+  // Keep the currently selected submenu open when navigating between pages.
+  useEffect(() => { if (childActive) setChildOpen(true); }, [childActive]);
   if (visibleChildren.length === 0) return null;
   return (
     <div>
       <button onClick={() => setChildOpen(!childOpen)}
-        className={`flex items-center gap-3 w-full px-3 py-1.5 rounded-xl text-[12px] font-medium transition-all group ${childActive ? 'text-white' : 'text-white/60 hover:text-white/80' }`}>
+        className={`flex items-center gap-3 w-full px-3 py-1.5 rounded-xl text-[12px] font-medium transition-all group ${childActive ? 'text-violet-700' : 'text-slate-600 hover:text-violet-700' }`}>
         <span className="flex-shrink-0 w-5 h-5 flex items-center justify-center">{item.icon || <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6z" /></svg>}</span>
         <span className="truncate flex-1 text-left">{item.label}</span>
         <IconChevronDown open={childOpen} />
       </button>
-      {childOpen && <div className="ml-3 space-y-0.5 border-l border-white/10 pl-2">
+      {childOpen && <div className="ml-3 space-y-0.5 border-l border-violet-200/70 pl-2">
         {visibleChildren.map((child, ci) => {
           if (!child.path) return null;
           const isActive = activePath === child.path;
           return (
-            <Link key={child.path + ci} to={child.path} data-active={isActive}
+            <Link key={child.path + ci} to={child.path} data-active={isActive} aria-current={isActive ? 'page' : undefined}
               className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-[12px] font-medium transition-all ${
-                isActive ? 'bg-white/20 text-white shadow-sm' : 'text-white/60 hover:bg-white/10 hover:text-white'
+                isActive ? 'bg-white text-sky-700 shadow-md ring-2 ring-sky-300/80 border-l-[3px] border-sky-500' : 'text-slate-500 hover:bg-white/70 hover:text-violet-700'
               }`}>
               {child.icon && <span className="flex-shrink-0 w-4 h-4 flex items-center justify-center">{child.icon}</span>}
               <span className="truncate">{child.label}</span>
@@ -372,7 +400,7 @@ function SubGroup({ item, activePath }: { item: { label: string; icon?: React.Re
   );
 }
 
-function NavGroup({ group, collapsed, activePath }: { group: typeof navGroups[0]; collapsed: boolean; activePath: string }) {
+function NavGroup({ group, collapsed, activePath, openByDefault }: { group: typeof navGroups[0]; collapsed: boolean; activePath: string; openByDefault?: boolean }) {
   const { user } = useAuth();
   const filteredItems = useMemo(() => {
     return (group.items || []).filter((item: any) => {
@@ -386,7 +414,11 @@ function NavGroup({ group, collapsed, activePath }: { group: typeof navGroups[0]
     if ('children' in i) return i.children.some((c: any) => c.path === activePath);
     return false;
   });
-  const [open, setOpen] = useState(true);
+  // Only the section that owns the current page starts expanded. Expanding all
+  // 14 sections at once made the whole sidebar look selected and buried the
+  // active link, which is exactly the "everything is highlighted" symptom.
+  const [open, setOpen] = useState(hasActive || openByDefault === true);
+  useEffect(() => { if (hasActive || openByDefault) setOpen(true); }, [hasActive, openByDefault]);
 
   if (collapsed) {
     // Flatten subgroups too - otherwise a section like "Staff" that nests its
@@ -406,9 +438,9 @@ function NavGroup({ group, collapsed, activePath }: { group: typeof navGroups[0]
         {flat.map((item, idx) => {
           const isActive = activePath === item.path;
           return (
-            <Link key={item.path + idx} to={item.path} data-active={isActive}
+            <Link key={item.path + idx} to={item.path} data-active={isActive} aria-current={isActive ? 'page' : undefined}
               className={`flex items-center justify-center p-2.5 rounded-xl text-[13px] font-medium transition-all duration-200 group ${
-                isActive ? 'bg-white/20 text-white' : 'text-white/70 hover:bg-white/10 hover:text-white'
+                isActive ? 'bg-gradient-to-r from-sky-400 to-indigo-400 text-white shadow-md shadow-sky-200/50' : 'text-slate-600 hover:bg-white/70 hover:text-violet-700'
               }`} title={item.label}>
               <span className="flex-shrink-0">{item.icon}</span>
             </Link>
@@ -420,7 +452,7 @@ function NavGroup({ group, collapsed, activePath }: { group: typeof navGroups[0]
   return (
     <div className="mb-1">
       <button onClick={() => setOpen(!open)}
-        className="flex items-center justify-between w-full px-3 py-1.5 text-[11px] font-semibold text-white/40 uppercase tracking-wider hover:text-white/60 transition-colors">
+        className="flex items-center justify-between w-full px-3 py-1.5 text-[11px] font-semibold text-violet-500/80 uppercase tracking-wider hover:text-violet-600 transition-colors">
         {group.label}
         <IconChevronDown open={open} />
       </button>
@@ -432,9 +464,9 @@ function NavGroup({ group, collapsed, activePath }: { group: typeof navGroups[0]
           if (!('path' in item) || !item.path) return null;
           const isActive = activePath === item.path;
           return (
-            <Link key={item.path + idx} to={item.path} data-active={isActive}
+            <Link key={item.path + idx} to={item.path} data-active={isActive} aria-current={isActive ? 'page' : undefined}
               className={`flex items-center gap-3 px-3 py-2 rounded-xl text-[13px] font-medium transition-all duration-200 group ${
-                isActive ? 'bg-white/20 text-white shadow-sm backdrop-blur-sm' : 'text-white/70 hover:bg-white/10 hover:text-white'
+                isActive ? 'bg-gradient-to-r from-sky-500 to-indigo-500 text-white shadow-lg ring-2 ring-white/80' : 'text-slate-600 hover:bg-white/70 hover:text-violet-700'
               }`}>
               <span className="flex-shrink-0">{item.icon}</span>
               <span className="truncate">{item.label}</span>
@@ -478,7 +510,7 @@ export default function Layout({ children }: { children: ReactNode }) {
     PARENT: ['Main', 'Academic', 'Communication', 'AI'],
     // Staff management is admin/accountant territory - staff and teachers do
     // not get the Staff section.
-    STAFF: ['Main', 'Academic', 'AI'],
+    STAFF: ['Main', 'AI'],
     LIBRARIAN: ['Main', 'Library', 'AI'],
     RECEPTIONIST: ['Main', 'Academic', 'AI'],
   }), []);
@@ -486,6 +518,20 @@ export default function Layout({ children }: { children: ReactNode }) {
   const filteredGroups = useMemo(() => allowedLabels
     .map(label => navGroups.find(g => g.label === label))
     .filter(Boolean) as typeof navGroups, [allowedLabels]);
+
+  // Exactly one active menu item, even on nested URLs (/students/12/edit).
+  const activePath = useMemo(
+    () => resolveActivePath(location.pathname, filteredGroups),
+    [location.pathname, filteredGroups]
+  );
+
+  // Some real pages (dashboards, in-page detail views) deliberately have no
+  // sidebar link. If nothing is active, keep the first section open so the
+  // sidebar never looks broken/empty.
+  const anyGroupActive = useMemo(
+    () => collectNavPaths(filteredGroups).includes(activePath),
+    [filteredGroups, activePath]
+  );
 
   // Auto-scroll sidebar to active menu item
   useEffect(() => {
@@ -495,32 +541,35 @@ export default function Layout({ children }: { children: ReactNode }) {
         activeItem.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }
     }
-  }, [location.pathname]);
+  }, [activePath]);
 
   const pageTitle = useMemo(() => {
     const all: any[] = [];
-    filteredGroups.forEach(g => (g.items || []).forEach(i => all.push(i)));
-    const found = all.find(n => n.path === location.pathname);
+    filteredGroups.forEach(g => (g.items || []).forEach(i => {
+      all.push(i);
+      ((i as any).children || []).forEach((c: any) => all.push(c));
+    }));
+    const found = all.find(n => n.path === activePath);
     return found?.label || 'SchoolSoftware';
-  }, [filteredGroups, location.pathname]);
+  }, [filteredGroups, activePath]);
 
   return (
-    <div className="flex min-h-screen">
+    <div className="flex min-h-screen app-datatable">
       {/* Sidebar */}
-      <aside className={`${collapsed ? 'w-[68px]' : 'w-60' } bg-gradient-to-b from-[#0b3a75] via-[#0d4a95] to-[#1263c4] fixed top-0 left-0 bottom-0 z-30 transition-all duration-300 ease-out flex flex-col shadow-[0_10px_40px_-10px_rgba(6,32,74,0.85)]`}>
+      <aside className={`${collapsed ? 'w-[68px]' : 'w-60' } bg-gradient-to-b from-pink-200 via-violet-200 to-sky-200 fixed top-0 left-0 bottom-0 z-30 transition-all duration-300 ease-out flex flex-col border-r border-white/70 shadow-[0_16px_40px_-20px_rgba(168,85,247,0.45)]`}>
         {/* Logo */}
-        <div className="h-16 flex items-center justify-between px-4 border-b border-white/10">
+        <div className="h-16 flex items-center justify-between px-4 border-b border-white/70">
           {!collapsed && (
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center text-white text-sm shadow-lg">
+              <div className="w-8 h-8 rounded-xl bg-white/80 backdrop-blur-sm flex items-center justify-center text-violet-500 text-sm shadow-sm ring-1 ring-white">
                 🏫
               </div>
-              <span className="font-heading font-bold text-white text-[15px] tracking-tight">SchoolSoftware</span>
+              <span className="font-heading font-bold text-slate-800 text-[15px] tracking-tight">SchoolSoftware</span>
             </div>
           )}
           <button
             onClick={() => setCollapsed(!collapsed)}
-            className="w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/80 hover:text-white transition-all duration-200"
+            className="w-7 h-7 rounded-lg bg-white/70 hover:bg-white flex items-center justify-center text-slate-500 hover:text-violet-600 shadow-sm transition-all duration-200"
           >
             <svg className={`w-3.5 h-3.5 transition-transform duration-300 ${collapsed ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" />
@@ -530,21 +579,22 @@ export default function Layout({ children }: { children: ReactNode }) {
 
         {/* Nav */}
         <nav ref={navRef} className="flex-1 py-2 px-2 overflow-y-auto space-y-1">
-          {filteredGroups.map(group => (
-            <NavGroup key={group.label} group={group} collapsed={collapsed} activePath={location.pathname} />
+          {filteredGroups.map((group, gi) => (
+            <NavGroup key={group.label} group={group} collapsed={collapsed} activePath={activePath}
+              openByDefault={!anyGroupActive && gi === 0} />
           ))}
         </nav>
 
         {/* User pill at bottom */}
         {!collapsed && (
-          <div className="p-3 border-t border-white/10">
-            <div className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-white/10 backdrop-blur-sm">
-              <div className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center text-white text-xs font-bold">
+          <div className="p-3 border-t border-white/70">
+            <div className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-white/70 backdrop-blur-sm ring-1 ring-white">
+              <div className="w-8 h-8 rounded-full bg-gradient-to-br from-sky-400 to-indigo-400 flex items-center justify-center text-white text-xs font-bold shadow-sm">
                 {user?.full_name?.charAt(0) || 'A' }
               </div>
               <div className="flex-1 min-w-0">
-                <div className="text-[12px] font-semibold text-white truncate">{user?.full_name}</div>
-                <div className="text-[10px] text-white/60 capitalize">{user?.role}</div>
+                <div className="text-[12px] font-semibold text-slate-800 truncate">{user?.full_name}</div>
+                <div className="text-[10px] text-slate-500 capitalize">{user?.role}</div>
               </div>
             </div>
           </div>

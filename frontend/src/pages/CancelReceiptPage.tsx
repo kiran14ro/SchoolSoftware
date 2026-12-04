@@ -206,7 +206,7 @@ export default function CancelReceiptPage() {
             hint="No cancelable payments match your filters." />
         ) : (
           <div className="overflow-x-auto max-h-[500px] overflow-y-auto">
-            <table className="w-full text-xs">
+            <table className="cute-table w-full text-xs"><caption className="cute-caption">📋 Cancel Receipt</caption>
               <thead className="sticky top-0 z-10 border-b border-slate-100 bg-slate-50/95 backdrop-blur">
                 <tr>
                   <Th className="w-10">#</Th>
@@ -420,7 +420,7 @@ function CancelReceiptContent({ payment, school, receipt }: { payment: any; scho
         <div><span style={{ fontSize: 8, fontWeight: 600, color: '#9ca3af', textTransform: 'uppercase', display: 'block' }}>Roll</span><span style={{ fontSize: 11, fontWeight: 600, fontFamily: 'monospace' }}>{payment.roll_no || '-' }</span></div>
       </div>
       {rows.length > 0 && (
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 10 }}>
+        <table className="cute-table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 10 }}>
           <thead><tr style={{ background: '#1e40af' }}>
             <th style={{ padding: '6px 10px', fontSize: 8, fontWeight: 700, color: '#fff', textTransform: 'uppercase', textAlign: 'center' }}>#</th>
             <th style={{ padding: '6px 10px', fontSize: 8, fontWeight: 700, color: '#fff', textTransform: 'uppercase', textAlign: 'left' }}>Fee Head</th>

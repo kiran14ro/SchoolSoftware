@@ -371,7 +371,7 @@ export default function LibraryOverduePage() {
                 : 'सबै book समयमै फर्किएका छन् — library आज खुशी छ!'} />
           ) : (
             <ChalkTable>
-              <table className="w-full text-sm">
+              <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Overdue Books</caption>
                 <thead className="bg-[#f3f0fe]">
                   <tr>
                     <th className={`${chalkTh} w-9`}>

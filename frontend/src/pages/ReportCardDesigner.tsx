@@ -165,8 +165,13 @@ export default function ReportCardDesigner() {
     const printWindow = window.open('', '_blank', 'width=800,height=1000');
     if (!printWindow) return;
     printWindow.document.write(`<!DOCTYPE html><html><head><title>Report Card - ${target.full_name || target.first_name}</title>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <style>
+  .cute-table{border-collapse:separate;border-spacing:0 6px}
+  .cute-table th{background:transparent!important;border:0!important;padding:3px 6px!important;color:#fb7185;font-size:9px;letter-spacing:.08em;text-transform:uppercase}
+  .cute-table td{background:rgba(255,255,255,.92);border:1px solid rgba(251,113,133,.18);padding:3px 6px!important}
+  .cute-table tbody td:first-child{border-radius:9px 0 0 9px}
+  .cute-table tbody td:last-child{border-radius:0 9px 9px 0}
+
 *{margin:0;padding:0;box-sizing:border-box}
 body{font-family:'Inter',sans-serif;background:#f1f5f9;display:flex;justify-content:center;padding:20px}
 .report-card{width:210mm;min-height:297mm;background:#fff;padding:15mm;box-shadow:0 4px 20px rgba(0,0,0,.1)}
@@ -209,7 +214,7 @@ tfoot td{background:#eff6ff;font-weight:800;border-top:2px solid #2563eb}
 <div class="info-row"><span class="label">Roll No:</span><span class="value">${target.roll_no || '-'}</span></div>
 <div class="info-row"><span class="label">Gender:</span><span class="value">${target.gender === 'M' ? 'Male' : target.gender === 'F' ? 'Female' : '-'}</span></div>
 </div>
-<table>
+<table class="cute-table">
 <thead><tr><th>#</th><th>Subject</th><th>Full</th><th>Theory</th><th>Practical</th><th>Obtained</th><th>Grade</th><th>GP</th><th>Remarks</th></tr></thead>
 <tbody>
 ${rows.length > 0 ? rows.map((r, i) => `
@@ -391,7 +396,7 @@ ${buildSignatureHtml(school, 'principal', 'Principal', { blockClass: 'sign', lin
                   </div>
                 )}
                 <div className="px-6 py-3">
-                  <table className="w-full text-[10px]">
+                  <table className="cute-table w-full text-[10px]"><caption className="cute-caption">📋 Report Card</caption>
                     <thead>
                       <tr className="bg-[#075985] text-white">
                         <th className="py-1.5 px-2 text-left rounded-tl-lg">#</th>

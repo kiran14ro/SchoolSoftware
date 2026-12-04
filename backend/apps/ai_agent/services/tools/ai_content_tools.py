@@ -372,7 +372,8 @@ class AnalyzeExamResultsTool(BaseTool):
         if subject_id:
             qs = qs.filter(subject_id=subject_id)
 
-        subjects = Subject.objects.filter(exams=exam)
+        # Subject has no `exams` relation; marks link subjects to an exam.
+        subjects = Subject.objects.filter(marks__exam=exam).distinct()
         if class_room_id:
             subjects = subjects.filter(class_rooms=class_room_id)
 

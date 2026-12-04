@@ -300,7 +300,7 @@ export default function FeeReceiptPage() {
               hint="Try adjusting your search or filters — reversed payments are always hidden." />
           ) : (
             <div className="overflow-x-auto max-h-[520px] overflow-y-auto">
-              <table className="w-full text-sm">
+              <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Fee Receipts</caption>
                 <thead className="sticky top-0 z-10">
                   <tr className="bg-slate-50/95 backdrop-blur border-b border-slate-100">
                     <Th className="w-10">#</Th>
@@ -1010,7 +1010,7 @@ function ReceiptContent({ payment, school, copyLabel, forPrint, showHistory, all
       </div>
       <div className="rcp-table-wrap">
         <div className="rcp-section-title" style={{ background: '#fef2f2', color: '#b91c1c', borderLeft: '4px solid #dc2626', padding: '4px 8px', fontWeight: 800, fontSize: 10, letterSpacing: '0.5px', marginTop: 6 }}>FEE DETAILS</div>
-        <table className="rcp-table">
+        <table className="cute-table rcp-table"><caption className="cute-caption">📋 Fee Receipts</caption>
           <thead>
             <tr>
               <th className="rcp-th-center" style={{ width: 24 }}>#</th>
@@ -1080,7 +1080,7 @@ function ReceiptContent({ payment, school, copyLabel, forPrint, showHistory, all
       {!forPrint && showHistory && payments.length > 0 && (
         <div className="rcp-history">
           <div className="rcp-history-title">PAYMENT HISTORY ({payments.length} receipt{payments.length > 1 ? 's' : ''})</div>
-          <table className="rcp-table rcp-history-table">
+          <table className="cute-table rcp-table rcp-history-table"><caption className="cute-caption">📋 Fee Receipts</caption>
             <thead>
               <tr style={{ background: '#f0f9ff' }}>
                 <th className="rcp-th-center">#</th>

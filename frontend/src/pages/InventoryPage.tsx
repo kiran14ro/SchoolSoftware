@@ -1,3 +1,4 @@
+import { apiError } from '../utils/apiError';
 import { useEffect, useState } from 'react';
 import api from '../api/client';
 import { inventoryApi } from '../api';
@@ -111,7 +112,7 @@ export default function InventoryPage() {
       }
       setShowModal(false);
     } catch (err: any) {
-      showToast(err?.response?.data ? Object.values(err.response.data).flat().join(', ') : 'Error saving', 'error');
+      showToast(apiError(err, 'Error saving'), 'error');
     }
   };
 
@@ -142,7 +143,7 @@ export default function InventoryPage() {
       if (!categories.length) return emptyState('No categories found');
       return (
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Inventory</caption>
             <thead className="border-b border-slate-100 bg-slate-50/60">
               <tr>
                 <Th className="w-12">#</Th>
@@ -177,7 +178,7 @@ export default function InventoryPage() {
       if (!products.length) return emptyState('No products found');
       return (
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Inventory</caption>
             <thead className="border-b border-slate-100 bg-slate-50/60">
               <tr>
                 <Th>SKU</Th>
@@ -226,7 +227,7 @@ export default function InventoryPage() {
       if (!movements.length) return emptyState('No movements found');
       return (
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Inventory</caption>
             <thead className="border-b border-slate-100 bg-slate-50/60">
               <tr>
                 <Th>Date</Th>
@@ -268,7 +269,7 @@ export default function InventoryPage() {
       if (!purchases.length) return emptyState('No purchases found');
       return (
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="cute-table w-full text-sm"><caption className="cute-caption">📋 Inventory</caption>
             <thead className="border-b border-slate-100 bg-slate-50/60">
               <tr>
                 <Th>Date</Th>

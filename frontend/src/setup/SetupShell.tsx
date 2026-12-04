@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import type { SetupGroup } from './types';
 import { Spinner } from './ui';
 import { useActiveAcademicYear } from '../context/AcademicYearContext';
+import { academicYears } from '../api';
 import {
   THEMES, type Theme, PageHeader, StatCard, TabCards, Chips, Panel,
   themeInputCls,
@@ -39,7 +40,7 @@ export default function SetupShell({ groups, initialGroup }: { groups: AnyGroup[
   };
 
   return (
-    <div className="animate-fadeIn space-y-3.5">
+    <div className="setup-refresh setup-home animate-fadeIn space-y-4 setup-cute-page">
       <PageHeader dense theme={THEMES.sky} emoji="🛠️" title="Setup"
         subtitle="Centralized configuration for your school management system 💙"
         decor={['⚙️', '✨', '💫']}
@@ -77,7 +78,7 @@ function SessionBanner() {
 
   if (loading) {
     return (
-      <Panel className="p-4">
+      <Panel className="setup-session-panel p-4">
         <div className="flex items-center gap-3">
           <div className="w-11 h-11 rounded-2xl bg-slate-100 animate-pulse shrink-0" />
           <div className="flex-1 space-y-2">
@@ -91,7 +92,7 @@ function SessionBanner() {
 
   if (!currentYear) {
     return (
-      <Panel className="p-4">
+      <Panel className="setup-session-panel p-4">
         <div className="flex flex-wrap items-center gap-3">
           <span className="w-11 h-11 rounded-2xl bg-gradient-to-br from-rose-400 to-rose-500 text-white flex items-center justify-center text-xl shadow-md shrink-0">⚠️</span>
           <div className="min-w-0 flex-1">
@@ -110,7 +111,7 @@ function SessionBanner() {
   const hasChoices = allYears.length > 1;
 
   return (
-    <Panel className="p-4">
+    <Panel className="setup-session-panel p-4">
       <div className="flex flex-wrap items-center gap-3">
         <span className={`w-11 h-11 rounded-2xl text-white flex items-center justify-center text-xl shadow-md shrink-0 ${currentYear.is_current ? 'bg-gradient-to-br from-amber-400 to-orange-500' : 'bg-gradient-to-br from-sky-500 to-indigo-500'}`}>
           🎓
@@ -127,13 +128,22 @@ function SessionBanner() {
           <div className="flex items-center gap-2">
             <label className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider" htmlFor="setup-session">Switch</label>
             <select id="setup-session" value={currentYear.id} disabled={busy}
-              onChange={e => {
+              onChange={async e => {
                 const next = allYears.find(y => y.id === Number(e.target.value));
                 if (!next) return;
                 setBusy(true);
-                setCurrent(next);
-                toast.success(`🎓 Session set to ${next.name}`);
-                refresh().finally(() => setBusy(false));
+                try {
+                  // Persist is_current, otherwise refresh() would restore the
+                  // old session from the backend and the switch would revert.
+                  await academicYears.update(next.id, { is_current: true });
+                  setCurrent(next);
+                  toast.success(`🎓 Session set to ${next.name}`);
+                  await refresh();
+                } catch (err: any) {
+                  toast.error(err?.response?.data?.detail || 'Failed to switch session');
+                } finally {
+                  setBusy(false);
+                }
               }}
               className={`${inp} !w-auto min-w-[150px]`}>
               {allYears.map(y => (
@@ -163,11 +173,15 @@ function GroupPanel({ group, tab, onSelectTab }: { group: AnyGroup; tab: AnyGrou
   const theme = groupTheme(group);
 
   return (
-    <div className="animate-fadeIn space-y-3.5">
-      <div className="space-y-2.5">
-        <h2 className="text-base font-bold text-slate-800 font-heading">
-          {group.icon} {group.label}
-        </h2>
+    <div className="setup-group-panel animate-fadeIn space-y-4">
+      <div className="setup-section-heading">
+        <div className="min-w-0">
+          <p className="setup-section-kicker">Configuration</p>
+          <h2 className="text-base font-bold text-slate-800 font-heading">
+            {group.icon} {group.label}
+          </h2>
+        </div>
+        <span className="setup-section-count">{group.tabs.length} sections</span>
         <Chips theme={theme} value={tab.key} onChange={onSelectTab}
           items={group.tabs.map(t => ({ key: t.key, label: `${t.icon} ${t.label}` }))} />
       </div>

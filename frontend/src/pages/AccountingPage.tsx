@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { accountingApi, academicYears } from '../api';
-import type { ChartOfAccount, Voucher, LedgerReport, BankReconciliation, AcademicYear, PaginatedResponse } from '../types';
+import { accountingApi, schoolSetup } from '../api';
+import type { ChartOfAccount, Voucher, LedgerReport, BankReconciliation, FiscalYear, PaginatedResponse } from '../types';
 import NepaliDateField from '../components/NepaliDateField';
 import SearchableSelect from '../components/SearchableSelect';
 import toast from 'react-hot-toast';
@@ -34,7 +34,7 @@ export default function AccountingPage() {
   ];
 
   return (
-    <div className="animate-fadeIn space-y-3.5">
+    <div className="fin-dash animate-fadeIn">
       <PageHeader dense theme={THEMES.sky} emoji="🧮" title="Accounting" decor={['🧾', '✨', '💫']}
         subtitle="Manage journal entries, ledger accounts, and financial reports"
         badge={{ emoji: '📚', value: tabs.length, label: 'Modules' }} />
@@ -104,7 +104,7 @@ function ChartOfAccountsTab({ showToast }: { showToast: (m: string) => void }) {
   const groupCount = data.filter(a => a.is_group).length;
 
   return (
-    <div className="animate-fadeIn space-y-3.5">
+    <div className="fin-dash animate-fadeIn">
       <SectionTitle emoji="🏦" title="Chart of Accounts"
         sub={`${data.length} accounts · ${activeCount} active · ${groupCount} groups`}
         right={<AddButton theme={THEMES.sky} onClick={openCreate} label="Add Account" />} />
@@ -118,23 +118,23 @@ function ChartOfAccountsTab({ showToast }: { showToast: (m: string) => void }) {
             actionLabel="Add Account" onAction={openCreate} />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="border-b border-slate-100 bg-slate-50/60">
+            <table className="cute-table fin-table"><caption className="cute-caption">📋 Accounting</caption>
+              <thead className="border-b border-slate-100">
                 <tr>
                   <Th>Code</Th>
                   <Th>Name</Th>
                   <Th>Type</Th>
                   <Th className="hidden xl:table-cell">Parent</Th>
-                  <Th>Group</Th>
+                  <Th className="hidden lg:table-cell">Group</Th>
                   <Th>Status</Th>
-                  <Th align="right" />
+                  <Th align="right" className="num" />
                 </tr>
               </thead>
               <tbody>
                 {data.map(a => (
                   <Tr key={a.id} theme={THEMES.sky}>
-                    <td className="px-3 py-2.5"><span className="font-mono text-[11px] px-2 py-0.5 bg-slate-100 rounded-md text-slate-600">{a.code}</span></td>
-                    <td className="px-3 py-2.5 font-bold text-slate-700">{a.name}</td>
+                    <td><span className="font-mono text-[11px] px-2 py-0.5 bg-slate-100 rounded-md text-slate-600">{a.code}</span></td>
+                    <td className="name-cell">{a.name}</td>
                     <td className="px-3 py-2.5">
                       <Badge tone="sky">{ACCOUNT_TYPE_EMOJI[a.account_type] || '💠'} {a.account_type}</Badge>
                     </td>
@@ -268,7 +268,7 @@ function VouchersTab({ showToast }: { showToast: (m: string) => void }) {
   const totalCredit = form.items.reduce((s: number, i: any) => s + Number(i.credit || 0), 0);
 
   return (
-    <div className="animate-fadeIn space-y-3.5">
+    <div className="fin-dash animate-fadeIn">
       <SectionTitle emoji="📒" title="Vouchers"
         sub={`${data.length} journal entries recorded`}
         right={<AddButton theme={THEMES.sky} onClick={openCreate} label="Add Voucher" />} />
@@ -282,26 +282,26 @@ function VouchersTab({ showToast }: { showToast: (m: string) => void }) {
             actionLabel="Add Voucher" onAction={openCreate} />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="border-b border-slate-100 bg-slate-50/60">
+            <table className="cute-table fin-table"><caption className="cute-caption">📋 Accounting</caption>
+              <thead className="border-b border-slate-100">
                 <tr>
                   <Th>Voucher No</Th>
                   <Th>Type</Th>
-                  <Th className="hidden md:table-cell">Date</Th>
-                  <Th align="right">Amount</Th>
+                  <Th className="hidden lg:table-cell">Date</Th>
+                  <Th align="right" className="num">Amount</Th>
                   <Th>Status</Th>
-                  <Th align="right" />
+                  <Th align="right" className="num" />
                 </tr>
               </thead>
               <tbody>
                 {data.map(v => (
                   <Tr key={v.id} theme={THEMES.sky}>
-                    <td className="px-3 py-2.5"><span className="font-mono text-[11px] px-2 py-0.5 bg-slate-100 rounded-md text-slate-600">{v.voucher_no}</span></td>
-                    <td className="px-3 py-2.5">
+                    <td><span className="font-mono text-[11px] px-2 py-0.5 bg-slate-100 rounded-md text-slate-600 whitespace-nowrap">{v.voucher_no}</span></td>
+                    <td>
                       <Badge tone="indigo">{VOUCHER_TYPE_EMOJI[v.voucher_type] || '📄'} {v.voucher_type}</Badge>
                     </td>
-                    <td className="px-3 py-2.5 text-xs text-slate-500 whitespace-nowrap hidden md:table-cell">{v.date}</td>
-                    <td className="px-3 py-2.5 text-right"><Money value={v.total_amount} tone="emerald" strong /></td>
+                    <td className="text-slate-500 whitespace-nowrap hidden lg:table-cell">{v.date}</td>
+                    <td className="num"><Money value={v.total_amount} tone="emerald" strong /></td>
                     <td className="px-3 py-2.5">{statusBadge(v.status)}</td>
                     <td className="px-3 py-2.5">
                       <RowActions
@@ -345,25 +345,25 @@ function VouchersTab({ showToast }: { showToast: (m: string) => void }) {
                   className="px-3 py-1.5 text-xs font-bold text-sky-600 bg-sky-50 hover:bg-sky-100 rounded-xl transition-colors">＋ Add Line</button>
               </div>
               {form.items.map((item: any, idx: number) => (
-                <div key={idx} className="grid grid-cols-12 gap-2 mb-2 items-end">
-                  <div className="col-span-4">
+                <div key={idx} className="grid grid-cols-2 sm:grid-cols-12 gap-2 mb-2 items-end">
+                  <div className="col-span-2 sm:col-span-4">
                     <label className="block text-[11px] font-semibold text-slate-500 mb-1">Account</label>
                     <SearchableSelect className={inputCls} value={item.account} onChange={(val) => setItem(idx, 'account', Number(val))}
                       options={[{ value: 0, label: 'Select' }, ...accounts.filter(a => !a.is_group).map(a => ({ value: a.id, label: a.name }))]} placeholder="Select account…" />
                   </div>
-                  <div className="col-span-2">
+                  <div className="col-span-1 sm:col-span-2">
                     <label className="block text-[11px] font-semibold text-slate-500 mb-1">Debit</label>
                     <input type="number" className={inputCls} value={item.debit} onChange={e => setItem(idx, 'debit', Number(e.target.value))} />
                   </div>
-                  <div className="col-span-2">
+                  <div className="col-span-1 sm:col-span-2">
                     <label className="block text-[11px] font-semibold text-slate-500 mb-1">Credit</label>
                     <input type="number" className={inputCls} value={item.credit} onChange={e => setItem(idx, 'credit', Number(e.target.value))} />
                   </div>
-                  <div className="col-span-3">
+                  <div className="col-span-2 sm:col-span-3">
                     <label className="block text-[11px] font-semibold text-slate-500 mb-1">Narration</label>
                     <input className={inputCls} value={item.narration} onChange={e => setItem(idx, 'narration', e.target.value)} />
                   </div>
-                  <div className="col-span-1 pb-1">
+                  <div className="col-span-1 sm:col-span-1 pb-1 flex justify-end">
                     <button onClick={() => removeItem(idx)} title="Remove line"
                       className="ACTION_DELETE">
                       <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
@@ -391,7 +391,9 @@ function VouchersTab({ showToast }: { showToast: (m: string) => void }) {
 /* ======================== LEDGER ======================== */
 function LedgerTab({ showToast }: { showToast: (m: string) => void }) {
   const [data, setData] = useState<LedgerReport[]>([]);
-  const [academicYearList, setAcademicYearList] = useState<AcademicYear[]>([]);
+  // /accounting/ledger/ filters by fiscal year, not academic year. Default to
+  // the running fiscal year so the ledger opens on the current session.
+  const [fiscalYearList, setFiscalYearList] = useState<FiscalYear[]>([]);
   const [selectedYear, setSelectedYear] = useState(0);
   const [loading, setLoading] = useState(true);
 
@@ -399,15 +401,15 @@ function LedgerTab({ showToast }: { showToast: (m: string) => void }) {
     setLoading(true);
     try {
       const params: any = {};
-      if (yearId) params.academic_year = yearId;
+      if (yearId) params.fiscal_year = yearId;
       const [res, yearRes] = await Promise.all([
         accountingApi.ledger(params),
-        academicYears.list(),
+        schoolSetup.fiscalYears.list({ page_size: 200 }),
       ]);
       setData(res.data.results || []);
-      setAcademicYearList(yearRes.data.results || []);
+      setFiscalYearList(yearRes.data.results || []);
       if (!selectedYear && yearRes.data.results?.length) {
-        const curr = yearRes.data.results.find((y: AcademicYear) => y.is_current);
+        const curr = yearRes.data.results.find((y: FiscalYear) => y.is_current);
         if (curr) { setSelectedYear(curr.id); fetchData(curr.id); }
       }
     } finally { setLoading(false); }
@@ -420,18 +422,18 @@ function LedgerTab({ showToast }: { showToast: (m: string) => void }) {
   const totalClose = data.reduce((s, r) => s + Number(r.closing_balance), 0);
 
   return (
-    <div className="animate-fadeIn space-y-3.5">
+    <div className="fin-dash animate-fadeIn">
       <SectionTitle emoji="📊" title="Account Ledger"
-        sub={`${data.length} ledgers · academic year ${selectedYear || 'All'}`}
+        sub={`${data.length} ledgers · fiscal year ${fiscalYearList.find(y => y.id === selectedYear)?.name || 'All'}`}
         right={
           <div className="w-56">
             <SearchableSelect className={inputCls} value={selectedYear} onChange={(val) => { setSelectedYear(Number(val)); fetchData(Number(val)); }}
-              options={[{ value: 0, label: 'All Academic Years' }, ...academicYearList.map(y => ({ value: y.id, label: y.name }))]} placeholder="Select academic year…" />
+              options={[{ value: 0, label: 'All Fiscal Years' }, ...fiscalYearList.map(y => ({ value: y.id, label: y.name }))]} placeholder="Select fiscal year…" />
           </div>
         } />
 
       {data.length > 0 && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        <div className="fin-stat-grid">
           <StatCard dense theme={THEMES.sky} emoji="🌱" label="Opening Balance" value={`Rs. ${totalOpen.toLocaleString()}`} tint="bg-sky-400" />
           <StatCard dense theme={THEMES.sky} emoji="⬆️" label="Total Debit" value={`Rs. ${totalDr.toLocaleString()}`} tint="bg-emerald-400" />
           <StatCard dense theme={THEMES.sky} emoji="⬇️" label="Total Credit" value={`Rs. ${totalCr.toLocaleString()}`} tint="bg-rose-400" />
@@ -447,37 +449,37 @@ function LedgerTab({ showToast }: { showToast: (m: string) => void }) {
             hint="Select an academic year to view ledger data" />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="border-b border-slate-100 bg-slate-50/60">
+            <table className="cute-table fin-table"><caption className="cute-caption">📋 Accounting</caption>
+              <thead className="border-b border-slate-100">
                 <tr>
                   <Th>Code</Th>
                   <Th>Account</Th>
-                  <Th align="right">Opening Balance</Th>
-                  <Th align="right">Total Debit</Th>
-                  <Th align="right">Total Credit</Th>
-                  <Th align="right">Closing Balance</Th>
+                  <Th align="right" className="num">Opening Balance</Th>
+                  <Th align="right" className="num">Total Debit</Th>
+                  <Th align="right" className="num">Total Credit</Th>
+                  <Th align="right" className="num">Closing Balance</Th>
                 </tr>
               </thead>
               <tbody>
                 {data.map(r => (
                   <Tr key={r.id} theme={THEMES.sky}>
-                    <td className="px-3 py-2.5"><span className="font-mono text-[11px] px-2 py-0.5 bg-slate-100 rounded-md text-slate-600">{r.account_code || '-'}</span></td>
-                    <td className="px-3 py-2.5 font-bold text-slate-700">{r.account_name}</td>
-                    <td className="px-3 py-2.5 text-right"><Money value={r.opening_balance} /></td>
-                    <td className="px-3 py-2.5 text-right"><Money value={r.total_debit} tone="emerald" /></td>
-                    <td className="px-3 py-2.5 text-right"><Money value={r.total_credit} tone="rose" /></td>
-                    <td className="px-3 py-2.5 text-right"><Money value={r.closing_balance} tone="emerald" strong /></td>
+                    <td><span className="font-mono text-[11px] px-2 py-0.5 bg-slate-100 rounded-md text-slate-600">{r.account_code || '-'}</span></td>
+                    <td className="name-cell">{r.account_name}</td>
+                    <td className="num"><Money value={r.opening_balance} /></td>
+                    <td className="num"><Money value={r.total_debit} tone="emerald" /></td>
+                    <td className="num"><Money value={r.total_credit} tone="rose" /></td>
+                    <td className="num"><Money value={r.closing_balance} tone="emerald" strong /></td>
                   </Tr>
                 ))}
               </tbody>
               <tfoot>
-                <tr className="bg-slate-50/80">
+                <tr>
                   <td />
-                  <td className="px-3 py-2.5 text-right text-xs font-bold text-slate-500 uppercase tracking-wider">Total</td>
-                  <td className="px-3 py-2.5 text-right"><Money value={totalOpen} strong /></td>
-                  <td className="px-3 py-2.5 text-right"><Money value={totalDr} tone="emerald" strong /></td>
-                  <td className="px-3 py-2.5 text-right"><Money value={totalCr} tone="rose" strong /></td>
-                  <td className="px-3 py-2.5 text-right"><Money value={totalClose} tone="emerald" strong /></td>
+                  <td className="text-right text-xs font-bold text-slate-500 uppercase tracking-wider">Total</td>
+                  <td className="num"><Money value={totalOpen} strong /></td>
+                  <td className="num"><Money value={totalDr} tone="emerald" strong /></td>
+                  <td className="num"><Money value={totalCr} tone="rose" strong /></td>
+                  <td className="num"><Money value={totalClose} tone="emerald" strong /></td>
                 </tr>
               </tfoot>
             </table>
@@ -540,7 +542,7 @@ function BankReconciliationTab({ showToast }: { showToast: (m: string) => void }
   const reconciledCount = data.filter(r => r.is_reconciled).length;
 
   return (
-    <div className="animate-fadeIn space-y-3.5">
+    <div className="fin-dash animate-fadeIn">
       <SectionTitle emoji="🏛️" title="Bank Reconciliation"
         sub={`${data.length} statements · ${reconciledCount} reconciled`}
         right={<AddButton theme={THEMES.sky} onClick={openCreate} label="Add Reconciliation" />} />
@@ -554,16 +556,16 @@ function BankReconciliationTab({ showToast }: { showToast: (m: string) => void }
             actionLabel="Add Reconciliation" onAction={openCreate} />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="border-b border-slate-100 bg-slate-50/60">
+            <table className="cute-table fin-table"><caption className="cute-caption">📋 Accounting</caption>
+              <thead className="border-b border-slate-100">
                 <tr>
                   <Th>Account</Th>
-                  <Th>Statement Date</Th>
-                  <Th align="right">Bank Balance</Th>
-                  <Th align="right">Book Balance</Th>
-                  <Th align="right">Difference</Th>
+                  <Th className="hidden lg:table-cell">Statement Date</Th>
+                  <Th align="right" className="num">Bank Balance</Th>
+                  <Th align="right" className="num">Book Balance</Th>
+                  <Th align="right" className="num">Difference</Th>
                   <Th>Reconciled</Th>
-                  <Th align="right" />
+                  <Th align="right" className="num" />
                 </tr>
               </thead>
               <tbody>
@@ -571,11 +573,11 @@ function BankReconciliationTab({ showToast }: { showToast: (m: string) => void }
                   const diff = Number(r.bank_balance) - Number(r.book_balance);
                   return (
                     <Tr key={r.id} theme={THEMES.sky}>
-                      <td className="px-3 py-2.5 font-bold text-slate-700">{r.account_name || '-'}</td>
-                      <td className="px-3 py-2.5 text-xs text-slate-500 whitespace-nowrap">{r.statement_date}</td>
-                      <td className="px-3 py-2.5 text-right"><Money value={r.bank_balance} /></td>
-                      <td className="px-3 py-2.5 text-right"><Money value={r.book_balance} /></td>
-                      <td className="px-3 py-2.5 text-right"><Money value={Math.abs(diff)} tone={diff !== 0 ? 'rose' : 'emerald'} strong /></td>
+                      <td className="name-cell">{r.account_name || '-'}</td>
+                      <td className="text-slate-500 whitespace-nowrap hidden lg:table-cell">{r.statement_date}</td>
+                      <td className="num"><Money value={r.bank_balance} /></td>
+                      <td className="num"><Money value={r.book_balance} /></td>
+                      <td className="num"><Money value={Math.abs(diff)} tone={diff !== 0 ? 'rose' : 'emerald'} strong /></td>
                       <td className="px-3 py-2.5">
                         <Badge tone={r.is_reconciled ? 'emerald' : 'amber'}>{r.is_reconciled ? '✅ Yes' : '⏳ No'}</Badge>
                       </td>

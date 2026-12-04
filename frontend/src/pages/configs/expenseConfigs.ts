@@ -26,6 +26,9 @@ export const expenseCategoryConfig: PageConfig = {
   title: 'Expense Categories',
   subtitle: 'Spending by category (read-only)',
   endpoint: '/fees/expenses/',
+  cute: true,
+  icon: '🍰',
+  cuteLabel: 'Expense diary',
   readOnly: true,
   fields: [
     { name: 'category', label: 'Category', type: 'text' },
@@ -40,9 +43,13 @@ export const expenseCategoryConfig: PageConfig = {
   ],
 };
 
+// Every page in the Expense group shares the same playful datatable design.
 function makeExpenseConfig(type: string, title: string, subtitle: string): PageConfig {
   return {
     title, subtitle,
+    cute: true,
+    icon: '🍰',
+    cuteLabel: 'Expense diary',
     endpoint: '/fees/expenses/',
     // Each derived page lists only its own category (Add Expense shows all).
     defaultParams: type ? { category: type } : undefined,
@@ -50,9 +57,11 @@ function makeExpenseConfig(type: string, title: string, subtitle: string): PageC
       // NepaliDateField writes BS into `date_bs` and AD into `date` via adField.
       // Previously BS went into the AD `date` field → every save failed.
       { name: 'date_bs', label: 'Date (BS)', type: 'nepali-date', required: true, adField: 'date' },
-      { name: 'category', label: 'Category', type: 'dropdown', required: true, options: EXPENSE_CATEGORIES, defaultValue: type },
+      // Derived pages are scoped to one category; lock it so a save cannot
+      // create a record that would vanish from this page's filtered list.
+      { name: 'category', label: 'Category', type: 'dropdown', required: true, options: EXPENSE_CATEGORIES, defaultValue: type, readOnly: !!type },
       { name: 'title', label: 'Description', type: 'text', required: true },
-      { name: 'amount', label: 'Amount (Rs.)', type: 'number', required: true, min: 0, prefix: 'Rs.' },
+      { name: 'amount', label: 'Amount (Rs.)', type: 'number', required: true, min: 0.01, prefix: 'Rs.' },
       { name: 'payment_mode', label: 'Payment Method', type: 'dropdown', required: true, options: PAYMENT_MODES, defaultValue: 'Cash' },
       { name: 'paid_to', label: 'Paid To / Vendor', type: 'text' },
       { name: 'bill_no', label: 'Reference / Bill No', type: 'text' },
@@ -71,7 +80,10 @@ function makeExpenseConfig(type: string, title: string, subtitle: string): PageC
       { key: 'payment_mode', label: 'Payment' },
       { key: 'bill_no', label: 'Reference' },
     ],
-    filters: [{ name: 'category', label: 'Category', type: 'dropdown', options: EXPENSE_CATEGORIES }],
+    // A scoped page (Utility Bills, Vendor Payment, …) always filters by its
+    // own category, so a category dropdown would be a no-op that pretends to
+    // show other records. Only the all-categories Add Expense page needs it.
+    filters: type ? undefined : [{ name: 'category', label: 'Category', type: 'dropdown', options: EXPENSE_CATEGORIES }],
   };
 }
 

@@ -1,3 +1,6 @@
+import NepaliDateField from '../../components/NepaliDateField';
+import { apiError } from '../../utils/apiError';
+import { useActiveAcademicYear } from '../../context/AcademicYearContext';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import toast from 'react-hot-toast';
@@ -100,6 +103,7 @@ const EMPTY_FORMS: Record<TabKey, FormState> = {
 };
 
 export default function StaffRecordsPage() {
+  const { currentYear } = useActiveAcademicYear();
   const [tab, setTab] = useState<TabKey>('qualifications');
   const [staff, setStaff] = useState<Employee[]>([]);
   const [staffLoading, setStaffLoading] = useState(true);
@@ -219,6 +223,7 @@ export default function StaffRecordsPage() {
   const openCreate = (key: TabKey) => {
     setEditing(null);
     const base: FormState = { ...EMPTY_FORMS[key] };
+    if (key === 'performances' && currentYear?.id) base.academic_year = currentYear.id;
     if (key === 'assets') base.employee = staffId;
     setForm(base);
     setModal(key);
@@ -271,13 +276,6 @@ export default function StaffRecordsPage() {
     }
   };
 
-  const errMsg = (e: any, fallback: string) => {
-    const d = e?.response?.data;
-    if (d && typeof d === 'object') {
-      return Object.entries(d).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v}`).join('; ') || fallback;
-    }
-    return fallback;
-  };
 
   const RECORD_TABS: TabKey[] = ['qualifications', 'documents', 'trainings', 'performances', 'contracts', 'transfers', 'assets'];
 
@@ -322,7 +320,7 @@ export default function StaffRecordsPage() {
       setModal(null);
       loadTab(recordTab, staffId);
     } catch (e: any) {
-      toast.error(errMsg(e, 'Failed to save record'));
+      toast.error(apiError(e, 'Failed to save record'));
     } finally {
       setSaving(false);
     }
@@ -336,7 +334,7 @@ export default function StaffRecordsPage() {
       setModal(null);
       hrApi.assets.list({ page_size: 200 }).then(r => setAssets(rowsOf<HRAsset>(r))).catch(() => {});
     } catch (e: any) {
-      toast.error(errMsg(e, 'Failed to add asset'));
+      toast.error(apiError(e, 'Failed to add asset'));
     } finally { setSaving(false); }
   };
 
@@ -355,7 +353,7 @@ export default function StaffRecordsPage() {
       loadTab('assets', staffId);
       hrApi.assets.list({ page_size: 200 }).then(r => setAssets(rowsOf<HRAsset>(r))).catch(() => {});
     } catch (e: any) {
-      toast.error(errMsg(e, 'Failed to return asset'));
+      toast.error(apiError(e, 'Failed to return asset'));
     } finally { setSaving(false); }
   };
 
@@ -377,7 +375,7 @@ export default function StaffRecordsPage() {
   const openContractCount = contracts.filter(c => (c.days_to_expiry ?? 999) <= 30).length;
 
   const shell = (body: ReactNode) => (
-    <div className="animate-fadeIn space-y-2.5 max-w-7xl mx-auto">
+    <div className="animate-fadeIn space-y-2.5 max-w-7xl mx-auto expense-cute-page">
       <PageHeader dense theme={theme} emoji="🗂️" title="Staff Records"
         subtitle="Qualifications, documents, training, reviews, contracts & assets — one staff file at a time 📚"
         badge={{ emoji: selectedStaff ? '👤' : '👥', value: selectedStaff ? (selectedStaff.employee_code || '—') : staff.length, label: selectedStaff ? 'Selected' : 'Staff' }} />
@@ -445,7 +443,7 @@ export default function StaffRecordsPage() {
               actionLabel="Add Qualification" onAction={() => openCreate('qualifications')} />
           ) : (
             <div className="overflow-x-auto px-2 py-1">
-              <table className="cute-table w-full text-xs">
+              <table className="cute-table w-full text-xs"><caption className="cute-caption">📋 Staff Records</caption>
                 <thead className="border-0 bg-transparent">
                   <tr>
                     <Th dense>Qualification</Th><Th dense className="hidden md:table-cell">Board / University</Th>
@@ -498,7 +496,7 @@ export default function StaffRecordsPage() {
               actionLabel="Add Document" onAction={() => openCreate('documents')} />
           ) : (
             <div className="overflow-x-auto px-2 py-1">
-              <table className="cute-table w-full text-xs">
+              <table className="cute-table w-full text-xs"><caption className="cute-caption">📋 Staff Records</caption>
                 <thead className="border-0 bg-transparent">
                   <tr>
                     <Th dense>Type</Th><Th dense className="hidden sm:table-cell">Number</Th>
@@ -549,7 +547,7 @@ export default function StaffRecordsPage() {
               actionLabel="Add Training" onAction={() => openCreate('trainings')} />
           ) : (
             <div className="overflow-x-auto px-2 py-1">
-              <table className="cute-table w-full text-xs">
+              <table className="cute-table w-full text-xs"><caption className="cute-caption">📋 Staff Records</caption>
                 <thead className="border-0 bg-transparent">
                   <tr>
                     <Th dense>Training</Th><Th dense className="hidden sm:table-cell">Type</Th>
@@ -600,7 +598,7 @@ export default function StaffRecordsPage() {
                   actionLabel="Add Evaluation" onAction={() => openCreate('performances')} />
               ) : (
                 <div className="overflow-x-auto px-2 py-1">
-                  <table className="cute-table w-full text-xs">
+                  <table className="cute-table w-full text-xs"><caption className="cute-caption">📋 Staff Records</caption>
                     <thead className="border-0 bg-transparent">
                       <tr>
                         <Th dense>Period</Th><Th dense className="hidden sm:table-cell">Session</Th>
@@ -685,7 +683,7 @@ export default function StaffRecordsPage() {
               actionLabel="Add Contract" onAction={() => openCreate('contracts')} />
           ) : (
             <div className="overflow-x-auto px-2 py-1">
-              <table className="cute-table w-full text-xs">
+              <table className="cute-table w-full text-xs"><caption className="cute-caption">📋 Staff Records</caption>
                 <thead className="border-0 bg-transparent">
                   <tr>
                     <Th dense>Contract No</Th><Th dense className="hidden sm:table-cell">Type</Th>
@@ -795,7 +793,7 @@ export default function StaffRecordsPage() {
               actionLabel="Assign Asset" onAction={() => openCreate('assets')} />
           ) : (
             <div className="overflow-x-auto px-2 py-1">
-              <table className="cute-table w-full text-xs">
+              <table className="cute-table w-full text-xs"><caption className="cute-caption">📋 Staff Records</caption>
                 <thead className="border-0 bg-transparent">
                   <tr>
                     <Th dense>Asset</Th><Th dense className="hidden sm:table-cell">Code</Th>
@@ -844,7 +842,7 @@ export default function StaffRecordsPage() {
             actionLabel="Add Asset" onAction={() => { setEditing(null); setForm({ name: '', asset_code: '', category: '', description: '' }); setModal('asset'); }} />
         ) : (
           <div className="overflow-x-auto px-2 py-1">
-            <table className="cute-table w-full text-xs">
+            <table className="cute-table w-full text-xs"><caption className="cute-caption">📋 Staff Records</caption>
               <thead className="border-0 bg-transparent">
                 <tr>
                   <Th dense>Asset</Th><Th dense>Code</Th><Th dense className="hidden sm:table-cell">Category</Th>
@@ -954,10 +952,10 @@ export default function StaffRecordsPage() {
                   <input className={inp + ' !min-h-[36px] !py-1.5 !text-[13px]'} value={form.document_number || ''} onChange={e => setF('document_number', e.target.value)} placeholder="e.g. 12-34-56-778" />
                 </Field>
                 <Field label="Issue Date" dense>
-                  <input type="date" className={inp + ' !min-h-[36px] !py-1.5 !text-[13px]'} value={form.issue_date || ''} onChange={e => setF('issue_date', e.target.value)} />
+                  <NepaliDateField value={form.issue_date || ''} onChange={(v) => setF('issue_date', v)} />
                 </Field>
                 <Field label="Expiry Date" hint="Leave blank if the document never expires.">
-                  <input type="date" className={inp + ' !min-h-[36px] !py-1.5 !text-[13px]'} value={form.expiry_date || ''} onChange={e => setF('expiry_date', e.target.value)} />
+                  <NepaliDateField value={form.expiry_date || ''} onChange={(v) => setF('expiry_date', v)} />
                 </Field>
                 <Field label="Issuing Authority" dense>
                   <input className={inp + ' !min-h-[36px] !py-1.5 !text-[13px]'} value={form.issuing_authority || ''} onChange={e => setF('issuing_authority', e.target.value)} placeholder="e.g. Ward Office" />
@@ -1004,10 +1002,10 @@ export default function StaffRecordsPage() {
                   <input type="number" min={0} className={inp + ' !min-h-[36px] !py-1.5 !text-[13px]'} value={form.duration_hours ?? 0} onChange={e => setF('duration_hours', Number(e.target.value) || 0)} />
                 </Field>
                 <Field label="Start Date" dense>
-                  <input type="date" className={inp + ' !min-h-[36px] !py-1.5 !text-[13px]'} value={form.start_date || ''} onChange={e => setF('start_date', e.target.value)} />
+                  <NepaliDateField value={form.start_date || ''} onChange={(v) => setF('start_date', v)} />
                 </Field>
                 <Field label="End Date" dense>
-                  <input type="date" className={inp + ' !min-h-[36px] !py-1.5 !text-[13px]'} value={form.end_date || ''} onChange={e => setF('end_date', e.target.value)} />
+                  <NepaliDateField value={form.end_date || ''} onChange={(v) => setF('end_date', v)} />
                 </Field>
               </div>
               <div className="mt-3">
@@ -1071,7 +1069,7 @@ export default function StaffRecordsPage() {
               <GroupLabel emoji="📝">Feedback</GroupLabel>
               <div className="space-y-3 mt-3">
                 <Field label="Next Evaluation Date" dense>
-                  <input type="date" className={inp + ' !min-h-[36px] !py-1.5 !text-[13px]'} value={form.next_evaluation_date || ''} onChange={e => setF('next_evaluation_date', e.target.value)} />
+                  <NepaliDateField value={form.next_evaluation_date || ''} onChange={(v) => setF('next_evaluation_date', v)} />
                 </Field>
                 <Field label="Recommendations" dense>
                   <textarea rows={2} className={`${inp} resize-none`} value={form.recommendations || ''} onChange={e => setF('recommendations', e.target.value)} placeholder="e.g. Promote, retain, needs improvement…" />
@@ -1104,10 +1102,10 @@ export default function StaffRecordsPage() {
                   <input className={inp + ' !min-h-[36px] !py-1.5 !text-[13px]'} value={form.contract_number || ''} onChange={e => setF('contract_number', e.target.value)} placeholder="e.g. CTR-2082-0045" />
                 </Field>
                 <Field label="Start Date" required>
-                  <input type="date" className={inp + ' !min-h-[36px] !py-1.5 !text-[13px]'} value={form.start_date || ''} onChange={e => setF('start_date', e.target.value)} />
+                  <NepaliDateField value={form.start_date || ''} onChange={(v) => setF('start_date', v)} />
                 </Field>
                 <Field label="End Date" required>
-                  <input type="date" className={inp + ' !min-h-[36px] !py-1.5 !text-[13px]'} value={form.end_date || ''} onChange={e => setF('end_date', e.target.value)} />
+                  <NepaliDateField value={form.end_date || ''} onChange={(v) => setF('end_date', v)} />
                 </Field>
                 <Field label="Salary (Rs.)" hint="Hidden from users without payroll permission.">
                   <input type="number" min={0} className={inp + ' !min-h-[36px] !py-1.5 !text-[13px]'} value={form.salary ?? 0} onChange={e => setF('salary', Number(e.target.value) || 0)} />
@@ -1145,7 +1143,7 @@ export default function StaffRecordsPage() {
                   </select>
                 </Field>
                 <Field label="Effective Date" required>
-                  <input type="date" className={inp + ' !min-h-[36px] !py-1.5 !text-[13px]'} value={form.effective_date || ''} onChange={e => setF('effective_date', e.target.value)} />
+                  <NepaliDateField value={form.effective_date || ''} onChange={(v) => setF('effective_date', v)} />
                 </Field>
                 <Field label="Previous Designation" dense>
                   <SearchableSelect className={inp + ' !min-h-[36px] !py-1.5 !text-[13px]'} value={form.previous_designation || 0}
@@ -1205,7 +1203,7 @@ export default function StaffRecordsPage() {
                     ...assets.map(a => ({ value: a.id, label: `${a.name} (${a.asset_code})${a.is_assigned ? ' — already assigned' : ''}` }))]} />
                 </Field>
                 <Field label="Assigned Date" dense>
-                  <input type="date" className={inp + ' !min-h-[36px] !py-1.5 !text-[13px]'} value={form.assigned_date || ''} onChange={e => setF('assigned_date', e.target.value)} />
+                  <NepaliDateField value={form.assigned_date || ''} onChange={(v) => setF('assigned_date', v)} />
                 </Field>
                 <Field label="Condition on Assign" dense>
                   <select className={inp + ' !min-h-[36px] !py-1.5 !text-[13px]'} value={form.condition_on_assign || 'Good'} onChange={e => setF('condition_on_assign', e.target.value)}>
@@ -1213,7 +1211,7 @@ export default function StaffRecordsPage() {
                   </select>
                 </Field>
                 <Field label="Expected Return Date" dense>
-                  <input type="date" className={inp + ' !min-h-[36px] !py-1.5 !text-[13px]'} value={form.expected_return_date || ''} onChange={e => setF('expected_return_date', e.target.value)} />
+                  <NepaliDateField value={form.expected_return_date || ''} onChange={(v) => setF('expected_return_date', v)} />
                 </Field>
                 <Field label="Remarks" dense>
                   <textarea rows={2} className={`${inp} resize-none`} value={form.remarks || ''} onChange={e => setF('remarks', e.target.value)} />
@@ -1268,7 +1266,7 @@ export default function StaffRecordsPage() {
             <div className={SOFT_CARD}>
               <div className="space-y-3">
                 <Field label="Returned Date" hint="Leave blank to use today's date.">
-                  <input type="date" className={inp + ' !min-h-[36px] !py-1.5 !text-[13px]'} value={returnForm.returned_date} onChange={e => setReturnForm(f => ({ ...f, returned_date: e.target.value }))} />
+                  <NepaliDateField value={returnForm.returned_date} onChange={(v) => setReturnForm(f => ({ ...f, returned_date: v }))} />
                 </Field>
                 <Field label="Condition on Return" dense>
                   <select className={inp + ' !min-h-[36px] !py-1.5 !text-[13px]'} value={returnForm.condition_on_return} onChange={e => setReturnForm(f => ({ ...f, condition_on_return: e.target.value }))}>

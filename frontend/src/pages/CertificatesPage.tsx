@@ -1,13 +1,14 @@
 import { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import { certificateApi } from '../api';
+import { useActiveAcademicYear } from '../context/AcademicYearContext';
 import SearchableSelect from '../components/SearchableSelect';
 import NepaliDateField from '../components/NepaliDateField';
 import DeleteConfirmModal from '../components/DeleteConfirmModal';
+import CuteDataTable, { type CuteColumn } from '../components/CuteDataTable';
 import {
-  THEMES, PageHeader, StatCard, TabCards, Panel, SectionTitle, Th, Tr,
-  LoadingState, EmptyState, AddButton, RowActions, Field, ToggleRow,
-  StatusPill, Badge, Modal, ModalFooter, themeInputCls,
+  THEMES, PageHeader, StatCard, TabCards, Field, ToggleRow,
+  Modal, ModalFooter, themeInputCls,
 } from '../components/CuteUI';
 
 type Tab = 'templates' | 'certificates';
@@ -25,6 +26,8 @@ const emptyTemplate: TemplateForm = { name: '', certificate_type: 'TC', content:
 const emptyCert: CertForm = { student: 0, certificate_type: 'TC', template: null, issue_date: '', issue_date_bs: '', academic_year: null, remarks: '' };
 
 export default function CertificatesPage() {
+  const { currentYear } = useActiveAcademicYear();
+  const newCert = (): CertForm => ({ ...emptyCert, academic_year: currentYear?.id ?? null });
   const [tab, setTab] = useState<Tab>('certificates');
   const [templates, setTemplates] = useState<any[]>([]);
   const [certs, setCerts] = useState<any[]>([]);
@@ -78,7 +81,7 @@ export default function CertificatesPage() {
         await certificateApi.create(cForm);
         toast.success('Certificate created');
       }
-      setShowForm(false); setEditing(null); setCForm(emptyCert); load();
+      setShowForm(false); setEditing(null); setCForm(newCert()); load();
     } catch (err: any) { toast.error(err?.response?.data?.detail || 'Save failed'); }
   };
 
@@ -116,128 +119,74 @@ export default function CertificatesPage() {
 
   const activeCount = tab === 'templates' ? templates.length : certs.length;
 
-  const certStatusTone = (status: string) => {
-    if (status === 'issued') return 'emerald' as const;
-    if (status === 'cancelled') return 'rose' as const;
-    return 'amber' as const;
-  };
+  const templateColumns: CuteColumn[] = [
+    { key: 'name', label: 'Name', emoji: '📄' },
+    { key: 'certificate_type', label: 'Type', render: (v: any) => typeLabels[v] || v || '—' },
+    { key: 'is_active', label: 'Status', type: 'status' },
+  ];
+
+  const certColumns: CuteColumn[] = [
+    { key: 'certificate_no', label: 'Cert No', type: 'code' },
+    { key: 'student_name', label: 'Student', render: (v: any) => `🧑‍🎓 ${v || '—'}` },
+    { key: 'certificate_type', label: 'Type', render: (v: any) => typeLabels[v] || v || '—' },
+    { key: 'issue_date', label: 'Issue Date', type: 'date' },
+    {
+      key: 'status_display', label: 'Status',
+      render: (v: any, row: any) => {
+        const status = v || row.status || '—';
+        const emoji = status === 'issued' ? '✅' : status === 'cancelled' ? '🚫' : '📝';
+        return `${emoji} ${status}`;
+      },
+    },
+  ];
 
   const renderTemplates = () => (
-    <Panel>
-      <div className="p-4">
-        <SectionTitle emoji="📄" title="Certificate Templates"
-          sub="Templates for TC, Character, Migration & more"
-          right={<AddButton theme={THEMES.sky} onClick={() => { setEditing(null); setTForm(emptyTemplate); setShowForm(true); }} label="New Template" />} />
-
-        <div className="mt-3">
-          {loading ? (
-            <LoadingState theme={THEMES.sky} label="Loading templates..." />
-          ) : templates.length === 0 ? (
-            <EmptyState theme={THEMES.sky} emoji="📄" title="No templates found"
-              hint="Create your first certificate template."
-              actionLabel="＋ New Template" onAction={() => { setEditing(null); setTForm(emptyTemplate); setShowForm(true); }} />
-          ) : (
-            <div className="overflow-x-auto -mx-4 -mb-4">
-              <table className="w-full text-sm">
-                <thead className="border-b border-slate-100 bg-slate-50/60">
-                  <tr>
-                    <Th>Name</Th>
-                    <Th>Type</Th>
-                    <Th>Status</Th>
-                    <Th align="right">Actions</Th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {templates.map((t: any) => (
-                    <Tr key={t.id} theme={THEMES.sky}>
-                      <td className="px-3 py-2.5 font-bold text-slate-700">{t.name}</td>
-                      <td className="px-3 py-2.5"><Badge tone="sky">{typeLabels[t.certificate_type] || t.certificate_type}</Badge></td>
-                      <td className="px-3 py-2.5"><StatusPill active={t.is_active} /></td>
-                      <td className="px-3 py-2.5">
-                        <RowActions
-                          onEdit={() => { setEditing(t.id); setTForm(t); setShowForm(true); }}
-                          onDelete={() => confirmDelete(t.id, t.name)} />
-                      </td>
-                    </Tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      </div>
-    </Panel>
+    <CuteDataTable
+      title="Certificate Templates"
+      subtitle="Templates for TC, Character, Migration & more"
+      icon="📄"
+      theme={THEMES.sky}
+      rows={templates}
+      columns={templateColumns}
+      searchKeys={['name', 'certificate_type']}
+      searchPlaceholder="Search templates…"
+      addLabel="Add New"
+      onAdd={() => { setEditing(null); setTForm(emptyTemplate); setShowForm(true); }}
+      onEdit={(t: any) => { setEditing(t.id); setTForm(t); setShowForm(true); }}
+      onDelete={(t: any) => confirmDelete(t.id, t.name)}
+      loading={loading}
+      emptyHint="Create your first certificate template."
+    />
   );
 
   const renderCerts = () => (
-    <Panel>
-      <div className="p-4">
-        <SectionTitle emoji="🏅" title="Certificates"
-          sub="Issued certificates for students"
-          right={<AddButton theme={THEMES.sky} onClick={() => { setEditing(null); setCForm(emptyCert); setShowForm(true); }} label="New Certificate" />} />
-
-        <div className="mt-3">
-          {loading ? (
-            <LoadingState theme={THEMES.sky} label="Loading certificates..." />
-          ) : certs.length === 0 ? (
-            <EmptyState theme={THEMES.sky} emoji="🏅" title="No certificates found"
-              hint="Issue your first certificate."
-              actionLabel="＋ New Certificate" onAction={() => { setEditing(null); setCForm(emptyCert); setShowForm(true); }} />
-          ) : (
-            <div className="overflow-x-auto -mx-4 -mb-4">
-              <table className="w-full text-sm">
-                <thead className="border-b border-slate-100 bg-slate-50/60">
-                  <tr>
-                    <Th>Cert No</Th>
-                    <Th>Student</Th>
-                    <Th>Type</Th>
-                    <Th>Issue Date</Th>
-                    <Th>Status</Th>
-                    <Th align="right">Actions</Th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {certs.map((c: any) => (
-                    <Tr key={c.id} theme={THEMES.sky}>
-                      <td className="px-3 py-2.5">
-                        <span className="font-mono text-[11px] font-extrabold bg-sky-50 text-sky-700 border border-sky-100 px-2 py-0.5 rounded-lg">{c.certificate_no}</span>
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-amber-100 to-rose-100 text-amber-600 flex items-center justify-center text-xs font-bold shrink-0">
-                            {c.student_name?.charAt(0)}
-                          </span>
-                          <span className="font-bold text-slate-700 truncate">{c.student_name}</span>
-                        </div>
-                      </td>
-                      <td className="px-3 py-2.5"><Badge tone="violet">{typeLabels[c.certificate_type]}</Badge></td>
-                      <td className="px-3 py-2.5 text-xs text-slate-500 whitespace-nowrap">{c.issue_date}</td>
-                      <td className="px-3 py-2.5"><Badge tone={certStatusTone(c.status)}>{c.status_display}</Badge></td>
-                      <td className="px-3 py-2.5">
-                        <RowActions
-                          onDelete={() => confirmDelete(c.id, c.certificate_no || 'Certificate')}
-                          extra={
-                            <>
-                              {c.status === 'draft' && (
-                                <button onClick={() => issueCert(c.id)}
-                                  className="px-3 py-1.5 text-xs font-bold text-emerald-600 hover:bg-emerald-50 rounded-xl transition-colors">✅ Issue</button>
-                              )}
-                              {c.status !== 'cancelled' && (
-                                <button onClick={() => cancelCert(c.id)}
-                                  className="px-3 py-1.5 text-xs font-bold text-amber-600 hover:bg-amber-50 rounded-xl transition-colors">✕ Cancel</button>
-                              )}
-                            </>
-                          } />
-                      </td>
-                    </Tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+    <CuteDataTable
+      title="Certificates"
+      subtitle="Issued certificates for students"
+      icon="🏅"
+      theme={THEMES.sky}
+      rows={certs}
+      columns={certColumns}
+      searchKeys={['certificate_no', 'student_name', 'certificate_type', 'issue_date', 'status_display']}
+      searchPlaceholder="Search certificates…"
+      addLabel="Add New"
+      onAdd={() => { setEditing(null); setCForm(newCert()); setShowForm(true); }}
+      onDelete={(c: any) => confirmDelete(c.id, c.certificate_no || 'Certificate')}
+      extraActions={(c: any) => (
+        <>
+          {c.status === 'draft' && (
+            <button onClick={() => issueCert(c.id)}
+              className="px-3 py-1.5 text-xs font-bold text-emerald-600 hover:bg-emerald-50 rounded-xl transition-colors">✅ Issue</button>
           )}
-        </div>
-      </div>
-    </Panel>
+          {c.status !== 'cancelled' && (
+            <button onClick={() => cancelCert(c.id)}
+              className="px-3 py-1.5 text-xs font-bold text-amber-600 hover:bg-amber-50 rounded-xl transition-colors">✕ Cancel</button>
+          )}
+        </>
+      )}
+      loading={loading}
+      emptyHint="Issue your first certificate."
+    />
   );
 
   return (

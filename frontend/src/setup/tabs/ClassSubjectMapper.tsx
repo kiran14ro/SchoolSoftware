@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import DeleteConfirmModal from '../../components/DeleteConfirmModal';
+import CuteDataTable, { type CuteColumn } from '../../components/CuteDataTable';
 import { examApi, faculties, levels, programs } from '../../api';
 import type { ClassRoom, ExamType, Faculty, Level, Program, Subject } from '../../types';
 import {
@@ -13,16 +14,9 @@ const inp = themeInputCls(theme);
 
 /* ------------------------------------------------------------------ *
  * Cute pastel look, matching the rest of the setup screens: soft glass
- * filter bar, rounded row cards and pill badges. The `cute-table` CSS
- * supplies the row-card spacing; these classes only tune the text.
+ * filter bar and pill badges. The record list itself uses the shared
+ * CuteDataTable so it looks exactly like /finance/allowance.
  * ------------------------------------------------------------------ */
-const TH = 'text-[11px] font-extrabold text-slate-400 uppercase tracking-wider whitespace-nowrap';
-const TH_LEFT = `${TH} text-left`;
-const TH_CENTER = `${TH} text-center`;
-const CELL = 'text-[13px] text-slate-700 align-middle';
-const CELL_LEFT = `${CELL} text-left`;
-const CELL_CENTER = `${CELL} text-center`;
-
 const FILTER_SELECT =
   'h-10 w-full min-w-[160px] max-w-[230px] px-3 text-[13px] font-semibold text-slate-700 ' +
   'bg-white/90 border border-sky-100 rounded-2xl outline-none transition-all shadow-sm ' +
@@ -376,6 +370,36 @@ export function ClassSubjectMapper({ classRooms, subjects, examTypes = [], onRef
     setSaving(false);
   };
 
+  /** Shared entry point for the toolbar button and the table's Add action. */
+  const openAddModal = () => {
+    if (!ready) { toast.error('Pick a class and an exam type first'); return; }
+    setAddMode('existing'); setPicked([]); setSearch(''); setAddOpen(true);
+  };
+
+  // The same column order as the classic class-subject screen. The first data
+  // column is the subject name, which CuteDataTable renders with an avatar.
+  const mapperColumns: CuteColumn<Subject>[] = [
+    { key: 'name', label: 'Subject Name', emoji: '📖' },
+    { key: 'code', label: 'Code', type: 'code' },
+    { key: 'full_marks', label: 'Theory-FM', type: 'number' },
+    { key: 'pass_marks', label: 'Theory-PM', type: 'number' },
+    { key: 'practical_marks', label: 'Practical-FM', type: 'number' },
+    { key: 'practical_pass_marks', label: 'Practical-PM', type: 'number' },
+    { key: 'credit_hours', label: 'Credit Hour', type: 'number' },
+    { key: 'is_optional', label: 'Isoptional', render: (v: any) => (v ? '✨ Optional' : '📘 Core') },
+    { key: 'subject_id', label: 'Subject Id', render: (_: any, s: Subject) => subjectIdLabel(s) },
+  ];
+
+  const emptyHint = !visibleClasses.length
+    ? 'Try clearing the Faculty / Level / Program filter.'
+    : !classId
+      ? 'Subjects appear only for a class AND an exam type.'
+      : !examTypeId
+        ? 'A subject list only makes sense for one exam type.'
+        : missingExamAssignment.length > 0
+          ? 'These subjects belong to the class but are not assigned to this exam yet — use the shortcut above.'
+          : 'Use “Add Subject” above to assign some.';
+
   return (
     <div className="animate-fadeIn space-y-3">
       {/* ------------------------------ filter bar ------------------------------ */}
@@ -414,147 +438,40 @@ export function ClassSubjectMapper({ classRooms, subjects, examTypes = [], onRef
               className="grid h-10 w-10 place-items-center rounded-2xl bg-gradient-to-br from-rose-400 to-pink-500 text-sm font-bold text-white shadow-md shadow-rose-200/60 hover:-translate-y-0.5 hover:shadow-lg active:scale-95 transition-all">
               <span className={refreshing ? 'animate-spin inline-block' : 'inline-block'}>🔄</span>
             </button>
-
-            <button type="button"
-              onClick={() => {
-                if (!ready) { toast.error('Pick a class and an exam type first'); return; }
-                setAddMode('existing'); setPicked([]); setSearch(''); setAddOpen(true);
-              }}
-              disabled={!ready}
-              className="inline-flex h-10 items-center gap-1.5 rounded-2xl bg-gradient-to-r from-sky-500 to-indigo-500 px-4 text-[13px] font-extrabold text-white shadow-lg shadow-sky-200/60 hover:-translate-y-0.5 hover:shadow-xl active:scale-95 transition-all disabled:cursor-not-allowed disabled:opacity-40">
-              ➕ Add Subject
-            </button>
           </div>
         </div>
       </Panel>
 
       {/* -------------------------------- table -------------------------------- */}
-      <Panel className="p-2.5 sm:p-3.5">
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
-          <p className="text-[11px] font-bold text-slate-400">
-            📚 <span className="text-slate-600">Subjects for {ready ? `${className} · ${examName}` : 'your selection'}</span>
-            <span className="ml-1 font-medium">· tap a header to sort ↕</span>
-          </p>
-          <span className="rounded-full bg-gradient-to-r from-sky-100 to-indigo-100 px-2.5 py-0.5 text-[10px] font-extrabold text-sky-700 ring-1 ring-white">
-            {rows.length} subject{rows.length === 1 ? '' : 's'} ✨
-          </span>
-        </div>
-        <div className="overflow-x-auto pb-1">
-          <table className="cute-table w-full min-w-[980px] text-sm">
-            <thead className="border-0 bg-transparent">
-              <tr>
-                <th className={TH_LEFT} style={{ minWidth: 54 }}>#</th>
-                <th className={TH_LEFT} style={{ minWidth: 76 }}>Code</th>
-                <th className={TH_LEFT}>Subject Name</th>
-                <th className={TH_LEFT} style={{ minWidth: 92 }}>Theory-FM</th>
-                <th className={TH_LEFT} style={{ minWidth: 94 }}>Theory-PM</th>
-                <th className={TH_LEFT} style={{ minWidth: 104 }}>Practical-FM</th>
-                <th className={TH_LEFT} style={{ minWidth: 106 }}>Practical-PM</th>
-                <th className={TH_LEFT} style={{ minWidth: 92 }}>Credit Hour</th>
-                <th className={TH_CENTER} style={{ minWidth: 92 }}>Isoptional</th>
-                <th className={TH_CENTER} style={{ minWidth: 104 }}>Subject Id</th>
-                <th className={TH_CENTER} style={{ minWidth: 96 }}>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.length === 0 ? (
-                <tr>
-                  <td className="!bg-transparent !shadow-none" colSpan={11}>
-                    <div className="flex flex-col items-center justify-center gap-3 rounded-3xl bg-gradient-to-br from-sky-50/90 via-indigo-50/80 to-violet-50/70 px-4 py-10 text-center ring-1 ring-white">
-                      <span className="grid h-14 w-14 place-items-center rounded-3xl bg-white text-3xl shadow-sm">🔗</span>
-                      <div>
-                        <p className="text-sm font-extrabold text-slate-700">
-                          {!visibleClasses.length
-                            ? 'No classes match these filters'
-                            : !classId
-                              ? 'Pick a class to begin'
-                              : !examTypeId
-                                ? 'Now pick an Exam Type'
-                                : missingExamAssignment.length > 0
-                                  ? `${missingExamAssignment.length} subject(s) still need ${examName}`
-                                  : `Nothing mapped to ${className} for ${examName} yet`}
-                        </p>
-                        <p className="mt-1 max-w-lg text-xs text-slate-400">
-                          {!visibleClasses.length
-                            ? 'Try clearing the Faculty / Level / Program filter.'
-                            : !classId
-                              ? 'Subjects appear only for a class AND an exam type.'
-                              : !examTypeId
-                                ? 'A subject list only makes sense for one exam type.'
-                                : missingExamAssignment.length > 0
-                                  ? 'These subjects belong to the class but are not assigned to this exam yet.'
-                                  : 'Use “Add Subject” above to assign some.'}
-                        </p>
-                      </div>
-                      {missingExamAssignment.length > 0 && (
-                        <button type="button" onClick={assignAllMissing} disabled={saving}
-                          className="inline-flex items-center gap-1.5 rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-500 px-4 py-2 text-[12px] font-extrabold text-white shadow-lg shadow-emerald-200/60 hover:-translate-y-0.5 hover:shadow-xl active:scale-95 transition-all disabled:opacity-50">
-                          ✨ Assign all {missingExamAssignment.length} to {examName}
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ) : rows.map((s, i) => (
-                <tr key={s.id}>
-                  <td className={CELL_LEFT}>
-                    <span className="grid h-7 min-w-[28px] place-items-center rounded-lg bg-gradient-to-br from-slate-100 to-sky-50 px-1.5 font-mono text-[11px] font-extrabold text-slate-600 ring-1 ring-white">{i + 1}</span>
-                  </td>
-                  <td className={CELL_LEFT}>
-                    <span className="rounded-lg bg-indigo-50 px-2 py-0.5 font-mono text-[11px] font-extrabold text-indigo-600 ring-1 ring-white">{s.code || '—'}</span>
-                  </td>
-                  <td className={CELL_LEFT}>
-                    <div className="flex items-center gap-2.5">
-                      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-sky-100 via-indigo-100 to-violet-100 text-[11px] font-extrabold text-slate-600 shadow-sm ring-2 ring-white">
-                        {(s.name || '?').charAt(0)}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="truncate text-xs font-extrabold text-slate-700">{s.name}</p>
-                        <p className="truncate text-[10px] font-medium text-slate-400">
-                          {s.has_practical ? '🧪 Practical' : '📖 Theory'} · {s.credit_hours} CH
-                        </p>
-                      </div>
-                    </div>
-                  </td>
-                  <td className={CELL_LEFT}><span className="rounded-lg bg-sky-50 px-2 py-0.5 text-[12px] font-extrabold text-sky-700 ring-1 ring-sky-100">{s.full_marks}</span></td>
-                  <td className={CELL_LEFT}><span className="rounded-lg bg-emerald-50 px-2 py-0.5 text-[12px] font-extrabold text-emerald-700 ring-1 ring-emerald-100">{s.pass_marks}</span></td>
-                  <td className={CELL_LEFT}><span className="rounded-lg bg-violet-50 px-2 py-0.5 text-[12px] font-extrabold text-violet-700 ring-1 ring-violet-100">{s.practical_marks}</span></td>
-                  <td className={CELL_LEFT}><span className="rounded-lg bg-violet-50 px-2 py-0.5 text-[12px] font-extrabold text-violet-700 ring-1 ring-violet-100">{s.practical_pass_marks}</span></td>
-                  <td className={CELL_LEFT}><span className="rounded-lg bg-amber-50 px-2 py-0.5 text-[12px] font-extrabold text-amber-700 ring-1 ring-amber-100">⭐ {s.credit_hours}</span></td>
-                  <td className={CELL_CENTER}>
-                    <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ring-1 ${s.is_optional ? 'bg-amber-50 text-amber-700 ring-amber-100' : 'bg-emerald-50 text-emerald-700 ring-emerald-100'}`}>
-                      {s.is_optional ? '✨ Optional' : '📘 Core'}
-                    </span>
-                  </td>
-                  <td className={CELL_CENTER}>
-                    <span className="rounded-lg bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-600 ring-1 ring-white">{subjectIdLabel(s)}</span>
-                  </td>
-                  <td className={CELL_CENTER}>
-                    <div className="flex items-center justify-center gap-2">
-                      <button type="button" onClick={() => openEdit(s)} title={`Edit ${s.name}`} aria-label={`Edit ${s.name}`}
-                        className="grid h-8 w-8 place-items-center rounded-xl bg-sky-50 text-sm text-sky-600 ring-1 ring-sky-100 transition-all hover:-translate-y-0.5 hover:bg-sky-100 hover:shadow-md active:scale-95">
-                        ✏️
-                      </button>
-                      <button type="button" onClick={() => setDeleting(s)} title={`Remove ${s.name} from ${className}`} aria-label={`Remove ${s.name}`}
-                        className="grid h-8 w-8 place-items-center rounded-xl bg-rose-50 text-sm text-rose-500 ring-1 ring-rose-100 transition-all hover:-translate-y-0.5 hover:bg-rose-100 hover:shadow-md active:scale-95">
-                        🗑️
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Panel>
-
-      <div className="flex flex-wrap items-center gap-2 px-1">
-        <Badge tone="sky">📚 {rows.length} subject{rows.length === 1 ? '' : 's'}</Badge>
-        {ready && <Badge tone="indigo">🏛️ {className}</Badge>}
-        {ready && <Badge tone="emerald">📝 {examName}</Badge>}
-        {!ready && <Badge tone="amber">👆 Pick a Class and an Exam Type to load subjects</Badge>}
-        <span className="text-[11px] text-slate-400">Faculty / Level / Program narrow the picker — Class and Exam Type drive the list.</span>
-      </div>
+      <CuteDataTable
+        title={`Subjects for ${ready ? `${className} · ${examName}` : 'your selection'}`}
+        icon="🔗"
+        theme={theme}
+        rows={rows}
+        columns={mapperColumns}
+        searchPlaceholder="Search mapped subjects…"
+        searchKeys={['name', 'code']}
+        addLabel="Add New"
+        onAdd={openAddModal}
+        onEdit={s => openEdit(s)}
+        onDelete={s => setDeleting(s)}
+        emptyHint={emptyHint}
+        toolbarExtra={missingExamAssignment.length > 0 ? (
+          <button type="button" onClick={assignAllMissing} disabled={saving}
+            className="inline-flex items-center gap-1.5 rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-500 px-4 py-2 text-[12px] font-extrabold text-white shadow-lg shadow-emerald-200/60 hover:-translate-y-0.5 hover:shadow-xl active:scale-95 transition-all disabled:opacity-50">
+            ✨ Assign all {missingExamAssignment.length} to {examName}
+          </button>
+        ) : undefined}
+        filtersAbove={
+          <div className="flex flex-wrap items-center gap-2 px-1">
+            <Badge tone="sky">📚 {rows.length} subject{rows.length === 1 ? '' : 's'}</Badge>
+            {ready && <Badge tone="indigo">🏛️ {className}</Badge>}
+            {ready && <Badge tone="emerald">📝 {examName}</Badge>}
+            {!ready && <Badge tone="amber">👆 Pick a Class and an Exam Type to load subjects</Badge>}
+            <span className="text-[11px] text-slate-400">Faculty / Level / Program narrow the picker — Class and Exam Type drive the list.</span>
+          </div>
+        }
+      />
 
       {/* ------------------------------ edit modal ------------------------------ */}
       {editing && (

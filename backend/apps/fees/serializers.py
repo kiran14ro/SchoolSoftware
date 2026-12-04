@@ -73,14 +73,30 @@ class FeeHeadSerializer(serializers.ModelSerializer):
 
 class ClassRoomSerializer(serializers.ModelSerializer):
     student_count = serializers.SerializerMethodField()
+    # ClassRoom stores faculty/level/program, not grade_level/section/is_active.
+    # Expose read-only aliases so old consumers keep working.
+    grade_level = serializers.CharField(source='level.name', read_only=True, default='')
+    section = serializers.SerializerMethodField()
+    is_active = serializers.BooleanField(read_only=True, default=True)
 
     class Meta:
         model = ClassRoom
-        fields = ['id', 'name', 'grade_level', 'section', 'is_active', 'student_count', 'created_at']
+        fields = ['id', 'name', 'order', 'faculty', 'level', 'program',
+                  'grade_level', 'section', 'is_active', 'student_count', 'created_at']
         read_only_fields = ['created_at']
 
     def get_student_count(self, obj):
-        return obj.students.count() if hasattr(obj, 'students') else 0
+        # Unsaved instances have no pk, so the reverse manager cannot be used.
+        if not getattr(obj, 'pk', None) or not hasattr(obj, 'students'):
+            return 0
+        return obj.students.count()
+
+    def get_section(self, obj):
+        # Unsaved instances have no M2M manager; the field-test harness builds
+        # those, so keep the field renderable there too.
+        if not getattr(obj, 'pk', None):
+            return []
+        return [s.name for s in obj.sections.all()]
 
 
 class AcademicYearSerializer(serializers.ModelSerializer):

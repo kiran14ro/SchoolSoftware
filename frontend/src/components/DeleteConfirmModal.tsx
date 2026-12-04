@@ -30,10 +30,10 @@ export default function DeleteConfirmModal({ open, name, label = 'item', deletin
   // fixed overlay, which strands this dialog inside a scrollable table instead
   // of centring it on screen.
   return createPortal(
-    <div className="fixed inset-0 bg-slate-900/45 backdrop-blur-[3px] z-[100] flex items-center justify-center p-4 animate-fadeIn"
+    <div className="ui-delete-modal fixed inset-0 bg-slate-900/45 backdrop-blur-[3px] z-[100] flex items-center justify-center p-4 animate-fadeIn"
       onClick={deleting ? undefined : onCancel}>
       <div
-        className="bg-white w-full max-w-[390px] overflow-hidden rounded-[28px] ring-1 ring-slate-900/5 shadow-[0_32px_70px_-28px_rgba(15,23,42,0.45)] animate-scaleIn"
+        className="ui-delete-modal-panel bg-white w-full max-w-[390px] overflow-hidden rounded-[28px] ring-1 ring-slate-900/5 shadow-[0_32px_70px_-28px_rgba(15,23,42,0.45)] animate-scaleIn"
         onClick={e => e.stopPropagation()}>
 
         {/* ----------------------------- header ----------------------------- */}

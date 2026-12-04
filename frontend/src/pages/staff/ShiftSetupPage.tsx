@@ -3,6 +3,7 @@ import toast from 'react-hot-toast';
 import { hrApi } from '../../api';
 import type { Shift } from '../../types';
 import DeleteConfirmModal from '../../components/DeleteConfirmModal';
+import CuteDataTable, { type CuteColumn } from '../../components/CuteDataTable';
 import {
   THEMES, PageHeader, Panel, SearchInput, SectionTitle, AddButton, RowActions,
   Field, ToggleRow, Modal, ModalFooter, StatusPill, Badge, LoadingState, EmptyState,
@@ -51,7 +52,6 @@ export default function ShiftSetupPage() {
   const inp = themeInputCls(THEMES.sky);
   const [items, setItems] = useState<Shift[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
   const [modal, setModal] = useState(false);
   const [editing, setEditing] = useState<number | null>(null);
   const [form, setForm] = useState<ShiftDraft>(emptyForm());
@@ -68,12 +68,6 @@ export default function ShiftSetupPage() {
   }, []);
 
   useEffect(() => { load(); }, [load]);
-
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return items;
-    return items.filter(i => [i.name, i.code].filter(Boolean).some(v => String(v).toLowerCase().includes(q)));
-  }, [items, search]);
 
   const openModal = (item?: Shift) => {
     setEditing(item?.id ?? null);
@@ -119,91 +113,36 @@ export default function ShiftSetupPage() {
     } finally { setDeleting(false); }
   };
 
+  const columns: CuteColumn[] = [
+    { key: 'name', label: 'Name', emoji: '⏰' },
+    { key: 'code', label: 'Code', type: 'code' },
+    { key: 'timings', label: 'Timings', render: (_: any, row: any) => row.start_time && row.end_time ? `🕐 ${String(row.start_time).slice(0,5)} → ${String(row.end_time).slice(0,5)}` : 'Flexible' },
+    { key: 'duration', label: 'Duration', align: 'right', render: (_: any, row: any) => duration(row.start_time, row.end_time) || '—' },
+    { key: 'late_after_minutes', label: 'Late after', align: 'right', render: (v: any) => `${v ?? 0} min` },
+    { key: 'half_day_minutes', label: 'Half day', align: 'right', render: (v: any) => `${v ?? 0} min` },
+    { key: 'is_active', label: 'Status', type: 'status' },
+  ];
+
   return (
     <div className="animate-fadeIn space-y-2.5">
       <PageHeader dense theme={THEMES.sky} emoji="⏰" title="Shifts"
         subtitle="Daily duty timings, grace minutes and half-day rules ⏱️"
         badge={{ emoji: '⏰', value: items.length, label: 'Shifts' }} />
 
-      <div className="flex items-center justify-between gap-3 flex-wrap">
-        <SectionTitle emoji="⏰" title="Shifts"
-          sub={`${items.length} shift${items.length === 1 ? '' : 's'} configured`} />
-        <div className="flex items-center gap-2 flex-wrap">
-          <SearchInput value={search} onChange={setSearch} placeholder="Search shifts…" />
-          <AddButton theme={THEMES.sky} onClick={() => openModal()} label="Add Shift" />
-        </div>
-      </div>
-
-      <Panel>
-        {loading ? (
-          <LoadingState theme={THEMES.sky} label="Loading shifts…" />
-        ) : filtered.length === 0 ? (
-          <EmptyState theme={THEMES.sky} emoji={items.length ? '🔍' : '⏰'}
-            title={items.length ? 'No matching shifts' : 'No shifts yet'}
-            hint={items.length
-              ? 'Try a different search term.'
-              : 'Add your duty shifts, e.g. Morning 08:00–13:00, Evening 13:00–17:00.'}
-            actionLabel={items.length ? undefined : 'Add Shift'}
-            onAction={items.length ? undefined : () => openModal()} />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs">
-              <thead className="border-b border-slate-100 bg-slate-50/60">
-                <tr>
-                  <Th dense className="w-12">#</Th>
-                  <Th dense>Name</Th>
-                  <Th dense>Code</Th>
-                  <Th dense>Timings</Th>
-                  <Th dense align="right">Duration</Th>
-                  <Th dense align="right">Late after</Th>
-                  <Th dense align="right">Half day</Th>
-                  <Th dense>Status</Th>
-                  <Th dense align="right" />
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((s, idx) => {
-                  const dur = duration(s.start_time, s.end_time);
-                  return (
-                    <Tr key={s.id} theme={THEMES.sky}>
-                      <td className="px-2.5 py-1.5">
-                        <span className={`w-8 h-8 rounded-xl flex items-center justify-center text-[11px] font-extrabold ${s.is_active ? 'bg-gradient-to-br from-sky-500 to-indigo-500 text-white shadow-md' : 'bg-slate-100 text-slate-400'}`}>
-                          {String(idx + 1).padStart(2, '0')}
-                        </span>
-                      </td>
-                      <td className="px-2.5 py-1.5">
-                        <div className="flex items-center gap-2">
-                          <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-sky-100 to-indigo-100 flex items-center justify-center text-sm shrink-0">⏰</span>
-                          <span className="font-bold text-slate-700 truncate">{s.name}</span>
-                        </div>
-                      </td>
-                      <td className="px-2.5 py-1.5"><Badge tone="indigo">{s.code || '—'}</Badge></td>
-                      <td className="px-2.5 py-1.5">
-                        {s.start_time && s.end_time ? (
-                          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-700">
-                            🕐 {s.start_time.slice(0, 5)} <span className="text-slate-300">→</span> {s.end_time.slice(0, 5)}
-                          </span>
-                        ) : <span className="text-xs text-slate-300">Flexible</span>}
-                      </td>
-                      <td className="px-2.5 py-1.5 text-right text-xs text-slate-500">{dur || '—'}</td>
-                      <td className="px-2.5 py-1.5 text-right">
-                        <Badge tone={s.late_after_minutes ? 'amber' : 'slate'}>{s.late_after_minutes ?? 0} min</Badge>
-                      </td>
-                      <td className="px-2.5 py-1.5 text-right">
-                        <Badge tone={s.half_day_minutes ? 'violet' : 'slate'}>{s.half_day_minutes ?? 0} min</Badge>
-                      </td>
-                      <td className="px-2.5 py-1.5"><StatusPill active={!!s.is_active} /></td>
-                      <td className="px-2.5 py-1.5">
-                        <RowActions onEdit={() => openModal(s)} onDelete={() => setDeleteTarget(s)} />
-                      </td>
-                    </Tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Panel>
+      <CuteDataTable
+        title="Shifts"
+        icon="⏰"
+        theme={THEMES.sky}
+        rows={items}
+        loading={loading}
+        columns={columns}
+        searchKeys={['name', 'code']}
+        addLabel="Add New"
+        onAdd={() => openModal()}
+        onEdit={(row: any) => openModal(row)}
+        onDelete={(row: any) => setDeleteTarget(row)}
+        emptyHint="Add your duty shifts, e.g. Morning 08:00–13:00, Evening 13:00–17:00."
+      />
 
       {modal && (
         <Modal theme={THEMES.sky} wide emoji={editing ? '✏️' : '⏰'}

@@ -95,6 +95,10 @@ class HostelDashboardViewSet(viewsets.ViewSet):
         year_id = request.query_params.get('academic_year')
         if not year_id:
             return Response({'detail': 'academic_year is required.'}, status=400)
+        try:
+            year_id = int(year_id)
+        except (TypeError, ValueError):
+            return Response({'detail': 'Invalid academic_year'}, status=400)
 
         # Scoped to the requested session. Without this a bed freed last year still
         # read as taken, because the query below walked every allocation ever made

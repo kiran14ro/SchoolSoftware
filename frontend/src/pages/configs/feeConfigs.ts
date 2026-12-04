@@ -8,6 +8,9 @@ const PAYMENT_MODES = [
   { label: 'Khalti', value: 'khalti' },
   { label: 'IME Pay', value: 'ime_pay' },
   { label: 'ConnectIPS', value: 'connect_ips' },
+  { label: 'FonePay', value: 'fonepay' },
+  { label: 'PrabhuPay', value: 'prabhu_pay' },
+  { label: 'QR Payment', value: 'qr' },
   { label: 'Other', value: 'other' },
 ];
 
@@ -17,7 +20,8 @@ export const feeCollectionConfig: PageConfig = {
   endpoint: '/payments/',
   fields: [
     { name: 'student', label: 'Student', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/students/', labelField: 'first_name', valueField: 'id' } },
-    { name: 'payment_date', label: 'Payment Date', type: 'nepali-date', required: true },
+    { name: 'date', adField: 'date', label: 'Payment Date', type: 'nepali-date', required: true },
+    { name: 'academic_year', label: 'Academic Year', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/students/academic-years/', labelField: 'name', valueField: 'id' } },
     { name: 'payment_mode', label: 'Payment Mode', type: 'dropdown', required: true, options: PAYMENT_MODES },
     { name: 'amount', label: 'Amount (Rs.)', type: 'number', required: true, min: 0, prefix: 'Rs.' },
     { name: 'transaction_id', label: 'Transaction ID', type: 'text', placeholder: 'e.g. TXN123456' },
@@ -28,8 +32,8 @@ export const feeCollectionConfig: PageConfig = {
     { key: 'student_name', label: 'Student' },
     { key: 'amount', label: 'Amount', type: 'currency', align: 'right' },
     { key: 'payment_mode', label: 'Mode', type: 'badge', badgeColors: { cash: 'bg-emerald-100 text-emerald-700', bank: 'bg-blue-100 text-blue-700', cheque: 'bg-amber-100 text-amber-700' } },
-    { key: 'payment_date', label: 'Date', type: 'date' },
-    { key: 'status', label: 'Status', type: 'badge', badgeColors: { completed: 'bg-green-100 text-green-700', pending: 'bg-amber-100 text-amber-700' } },
+    { key: 'date', label: 'Date', type: 'nepali-date' },
+    { key: 'status', label: 'Status', type: 'badge', badgeColors: { Active: 'bg-green-100 text-green-700', Reversed: 'bg-rose-100 text-rose-700' } },
   ],
   searchFields: ['payment_no', 'student_name'],
 };
@@ -40,7 +44,8 @@ export const quickCollectionConfig: PageConfig = {
   endpoint: '/payments/',
   fields: [
     { name: 'student', label: 'Student', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/students/', labelField: 'first_name', valueField: 'id' } },
-    { name: 'payment_date', label: 'Date', type: 'nepali-date', required: true },
+    { name: 'date', adField: 'date', label: 'Date', type: 'nepali-date', required: true },
+    { name: 'academic_year', label: 'Academic Year', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/students/academic-years/', labelField: 'name', valueField: 'id' } },
     { name: 'payment_mode', label: 'Mode', type: 'dropdown', required: true, options: PAYMENT_MODES },
     { name: 'amount', label: 'Amount', type: 'number', required: true, min: 0, prefix: 'Rs.' },
     { name: 'remarks', label: 'Note', type: 'text' },
@@ -50,7 +55,7 @@ export const quickCollectionConfig: PageConfig = {
     { key: 'student_name', label: 'Student' },
     { key: 'amount', label: 'Amount', type: 'currency', align: 'right' },
     { key: 'payment_mode', label: 'Mode' },
-    { key: 'payment_date', label: 'Date', type: 'date' },
+    { key: 'date', label: 'Date', type: 'nepali-date' },
   ],
 };
 
@@ -62,7 +67,7 @@ export const feeInvoiceConfig: PageConfig = {
     { name: 'student', label: 'Student', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/students/', labelField: 'first_name', valueField: 'id' } },
     { name: 'class_room', label: 'Class', type: 'search-dropdown', apiOptions: { endpoint: '/students/classrooms/', labelField: 'name', valueField: 'id' } },
     { name: 'academic_year', label: 'Academic Year', type: 'search-dropdown', apiOptions: { endpoint: '/students/academic-years/', labelField: 'name', valueField: 'id' } },
-    { name: 'due_date', label: 'Due Date', type: 'nepali-date' },
+    { name: 'due_date', label: 'Due Date', type: 'nepali-date', adField: 'due_date' },
   ],
   columns: [
     { key: 'invoice_number', label: 'Invoice #' },
@@ -84,7 +89,7 @@ export const feeReceiptConfig: PageConfig = {
   endpoint: '/payments/',
   fields: [
     { name: 'student', label: 'Student', type: 'search-dropdown', apiOptions: { endpoint: '/students/', labelField: 'first_name', valueField: 'id' } },
-    { name: 'payment_date', label: 'Date', type: 'nepali-date' },
+    { name: 'payment_date', label: 'Date', type: 'nepali-date', adField: 'payment_date' },
     { name: 'payment_mode', label: 'Payment Mode', type: 'dropdown', options: PAYMENT_MODES },
   ],
   columns: [
@@ -93,7 +98,7 @@ export const feeReceiptConfig: PageConfig = {
     { key: 'class_name', label: 'Class' },
     { key: 'amount', label: 'Amount', type: 'currency', align: 'right' },
     { key: 'payment_mode', label: 'Mode', type: 'badge', badgeColors: { cash: 'bg-emerald-100 text-emerald-700', bank: 'bg-blue-100 text-blue-700' } },
-    { key: 'payment_date', label: 'Date', type: 'date' },
+    { key: 'date', label: 'Date', type: 'nepali-date' },
   ],
 };
 
@@ -125,7 +130,8 @@ export const partialPaymentConfig: PageConfig = {
   endpoint: '/payments/',
   fields: [
     { name: 'student', label: 'Student', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/students/', labelField: 'first_name', valueField: 'id' } },
-    { name: 'payment_date', label: 'Date', type: 'nepali-date', required: true },
+    { name: 'date', adField: 'date', label: 'Date', type: 'nepali-date', required: true },
+    { name: 'academic_year', label: 'Academic Year', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/students/academic-years/', labelField: 'name', valueField: 'id' } },
     { name: 'payment_mode', label: 'Mode', type: 'dropdown', required: true, options: PAYMENT_MODES },
     { name: 'amount', label: 'Partial Amount', type: 'number', required: true, min: 0, prefix: 'Rs.' },
     { name: 'remarks', label: 'Remarks', type: 'text' },
@@ -135,7 +141,7 @@ export const partialPaymentConfig: PageConfig = {
     { key: 'student_name', label: 'Student' },
     { key: 'amount', label: 'Amount', type: 'currency', align: 'right' },
     { key: 'balance', label: 'Balance', type: 'currency', align: 'right' },
-    { key: 'payment_date', label: 'Date', type: 'date' },
+    { key: 'date', label: 'Date', type: 'nepali-date' },
   ],
 };
 
@@ -145,7 +151,8 @@ export const advancePaymentConfig: PageConfig = {
   endpoint: '/payments/',
   fields: [
     { name: 'student', label: 'Student', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/students/', labelField: 'first_name', valueField: 'id' } },
-    { name: 'payment_date', label: 'Date', type: 'nepali-date', required: true },
+    { name: 'date', adField: 'date', label: 'Date', type: 'nepali-date', required: true },
+    { name: 'academic_year', label: 'Academic Year', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/students/academic-years/', labelField: 'name', valueField: 'id' } },
     { name: 'payment_mode', label: 'Mode', type: 'dropdown', required: true, options: PAYMENT_MODES },
     { name: 'amount', label: 'Advance Amount', type: 'number', required: true, min: 0, prefix: 'Rs.' },
     { name: 'remarks', label: 'Remarks', type: 'text' },
@@ -154,7 +161,7 @@ export const advancePaymentConfig: PageConfig = {
     { key: 'payment_no', label: 'Receipt #' },
     { key: 'student_name', label: 'Student' },
     { key: 'amount', label: 'Amount', type: 'currency', align: 'right' },
-    { key: 'payment_date', label: 'Date', type: 'date' },
+    { key: 'date', label: 'Date', type: 'nepali-date' },
   ],
 };
 
@@ -164,7 +171,7 @@ export const refundConfig: PageConfig = {
   endpoint: '/payments/',
   fields: [
     { name: 'student', label: 'Student', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/students/', labelField: 'first_name', valueField: 'id' } },
-    { name: 'payment_date', label: 'Refund Date', type: 'nepali-date', required: true },
+    { name: 'payment_date', label: 'Refund Date', type: 'nepali-date', adField: 'payment_date', required: true },
     { name: 'amount', label: 'Refund Amount', type: 'number', required: true, min: 0, prefix: 'Rs.' },
     { name: 'reason', label: 'Reason', type: 'textarea', required: true },
   ],
@@ -172,7 +179,7 @@ export const refundConfig: PageConfig = {
     { key: 'student_name', label: 'Student' },
     { key: 'amount', label: 'Amount', type: 'currency', align: 'right' },
     { key: 'reason', label: 'Reason' },
-    { key: 'payment_date', label: 'Date', type: 'date' },
+    { key: 'date', label: 'Date', type: 'nepali-date' },
   ],
 };
 
@@ -181,19 +188,19 @@ export const discountConfig: PageConfig = {
   subtitle: 'Manage student fee discounts',
   endpoint: '/fees/discounts/',
   fields: [
-    { name: 'student', label: 'Student', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/students/', labelField: 'first_name', valueField: 'id' } },
-    { name: 'fee_head', label: 'Fee Head', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/fees/heads/', labelField: 'name', valueField: 'id' } },
-    { name: 'amount', label: 'Discount Amount', type: 'number', required: true, min: 0, prefix: 'Rs.' },
-    { name: 'percentage', label: 'Percentage (%)', type: 'number', min: 0, max: 100 },
-    { name: 'reason', label: 'Reason', type: 'text' },
-    { name: 'academic_year', label: 'Academic Year', type: 'search-dropdown', apiOptions: { endpoint: '/students/academic-years/', labelField: 'name', valueField: 'id' } },
+    { name: 'name', label: 'Name', type: 'text', required: true, placeholder: 'e.g. Merit scholarship' },
+    { name: 'discount_type', label: 'Type', type: 'dropdown', required: true, options: [
+      { label: 'Percentage', value: 'percentage' }, { label: 'Fixed Amount', value: 'fixed' },
+    ] },
+    { name: 'value', label: 'Value', type: 'number', required: true, min: 0, prefix: 'Rs.' },
+    { name: 'is_active', label: 'Active', type: 'checkbox', defaultValue: true },
+    { name: 'description', label: 'Description', type: 'textarea' },
   ],
   columns: [
-    { key: 'student_name', label: 'Student' },
-    { key: 'fee_head_name', label: 'Fee Head' },
-    { key: 'amount', label: 'Amount', type: 'currency', align: 'right' },
-    { key: 'percentage', label: 'Percentage', render: (v: number) => v ? `${v}%` : '-' },
-    { key: 'reason', label: 'Reason' },
+    { key: 'name', label: 'Name' },
+    { key: 'discount_type', label: 'Type', type: 'badge' },
+    { key: 'value', label: 'Value', type: 'currency', align: 'right' },
+    { key: 'is_active', label: 'Active', render: (v: boolean) => v ? 'Yes' : 'No' },
   ],
 };
 
@@ -202,18 +209,20 @@ export const fineConfig: PageConfig = {
   subtitle: 'Manage student fines and late fees',
   endpoint: '/fees/fines/',
   fields: [
-    { name: 'student', label: 'Student', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/students/', labelField: 'first_name', valueField: 'id' } },
-    { name: 'fee_head', label: 'Fee Head', type: 'search-dropdown', apiOptions: { endpoint: '/fees/heads/', labelField: 'name', valueField: 'id' } },
-    { name: 'amount', label: 'Fine Amount', type: 'number', required: true, min: 0, prefix: 'Rs.' },
-    { name: 'reason', label: 'Reason', type: 'text', required: true },
-    { name: 'fine_date', label: 'Fine Date', type: 'nepali-date' },
+    { name: 'name', label: 'Name', type: 'text', required: true, placeholder: 'e.g. Late fee' },
+    { name: 'fine_type', label: 'Type', type: 'dropdown', required: true, options: [
+      { label: 'Daily', value: 'daily' }, { label: 'Weekly', value: 'weekly' },
+      { label: 'Monthly', value: 'monthly' }, { label: 'Fixed', value: 'fixed' },
+    ] },
+    { name: 'amount', label: 'Amount', type: 'number', required: true, min: 0, prefix: 'Rs.' },
+    { name: 'is_active', label: 'Active', type: 'checkbox', defaultValue: true },
+    { name: 'description', label: 'Description', type: 'textarea' },
   ],
   columns: [
-    { key: 'student_name', label: 'Student' },
+    { key: 'name', label: 'Name' },
+    { key: 'fine_type', label: 'Type', type: 'badge' },
     { key: 'amount', label: 'Amount', type: 'currency', align: 'right' },
-    { key: 'reason', label: 'Reason' },
-    { key: 'fine_date', label: 'Date', type: 'date' },
-    { key: 'status', label: 'Status', type: 'badge', badgeColors: { pending: 'bg-amber-100 text-amber-700', paid: 'bg-green-100 text-green-700' } },
+    { key: 'is_active', label: 'Active', render: (v: boolean) => v ? 'Yes' : 'No' },
   ],
 };
 
@@ -244,7 +253,7 @@ export const studentLedgerConfig: PageConfig = {
     { name: 'academic_year', label: 'Academic Year', type: 'search-dropdown', apiOptions: { endpoint: '/students/academic-years/', labelField: 'name', valueField: 'id' } },
   ],
   columns: [
-    { key: 'date', label: 'Date', type: 'date' },
+    { key: 'date', label: 'Date', type: 'nepali-date' },
     { key: 'description', label: 'Description' },
     { key: 'debit', label: 'Debit', type: 'currency', align: 'right' },
     { key: 'credit', label: 'Credit', type: 'currency', align: 'right' },
@@ -257,7 +266,7 @@ export const dailyCollectionConfig: PageConfig = {
   subtitle: 'View daily fee collection summary',
   endpoint: '/payments/',
   fields: [
-    { name: 'date', label: 'Date', type: 'nepali-date' },
+    { name: 'date', label: 'Date', type: 'nepali-date', adField: 'date' },
   ],
   columns: [
     { key: 'payment_no', label: 'Receipt #' },
@@ -265,7 +274,7 @@ export const dailyCollectionConfig: PageConfig = {
     { key: 'class_name', label: 'Class' },
     { key: 'amount', label: 'Amount', type: 'currency', align: 'right' },
     { key: 'payment_mode', label: 'Mode' },
-    { key: 'payment_date', label: 'Date', type: 'date' },
+    { key: 'date', label: 'Date', type: 'nepali-date' },
   ],
 };
 
@@ -281,8 +290,8 @@ export const cancelReceiptConfig: PageConfig = {
     { key: 'payment_no', label: 'Receipt #' },
     { key: 'student_name', label: 'Student' },
     { key: 'amount', label: 'Amount', type: 'currency', align: 'right' },
-    { key: 'payment_date', label: 'Date', type: 'date' },
-    { key: 'status', label: 'Status', type: 'badge', badgeColors: { completed: 'bg-green-100 text-green-700', cancelled: 'bg-red-100 text-red-700' } },
+    { key: 'date', label: 'Date', type: 'nepali-date' },
+    { key: 'status', label: 'Status', type: 'badge', badgeColors: { Active: 'bg-green-100 text-green-700', Reversed: 'bg-rose-100 text-rose-700' } },
   ],
 };
 
@@ -292,13 +301,13 @@ export const reprintReceiptConfig: PageConfig = {
   endpoint: '/payments/',
   fields: [
     { name: 'student', label: 'Student', type: 'search-dropdown', apiOptions: { endpoint: '/students/', labelField: 'first_name', valueField: 'id' } },
-    { name: 'payment_date', label: 'Date', type: 'nepali-date' },
+    { name: 'payment_date', label: 'Date', type: 'nepali-date', adField: 'payment_date' },
   ],
   columns: [
     { key: 'payment_no', label: 'Receipt #' },
     { key: 'student_name', label: 'Student' },
     { key: 'amount', label: 'Amount', type: 'currency', align: 'right' },
-    { key: 'payment_date', label: 'Date', type: 'date' },
+    { key: 'date', label: 'Date', type: 'nepali-date' },
     { key: 'payment_mode', label: 'Mode' },
   ],
 };
@@ -393,8 +402,8 @@ export const scholarshipSetupConfig: PageConfig = {
     { name: 'type', label: 'Type', type: 'dropdown', required: true, options: [{ label: 'Full', value: 'full' }, { label: 'Partial', value: 'partial' }, { label: 'Merit', value: 'merit' }, { label: 'Need', value: 'need' }, { label: 'Sports', value: 'sports' }, { label: 'Other', value: 'other' }] },
     { name: 'amount', label: 'Amount', type: 'number', min: 0, prefix: 'Rs.' },
     { name: 'percentage', label: 'Percentage (%)', type: 'number', min: 0, max: 100 },
-    { name: 'start_date', label: 'Start Date', type: 'nepali-date' },
-    { name: 'end_date', label: 'End Date', type: 'nepali-date' },
+    { name: 'start_date', label: 'Start Date', type: 'nepali-date', adField: 'start_date' },
+    { name: 'end_date', label: 'End Date', type: 'nepali-date', adField: 'end_date' },
     { name: 'remarks', label: 'Remarks', type: 'textarea' },
   ],
   columns: [
@@ -402,7 +411,7 @@ export const scholarshipSetupConfig: PageConfig = {
     { key: 'type', label: 'Type', type: 'badge', badgeColors: { full: 'bg-blue-100 text-blue-700', partial: 'bg-indigo-100 text-indigo-700', merit: 'bg-green-100 text-green-700', need: 'bg-amber-100 text-amber-700', sports: 'bg-cyan-100 text-cyan-700' } },
     { key: 'amount', label: 'Amount', type: 'currency', align: 'right' },
     { key: 'percentage', label: '%', render: (v: number) => v ? `${v}%` : '-' },
-    { key: 'start_date', label: 'Start', type: 'date' },
+    { key: 'start_date', label: 'Start', type: 'nepali-date' },
     { key: 'is_active', label: 'Status', type: 'status' },
   ],
 };

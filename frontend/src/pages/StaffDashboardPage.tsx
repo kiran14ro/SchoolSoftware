@@ -78,7 +78,7 @@ const ExpiryPanel = ({ title, sub, rows, dateKey, emptyEmoji, emptyTitle, emptyH
       <EmptyState theme={theme} emoji={emptyEmoji} title={emptyTitle} hint={emptyHint} />
     ) : (
       <div className="overflow-x-auto">
-        <table className="w-full text-xs">
+        <table className="cute-table w-full text-xs"><caption className="cute-caption">📋 Staff Dashboard</caption>
           <thead className="border-b border-slate-100 bg-slate-50/60">
             <tr>
               <Th dense>Staff</Th>

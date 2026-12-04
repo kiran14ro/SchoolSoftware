@@ -213,7 +213,7 @@ GET /api/students/students/?ordering=-created_at
 - CRUD: `/api/transport/routes/`
 - CRUD: `/api/transport/stops/`
 - CRUD: `/api/transport/trips/`
-- CRUD: `/api/transport/allocations/`
+- CRUD: `/api/transport/transport-allocations/` (session-scoped; pass `academic_year` explicitly)
 - CRUD: `/api/transport/fuel-logs/`
 
 ### Hostel (6 endpoints)

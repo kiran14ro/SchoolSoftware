@@ -518,6 +518,7 @@ export interface DashboardData {
   today_collection?: number;
   monthly_collection?: number;
   due_amount?: number;
+  total_expenses?: number;
   today_birthdays?: { name: string; type: string; id: number }[];
   recent_payments: {
     payment_no: string;
@@ -529,6 +530,15 @@ export interface DashboardData {
   income_expense_data?: { month: string; income: number; expense: number }[];
   cash_balance?: number;
   bank_balance?: number;
+  invoice_status_counts?: Record<string, number>;
+  total_invoices?: number;
+  gender_counts?: { male: number; female: number; other: number };
+  class_breakdown?: { name: string; total: number; male: number; female: number }[];
+  expense_categories?: { name: string; amount: number; count: number }[];
+  payment_modes?: { name: string; amount: number; count: number }[];
+  recent_expenses?: { id: number; title: string; amount: number; date: string; category: string; payment_mode: string }[];
+  payroll_summary?: { paid_count: number; paid_net: number; this_month_count: number; this_month_net: number; monthly_liability: number };
+  top_due_students?: { student: string; admission: string; class: string; due: number; status: string }[];
 }
 
 export interface PaginatedResponse<T> {
@@ -2391,11 +2401,18 @@ export interface TrialBalance {
 }
 
 export interface IncomeStatement {
+  income: { code: string; name: string; total: string }[];
+  expenses: { code: string; name: string; total: string }[];
   total_income: string; total_expense: string; gross_profit: string; net_profit: string; status: string;
 }
 
 export interface BalanceSheet {
+  assets: { code: string; name: string; amount: string }[];
+  liabilities: { code: string; name: string; amount: string }[];
+  equity: { code: string; name: string; amount: string }[];
+  current_profit: string;
   total_assets: string; total_liabilities: string; total_equity: string; total_liabilities_equity: string;
+  status: string;
 }
 
 // ===== NEW: PORTAL =====

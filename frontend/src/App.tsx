@@ -4,6 +4,7 @@ import { Suspense } from 'react';
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { AcademicYearProvider } from './context/AcademicYearContext';
+import { SchoolProvider } from './context/SchoolContext';
 import Layout from './components/Layout';
 import LoginPage from './pages/LoginPage';
 import AutoLoginPage from './pages/AutoLoginPage';
@@ -12,6 +13,9 @@ import GlobalTableSort from './components/GlobalTableSort';
 const LazyStudentDashboard = React.lazy(() => import('./pages/StudentDashboard'));
 const LazyParentDashboard = React.lazy(() => import('./pages/ParentDashboard'));
 const LazyAccountantDashboard = React.lazy(() => import('./pages/AccountantDashboard'));
+const LazyTeacherDashboard = React.lazy(() => import('./pages/TeacherDashboard'));
+const LazyStaffDashboard = React.lazy(() => import('./pages/StaffDashboard'));
+const LazyReceptionistDashboard = React.lazy(() => import('./pages/ReceptionistDashboard'));
 const LazyDashboardPage = React.lazy(() => import('./pages/DashboardPage'));
 const LazyStudentsPage = React.lazy(() => import('./pages/StudentsPage'));
 const LazyStudentFormPage = React.lazy(() => import('./pages/StudentFormPage'));
@@ -94,6 +98,16 @@ const LazyAttendancePage = React.lazy(() => import('./pages/AttendancePage'));
 const LazyExaminationPage = React.lazy(() => import('./pages/ExaminationPage'));
 const LazyCASPage = React.lazy(() => import('./pages/CASPage'));
 const LazySubPage = React.lazy(() => import('./pages/SubPage'));
+const LazyExpenseReportPage = React.lazy(() => import('./pages/ExpenseReportPage'));
+const LazyBalanceSheetPage = React.lazy(() => import('./pages/BalanceSheetPage'));
+const LazyBankBookPage = React.lazy(() => import('./pages/BankBookPage'));
+const LazyLedgerReportPage = React.lazy(() => import('./pages/LedgerReportPage'));
+const LazyStudentLedgerPage = React.lazy(() => import('./pages/StudentLedgerPage'));
+const LazyOutstandingDuePage = React.lazy(() => import('./pages/OutstandingDuePage'));
+const LazyFineReportPage = React.lazy(() => import('./pages/FineReportPage'));
+const LazyAuditReportPage = React.lazy(() => import('./pages/AuditReportPage'));
+const LazyFeeHeadReportPage = React.lazy(() => import('./pages/FeeHeadReportPage'));
+const LazySalaryReportPage = React.lazy(() => import('./pages/SalaryReportPage'));
 const LazyPromotionWizardPage = React.lazy(() => import('./pages/PromotionWizardPage'));
 const LazyAIChatPage = React.lazy(() => import('./pages/AIChatPage'));
 const LazyAISettingsPage = React.lazy(() => import('./pages/AISettingsPage'));
@@ -105,10 +119,17 @@ const LazyStudentFacilitiesSetupPage = React.lazy(() => import('./pages/StudentF
 
 function DashboardRouter() {
   const { user } = useAuth();
-  if (user?.role === 'ACCOUNTANT') return <LazyAccountantDashboard />;
-  if (user?.role === 'STUDENT') return <LazyStudentDashboard />;
-  if (user?.role === 'PARENT') return <LazyParentDashboard />;
-  return <LazyDashboardPage />;
+  // Every role lands on a page built for that role - never the admin dashboard.
+  switch (user?.role) {
+    case 'ACCOUNTANT': return <LazyAccountantDashboard />;
+    case 'TEACHER': return <LazyTeacherDashboard />;
+    case 'STUDENT': return <LazyStudentDashboard />;
+    case 'PARENT': return <LazyParentDashboard />;
+    case 'STAFF': return <LazyStaffDashboard />;
+    case 'LIBRARIAN': return <LazyLibraryDashboard />;
+    case 'RECEPTIONIST': return <LazyReceptionistDashboard />;
+    default: return <LazyDashboardPage />;
+  }
 }
 
 function ProtectedRoute({ children, roles }: { children: React.ReactNode; roles?: string[] }) {
@@ -116,7 +137,16 @@ function ProtectedRoute({ children, roles }: { children: React.ReactNode; roles?
   if (loading) return <div className="flex items-center justify-center h-screen"><div className="animate-spin h-8 w-8 border-4 border-blue-500 border-t-transparent rounded-full"></div></div>;
   if (!user) return <Navigate to="/login" />;
   if (roles && !roles.includes(user.role)) {
-    const fallbacks: Record<string, string> = { ADMIN: '/', ACCOUNTANT: '/', STUDENT: '/student-dashboard', PARENT: '/parent-dashboard' };
+    const fallbacks: Record<string, string> = {
+      ADMIN: '/',
+      ACCOUNTANT: '/accountant-dashboard',
+      TEACHER: '/teacher-dashboard',
+      STUDENT: '/student-dashboard',
+      PARENT: '/parent-dashboard',
+      STAFF: '/staff-dashboard',
+      LIBRARIAN: '/library/dashboard',
+      RECEPTIONIST: '/receptionist-dashboard',
+    };
     return <Navigate to={fallbacks[user.role] || '/' } />;
   }
   return <Layout>{children}</Layout>;
@@ -133,11 +163,14 @@ function AppRoutes() {
       <Route path="/student-dashboard" element={<ProtectedRoute roles={['STUDENT']}><LazyStudentDashboard /></ProtectedRoute>} />
       <Route path="/parent-dashboard" element={<ProtectedRoute roles={['PARENT']}><LazyParentDashboard /></ProtectedRoute>} />
       <Route path="/accountant-dashboard" element={<ProtectedRoute roles={['ACCOUNTANT']}><LazyAccountantDashboard /></ProtectedRoute>} />
-      <Route path="/students" element={<ProtectedRoute roles={['ADMIN', 'ACCOUNTANT', 'TEACHER']}><LazyStudentsPage /></ProtectedRoute>} />
-      <Route path="/students/add" element={<ProtectedRoute roles={['ADMIN', 'ACCOUNTANT', 'TEACHER']}><LazyStudentFormPage /></ProtectedRoute>} />
+      <Route path="/teacher-dashboard" element={<ProtectedRoute roles={['TEACHER']}><LazyTeacherDashboard /></ProtectedRoute>} />
+      <Route path="/staff-dashboard" element={<ProtectedRoute roles={['STAFF']}><LazyStaffDashboard /></ProtectedRoute>} />
+      <Route path="/receptionist-dashboard" element={<ProtectedRoute roles={['RECEPTIONIST']}><LazyReceptionistDashboard /></ProtectedRoute>} />
+      <Route path="/students" element={<ProtectedRoute roles={['ADMIN', 'ACCOUNTANT', 'TEACHER', 'RECEPTIONIST']}><LazyStudentsPage /></ProtectedRoute>} />
+      <Route path="/students/add" element={<ProtectedRoute roles={['ADMIN', 'ACCOUNTANT', 'TEACHER', 'RECEPTIONIST']}><LazyStudentFormPage /></ProtectedRoute>} />
       <Route path="/students/:id/edit" element={<ProtectedRoute roles={['ADMIN', 'ACCOUNTANT', 'TEACHER']}><LazyStudentFormPage /></ProtectedRoute>} />
       <Route path="/promotion-wizard" element={<ProtectedRoute roles={['ADMIN', 'ACCOUNTANT']}><LazyPromotionWizardPage /></ProtectedRoute>} />
-      <Route path="/students/:id/profile" element={<ProtectedRoute roles={['ADMIN', 'ACCOUNTANT', 'TEACHER', 'PARENT']}><LazyStudentProfilePage /></ProtectedRoute>} />
+      <Route path="/students/:id/profile" element={<ProtectedRoute roles={['ADMIN', 'ACCOUNTANT', 'TEACHER', 'PARENT', 'RECEPTIONIST']}><LazyStudentProfilePage /></ProtectedRoute>} />
       <Route path="/school-setup" element={<ProtectedRoute roles={['ADMIN', 'ACCOUNTANT']}><LazySchoolSetupPage /></ProtectedRoute>} />
       <Route path="/signatures" element={<ProtectedRoute roles={['ADMIN', 'ACCOUNTANT']}><LazySignatureSetupPage /></ProtectedRoute>} />
       <Route path="/setup" element={<ProtectedRoute roles={['ADMIN', 'ACCOUNTANT']}><LazySetupPage /></ProtectedRoute>} />
@@ -226,6 +259,16 @@ function AppRoutes() {
           makes /hostel/fee-setup and /transport/allocations reachable at all. */}
       <Route path="/transport/*" element={<ProtectedRoute roles={['ADMIN', 'ACCOUNTANT']}><LazySubPage /></ProtectedRoute>} />
       <Route path="/hostel/*" element={<ProtectedRoute roles={['ADMIN', 'ACCOUNTANT']}><LazySubPage /></ProtectedRoute>} />
+      <Route path="/reports/expense-report" element={<ProtectedRoute roles={['ADMIN', 'ACCOUNTANT']}><LazyExpenseReportPage /></ProtectedRoute>} />
+      <Route path="/reports/balance-sheet" element={<ProtectedRoute roles={['ADMIN', 'ACCOUNTANT']}><LazyBalanceSheetPage /></ProtectedRoute>} />
+      <Route path="/reports/bank-book" element={<ProtectedRoute roles={['ADMIN', 'ACCOUNTANT']}><LazyBankBookPage /></ProtectedRoute>} />
+      <Route path="/reports/ledger-report" element={<ProtectedRoute roles={['ADMIN', 'ACCOUNTANT']}><LazyLedgerReportPage /></ProtectedRoute>} />
+      <Route path="/reports/student-ledger" element={<ProtectedRoute roles={['ADMIN', 'ACCOUNTANT']}><LazyStudentLedgerPage /></ProtectedRoute>} />
+      <Route path="/reports/fee-head-report" element={<ProtectedRoute roles={['ADMIN', 'ACCOUNTANT']}><LazyFeeHeadReportPage /></ProtectedRoute>} />
+      <Route path="/reports/salary-report" element={<ProtectedRoute roles={['ADMIN', 'ACCOUNTANT']}><LazySalaryReportPage /></ProtectedRoute>} />
+      <Route path="/reports/outstanding-due" element={<ProtectedRoute roles={['ADMIN', 'ACCOUNTANT']}><LazyOutstandingDuePage /></ProtectedRoute>} />
+      <Route path="/reports/fine-report" element={<ProtectedRoute roles={['ADMIN', 'ACCOUNTANT']}><LazyFineReportPage /></ProtectedRoute>} />
+      <Route path="/reports/audit-report" element={<ProtectedRoute roles={['ADMIN', 'ACCOUNTANT']}><LazyAuditReportPage /></ProtectedRoute>} />
       <Route path="/reports/*" element={<ProtectedRoute roles={['ADMIN', 'ACCOUNTANT']}><LazySubPage /></ProtectedRoute>} />
       <Route path="/system/*" element={<ProtectedRoute roles={['ADMIN', 'ACCOUNTANT']}><LazySubPage /></ProtectedRoute>} />
       <Route path="/ai-chat" element={<ProtectedRoute roles={['ADMIN', 'ACCOUNTANT', 'TEACHER', 'STAFF', 'STUDENT', 'PARENT', 'LIBRARIAN', 'RECEPTIONIST']}><LazyAIChatPage /></ProtectedRoute>} />
@@ -261,15 +304,17 @@ function NotFound() {
 function App() {
   return (
     <AuthProvider>
-      <AcademicYearProvider>
-        <BrowserRouter>
-          <Suspense fallback={<div className="flex items-center justify-center h-screen"><div className="animate-spin h-8 w-8 border-4 border-blue-500 border-t-transparent rounded-full"></div></div>}>
-            <AppRoutes />
-          </Suspense>
-          <Toaster position="top-right" />
-          <GlobalTableSort />
-        </BrowserRouter>
-      </AcademicYearProvider>
+      <SchoolProvider>
+        <AcademicYearProvider>
+          <BrowserRouter>
+            <Suspense fallback={<div className="flex items-center justify-center h-screen"><div className="animate-spin h-8 w-8 border-4 border-blue-500 border-t-transparent rounded-full"></div></div>}>
+              <AppRoutes />
+            </Suspense>
+            <Toaster position="top-right" />
+            <GlobalTableSort />
+          </BrowserRouter>
+        </AcademicYearProvider>
+      </SchoolProvider>
     </AuthProvider>
   );
 }

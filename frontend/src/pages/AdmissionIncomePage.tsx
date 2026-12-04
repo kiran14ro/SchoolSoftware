@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useActiveAcademicYear } from '../context/AcademicYearContext';
 import {
   THEMES, PageHeader, StatCard, Panel, SectionTitle, Th, Tr,
   LoadingState, EmptyState, NoticeBar, SearchInput, Badge, Money, themeInputCls,
@@ -19,14 +20,19 @@ const PAGE_SIZE = 25;
  * figure is the amount actually collected for admissions and nothing else.
  */
 export default function AdmissionIncomePage() {
+  const { currentYear } = useActiveAcademicYear();
   const [loading, setLoading] = useState(true);
   const [rows, setRows] = useState<any[]>([]);
   const [years, setYears] = useState<any[]>([]);
-  const [session, setSession] = useState('');
+  const [session, setSession] = useState(currentYear?.id ? String(currentYear.id) : '');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
 
   useEffect(() => { load(); }, []);
+
+  useEffect(() => {
+    if (currentYear?.id) setSession(prev => (prev ? prev : String(currentYear.id)));
+  }, [currentYear?.id]);
 
   const load = async () => {
     setLoading(true);
@@ -158,7 +164,7 @@ export default function AdmissionIncomePage() {
         ) : (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full text-xs">
+              <table className="cute-table w-full text-xs"><caption className="cute-caption">📋 Admission Income</caption>
                 <thead className="border-b border-slate-100 bg-slate-50/60">
                   <tr>
                     <Th className="w-10 px-2">#</Th>

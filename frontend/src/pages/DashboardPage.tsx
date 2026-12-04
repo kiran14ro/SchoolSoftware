@@ -1,610 +1,412 @@
 import { useEffect, useState, useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { dashboardApi, payments, expenses, invoices, students, schoolSetup } from '../api';
+import { dashboardApi, schoolSetup } from '../api';
 import { useActiveAcademicYear } from '../context/AcademicYearContext';
-import type { DashboardData, Payment, Expense, Invoice, QuickAction } from '../types';
+import { useAuth } from '../context/AuthContext';
+import type { DashboardData, QuickAction } from '../types';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
-  PieChart, Pie, Cell, Legend, LineChart, Line,
+  PieChart, Pie, Cell, Legend, AreaChart, Area,
 } from 'recharts';
 import {
-  THEMES, PageHeader, StatCard, Panel, SectionTitle, Th, Tr, Badge,
-  LoadingState, EmptyState, inputCls, Field, Modal, GroupLabel,
+  THEMES, Panel, SectionTitle, Th, Tr, Badge,
+  LoadingState, EmptyState, Field, Modal, GroupLabel, NoticeBar,
 } from '../components/CuteUI';
+import { DashSection, DashStat } from '../components/DashUI';
 
-const COLORS = ['#075985', '#0284C7', '#14B8A6', '#10b981', '#8b5cf6', '#ec4899', '#ef4444'];
+const COLORS = ['#38bdf8', '#34d399', '#a78bfa', '#fbbf24', '#fb7185', '#2dd4bf', '#818cf8', '#f472b6'];
+const inputCls = 'w-full px-3 py-2.5 border border-sky-100 rounded-2xl text-sm bg-white/90 focus:outline-none focus:ring-2 focus:ring-sky-200 focus:border-sky-300';
+const npr = (v: any) => `NPR ${Math.round(Number(v || 0)).toLocaleString()}`;
+const TD = 'px-3 py-2.5';
+const statValue = (node: ReactNode) => node as unknown as string;
 
-const AnimatedNumber = ({ value, prefix = '', suffix = '' }: { value: number; prefix?: string; suffix?: string }) => {
+const AnimatedNumber = ({ value, prefix = '' }: { value: number; prefix?: string }) => {
   const [display, setDisplay] = useState(0);
   useEffect(() => {
     let start = 0;
-    const duration = 800;
-    const step = (timestamp: number) => {
-      if (!start) start = timestamp;
-      const progress = Math.min((timestamp - start) / duration, 1);
-      setDisplay(Math.floor(progress * value));
-      if (progress < 1) requestAnimationFrame(step);
+    const target = Number(value) || 0;
+    const duration = 700;
+    const step = (ts: number) => {
+      if (!start) start = ts;
+      const p = Math.min((ts - start) / duration, 1);
+      setDisplay(Math.floor(p * target));
+      if (p < 1) requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
   }, [value]);
-  return <>{prefix}{display.toLocaleString()}{suffix}</>;
+  return <>{prefix}{display.toLocaleString()}</>;
 };
 
-const statValue = (node: ReactNode) => node as unknown as string;
+function MiniBar({ value, max, color = 'from-sky-400 to-indigo-400' }: { value: number; max: number; color?: string }) {
+  const w = max > 0 ? Math.min(100, (value / max) * 100) : 0;
+  return <div className="w-full bg-white/70 rounded-full h-2.5 shadow-inner"><div className={`bg-gradient-to-r ${color} h-2.5 rounded-full transition-all duration-700`} style={{ width: `${w}%` }} /></div>;
+}
 
-const TD = 'px-3 py-2.5';
+function DashPanel({ children, className = '' }: { children: ReactNode; className?: string }) {
+  return <div className={`relative overflow-hidden rounded-3xl border border-white/70 bg-white/80 backdrop-blur-sm shadow-[0_8px_30px_rgba(56,189,248,0.08)] ${className}`}>{children}</div>;
+}
 
 export default function DashboardPage() {
+  const { user } = useAuth();
   const { currentYear } = useActiveAcademicYear();
   const [dashboard, setDashboard] = useState<DashboardData | null>(null);
-  const [paymentList, setPaymentList] = useState<Payment[]>([]);
-  const [expenseList, setExpenseList] = useState<Expense[]>([]);
-  const [invoiceList, setInvoiceList] = useState<Invoice[]>([]);
-  const [studentList, setStudentList] = useState<any[]>([]);
-  const [studentCount, setStudentCount] = useState(0);
-  const [studentLoading, setStudentLoading] = useState(false);
   const [quickActions, setQuickActions] = useState<QuickAction[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showManageModal, setShowManageModal] = useState(false);
   const [editingAction, setEditingAction] = useState<QuickAction | null>(null);
-  const [actionForm, setActionForm] = useState({ label: '', icon: '⭐', route: '', color: 'bg-gradient-to-r from-[#0284C7] to-[#14B8A6]', order: 0, is_active: true });
+  const [actionForm, setActionForm] = useState({ label: '', icon: '⭐', route: '', color: 'bg-gradient-to-r from-sky-400 to-indigo-400', order: 0, is_active: true });
 
   useEffect(() => {
-    const yearParams = currentYear ? { academic_year: currentYear.id } : {};
-    Promise.allSettled([
-      dashboardApi.get(),
-      // Only the rows the widgets actually render. Every total/sum on this page
-      // comes from the aggregate endpoint above - fetching whole tables here to
-      // `reduce()` them in the browser was what made the dashboard crawl.
-      payments.list({ page_size: 60, ordering: '-date', ...yearParams })
-        .then(r => setPaymentList(r.data.results || r.data || [])),
-      expenses.list({ page_size: 60, ordering: '-date', ...yearParams })
-        .then(r => setExpenseList(r.data.results || r.data || [])),
-      invoices.list({ page_size: 50, ordering: '-balance', ...yearParams })
-        .then(r => setInvoiceList(r.data.results || r.data || [])),
-      schoolSetup.quickActions.list().then(r => setQuickActions((r.data.results || r.data || []).filter((a: QuickAction) => a.is_active))),
-    ]).then((results) => {
-      const dashResult = results[0];
-      if (dashResult.status === 'fulfilled') setDashboard(dashResult.value.data);
-      if (dashResult.status === 'rejected') setError(dashResult.reason?.message || 'Failed to load dashboard');
+    setLoading(true);
+    Promise.allSettled([dashboardApi.get(), schoolSetup.quickActions.list()]).then(([dRes, qRes]) => {
+      if (dRes.status === 'fulfilled') setDashboard(dRes.value.data);
+      else setError((dRes.reason as any)?.message || 'Failed to load dashboard');
+      if (qRes.status === 'fulfilled') {
+        const rows = (qRes.value.data.results || qRes.value.data || []) as QuickAction[];
+        setQuickActions(rows.filter(a => a.is_active));
+      }
       setLoading(false);
     });
   }, [currentYear?.id]);
 
-  useEffect(() => {
-    const yearParams = currentYear ? { academic_year: currentYear.id } : {};
-    setStudentLoading(true);
-    students.list({ page_size: 200, ...yearParams })
-      .then(r => { setStudentList(r.data.results || []); setStudentCount(r.data.count || 0); })
-      .catch(() => { setStudentList([]); setStudentCount(0); })
-      .finally(() => setStudentLoading(false));
-  }, [currentYear?.id]);
+  const d = dashboard;
+  const totalStudents = Number(d?.total_students || 0);
+  const totalTeachers = Number(d?.total_teachers || 0);
+  const totalEmployees = Number(d?.total_employees || 0);
+  const todayCollection = Number(d?.today_collection || 0);
+  const monthlyCollection = Number(d?.monthly_collection || 0);
+  const dueAmount = Number(d?.due_amount || 0);
+  const totalExpenses = Number(d?.total_expenses || 0);
+  const netIncome = monthlyCollection - totalExpenses;
+  const cashBalance = Number(d?.cash_balance || 0);
+  const bankBalance = Number(d?.bank_balance || 0);
+  const attendance = d?.today_attendance || { present: 0, total: 0, percentage: 0 };
+  const birthdays = d?.today_birthdays || [];
+  const recentPayments = d?.recent_payments || [];
+  const recentExpenses = d?.recent_expenses || [];
+  const expenseCategories = d?.expense_categories || [];
+  const paymentModes = d?.payment_modes || [];
+  const classBreakdown = d?.class_breakdown || [];
+  const gender = d?.gender_counts || { male: 0, female: 0, other: 0 };
+  const invCounts = d?.invoice_status_counts || {};
+  const payroll = d?.payroll_summary || { paid_count: 0, paid_net: 0, this_month_count: 0, this_month_net: 0, monthly_liability: 0 };
+  const topDue = d?.top_due_students || [];
+  const incomeExpenseData = useMemo(() => (d?.income_expense_data || []).map((r: any) => ({ ...r, month: String(r.month).slice(0, 3) })), [d]);
+  const maxExp = Math.max(1, ...expenseCategories.map((c: any) => Number(c.amount || 0)));
+  const now = new Date();
+  const greeting = now.getHours() < 12 ? 'Good Morning' : now.getHours() < 17 ? 'Good Afternoon' : 'Good Evening';
+  const dateLabel = now.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
 
-  // Headline numbers come from the server-side aggregate endpoint so they stay
-  // correct no matter how many rows exist. The fetched lists only back the
-  // small tables and charts below.
-  const totalStudents = dashboard?.total_students ?? studentCount;
-  const totalFeeCollected = Number(dashboard?.monthly_collection ?? 0);
-  const pendingFees = Number(dashboard?.due_amount ?? 0);
-  const totalExpenses = Number((dashboard as any)?.total_expenses ?? 0);
-  const netIncome = totalFeeCollected - totalExpenses;
+  if (loading) return <div className="max-w-6xl mx-auto"><Panel><LoadingState theme={THEMES.sky} label="Sprinkling dashboard magic…" /></Panel></div>;
+  if (error || !d) return <div className="max-w-6xl mx-auto"><Panel><EmptyState theme={THEMES.sky} emoji="😢" title="Dashboard couldn't wake up" hint={error || 'No data'} actionLabel="Try Again" onAction={() => window.location.reload()} /></Panel></div>;
 
-  const incomeExpenseData = useMemo(() => {
-    const months = ['Baisakh','Jestha','Ashadh','Shrawan','Bhadra','Ashwin','Kartik','Mangsir','Poush','Magh','Falgun','Chaitra'];
-    const rows = (dashboard as any)?.income_expense_data as { month: any; income: number; expense: number }[] | undefined;
-    if (Array.isArray(rows) && rows.length) {
-      return months.map((m, i) => ({
-        month: m,
-        income: Number(rows[i]?.income ?? 0),
-        expense: Number(rows[i]?.expense ?? 0),
-      }));
-    }
-    const today = new Date();
-    const year = today.getFullYear();
-    return months.map((m, i) => ({
-      month: m,
-      income: paymentList
-        .filter(p => new Date(p.date).getFullYear() === year && new Date(p.date).getMonth() === i)
-        .reduce((s, p) => s + Number(p.amount || 0), 0),
-      expense: expenseList
-        .filter(e => new Date(e.date).getFullYear() === year && new Date(e.date).getMonth() === i)
-        .reduce((s, e) => s + Number(e.amount || 0), 0),
-    }));
-  }, [dashboard, paymentList, expenseList]);
+  const invoicePie = [
+    { name: 'Paid', value: Number(invCounts.paid || 0) },
+    { name: 'Partial', value: Number(invCounts.partial || 0) },
+    { name: 'Unpaid', value: Number(invCounts.unpaid || 0) },
+  ].filter(x => x.value > 0);
 
-  const dailyTrend = useMemo(() => {
-    const days: { date: string; collection: number; expense: number }[] = [];
-    const today = new Date();
-    for (let i = 6; i >= 0; i--) {
-      const d = new Date(today);
-      d.setDate(d.getDate() - i);
-      const ds = d.toISOString().split('T')[0];
-      const dayCollection = paymentList
-        .filter(p => p.date === ds)
-        .reduce((s, p) => s + Number(p.amount || 0), 0);
-      const dayExpense = expenseList
-        .filter(e => e.date === ds)
-        .reduce((s, e) => s + Number(e.amount || 0), 0);
-      days.push({ date: ds, collection: dayCollection, expense: dayExpense });
-    }
-    return days;
-  }, [paymentList, expenseList]);
+  const moneyStats = [
+    { emoji: '🪙', label: "Today's Collection", value: <AnimatedNumber value={todayCollection} prefix="NPR " />, hint: 'Collected today', gradient: 'from-emerald-50 to-teal-100', ring: 'border-emerald-100' },
+    { emoji: '🌈', label: 'Monthly Collection', value: <AnimatedNumber value={monthlyCollection} prefix="NPR " />, hint: 'This session month', gradient: 'from-sky-50 to-cyan-100', ring: 'border-sky-100' },
+    { emoji: '🎈', label: 'Outstanding Dues', value: <AnimatedNumber value={dueAmount} prefix="NPR " />, hint: 'Needs gentle reminder', gradient: 'from-amber-50 to-orange-100', ring: 'border-amber-100' },
+    { emoji: '🍰', label: 'Total Expenses', value: <AnimatedNumber value={totalExpenses} prefix="NPR " />, hint: 'Spent so far', gradient: 'from-rose-50 to-pink-100', ring: 'border-rose-100' },
+    { emoji: netIncome >= 0 ? '✨' : '🌧️', label: 'Net Income', value: <AnimatedNumber value={Math.abs(netIncome)} prefix={netIncome < 0 ? '-NPR ' : 'NPR '} />, hint: netIncome >= 0 ? 'Yay, surplus!' : 'Spending more', gradient: netIncome >= 0 ? 'from-indigo-50 to-violet-100' : 'from-red-50 to-rose-100', ring: netIncome >= 0 ? 'border-indigo-100' : 'border-red-100' },
+    { emoji: '🐷', label: 'Cash Balance', value: <AnimatedNumber value={cashBalance} prefix="NPR " />, hint: 'Pocket cash', gradient: 'from-teal-50 to-emerald-100', ring: 'border-teal-100' },
+    { emoji: '🏦', label: 'Bank Balance', value: <AnimatedNumber value={bankBalance} prefix="NPR " />, hint: 'In bank accounts', gradient: 'from-cyan-50 to-sky-100', ring: 'border-cyan-100' },
+  ];
 
-  const paymentModeData = useMemo(() => {
-    const modes: Record<string, number> = {};
-    for (const p of paymentList) {
-      const m = p.payment_mode || 'Cash';
-      modes[m] = (modes[m] || 0) + Number(p.amount || 0);
-    }
-    return Object.entries(modes).map(([name, value]) => ({ name, value }));
-  }, [paymentList]);
-
-  const recentTransactions = useMemo(() => {
-    const txns: any[] = [];
-    for (const p of paymentList.slice(0, 10)) {
-      txns.push({ id: p.payment_no, date: p.date, amount: Number(p.amount || 0), type: 'income', mode: p.payment_mode, desc: `Fee payment - ${p.student_name}` });
-    }
-    for (const e of expenseList.slice(0, 10)) {
-      txns.push({ id: e.id, date: e.date, amount: Number(e.amount || 0), type: 'expense', mode: e.payment_mode, desc: e.title });
-    }
-    return txns.sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 15);
-  }, [paymentList, expenseList]);
-
-  const pendingFeeStudents = useMemo(() => {
-    return invoiceList
-      .filter(i => i.status !== 'paid')
-      .map(i => ({
-        student: i.student_name,
-        admission: i.student_admission,
-        class: i.class_name,
-        total: Number(i.total_amount || 0),
-        paid: Number(i.amount_paid || 0),
-        due: Number(i.balance) || 0,
-        status: i.status,
-        dueDate: i.due_date,
-      }))
-      .sort((a, b) => b.due - a.due)
-      .slice(0, 8);
-  }, [invoiceList]);
-
-  if (loading) return (
-    <div className="max-w-3xl mx-auto">
-      <Panel><LoadingState theme={THEMES.sky} label="Loading dashboard…" /></Panel>
-    </div>
-  );
-
-  if (error || !dashboard) return (
-    <div className="max-w-3xl mx-auto">
-      <Panel>
-        <EmptyState theme={THEMES.sky} emoji="😢" title="Failed to load dashboard"
-          hint={error || 'No data available'}
-          actionLabel="Retry" onAction={() => window.location.reload()} />
-      </Panel>
-    </div>
-  );
+  const schoolStats = [
+    { emoji: '🧸', label: 'Active Students', value: <AnimatedNumber value={totalStudents} />, hint: `${totalTeachers} teachers`, gradient: 'from-violet-50 to-fuchsia-100', ring: 'border-violet-100' },
+    { emoji: '🧑‍🏫', label: 'Teachers', value: String(totalTeachers), gradient: 'from-sky-50 to-blue-100', ring: 'border-sky-100' },
+    { emoji: '👩‍💼', label: 'Employees', value: String(totalEmployees), gradient: 'from-indigo-50 to-violet-100', ring: 'border-indigo-100' },
+    { emoji: '🧾', label: 'Invoices', value: String(d.total_invoices || 0), hint: `${invCounts.paid||0} paid`, gradient: 'from-fuchsia-50 to-pink-100', ring: 'border-fuchsia-100' },
+    { emoji: '✅', label: 'Paid/Partial', value: String((invCounts.paid||0)+(invCounts.partial||0)), hint: `${invCounts.partial||0} partial`, gradient: 'from-emerald-50 to-green-100', ring: 'border-emerald-100' },
+    { emoji: '📮', label: 'Unpaid', value: String(invCounts.unpaid||0), hint: 'Follow up needed', gradient: 'from-rose-50 to-red-100', ring: 'border-rose-100' },
+    { emoji: '📅', label: 'Attendance Today', value: `${Number(attendance.percentage||0).toFixed(0)}%`, hint: `${attendance.present}/${attendance.total} present`, gradient: Number(attendance.percentage)>=75?'from-emerald-50 to-teal-100':'from-amber-50 to-yellow-100', ring: Number(attendance.percentage)>=75?'border-emerald-100':'border-amber-100' },
+  ];
 
   return (
-    <div className="animate-fadeIn space-y-3.5 max-w-7xl mx-auto">
-      <PageHeader theme={THEMES.sky} dense emoji="🏫" title="Dashboard Overview" decor={['☁️', '✨', '💫']}
-        subtitle="Little Angel School — Complete financial overview 💙"
-        badge={{ emoji: '🎒', value: studentLoading ? '—' : totalStudents, label: 'Students' }} />
-
-      <div className="flex items-center justify-end flex-wrap gap-2">
-        <Link to="/finance/fee-collection"
-          className="px-4 py-2 bg-white/80 backdrop-blur-md border border-white text-sky-700 text-xs font-bold rounded-full shadow-md shadow-sky-100/50 hover:shadow-lg hover:-translate-y-0.5 active:scale-95 transition-all">
-          💰 Collect Fee
-        </Link>
-        <Link to="/finance/add-expense"
-          className="px-4 py-2 bg-gradient-to-r from-sky-500 to-indigo-500 text-white text-xs font-bold rounded-full shadow-lg shadow-sky-200/50 hover:shadow-xl hover:scale-105 active:scale-95 transition-all">
-          ➕ Add Expense
-        </Link>
+    <div className="fin-dash animate-fadeIn max-w-[1600px] mx-auto relative">
+      <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[2rem]">
+        <div className="absolute -top-16 -left-10 w-52 h-52 bg-sky-200/30 rounded-full blur-3xl" />
+        <div className="absolute top-40 right-0 w-56 h-56 bg-pink-200/25 rounded-full blur-3xl" />
+        <div className="absolute bottom-20 left-1/3 w-56 h-56 bg-violet-200/20 rounded-full blur-3xl" />
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
-        <StatCard dense theme={THEMES.sky} emoji="👥" label="Total Students" tint="bg-sky-400"
-          value={statValue(<AnimatedNumber value={totalStudents} />)} />
-        <StatCard dense theme={THEMES.sky} emoji="💰" label="Total Fee Collected" tint="bg-emerald-400"
-          value={statValue(<AnimatedNumber value={totalFeeCollected} prefix="NPR " />)} />
-        <StatCard dense theme={THEMES.sky} emoji="⚠️" label="Pending Fees" tint="bg-amber-400"
-          value={statValue(<AnimatedNumber value={pendingFees} prefix="NPR " />)} />
-        <StatCard dense theme={THEMES.sky} emoji="💸" label="Total Expenses" tint="bg-rose-400"
-          value={statValue(<AnimatedNumber value={totalExpenses} prefix="NPR " />)} />
-        <StatCard dense theme={THEMES.sky} emoji="📈" label="Net Income"
-          tint={netIncome >= 0 ? 'bg-indigo-400' : 'bg-rose-400'}
-          hint={netIncome >= 0 ? 'Healthy surplus' : 'Spending over income'}
-          value={statValue(<AnimatedNumber value={netIncome} prefix="NPR " />)} />
+      <div className="relative overflow-hidden rounded-[2rem] bg-gradient-to-r from-sky-500 via-indigo-500 to-pink-400 p-5 sm:p-6 text-white shadow-xl shadow-sky-200/50">
+        <div className="absolute top-2 right-4 text-3xl opacity-30 animate-pulse">✨</div>
+        <div className="absolute bottom-2 right-28 text-3xl opacity-20">☁️</div>
+        <div className="absolute -top-10 -left-8 w-40 h-40 bg-white/15 rounded-full blur-2xl" />
+        <div className="absolute -bottom-10 right-20 w-40 h-40 bg-yellow-200/20 rounded-full blur-2xl" />
+        <div className="relative z-10 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
+          <div>
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 border border-white/20 text-xs font-bold mb-2">
+              <span>🌸</span><span>{greeting}, {user?.full_name || 'Admin'}!</span><span>🌟</span>
+            </div>
+            <h1 className="text-2xl sm:text-4xl font-extrabold font-heading tracking-tight">Admin Dashboard</h1>
+            <p className="text-white/90 text-sm mt-1.5">{dateLabel}{currentYear ? ` · Session ${currentYear.name}` : ''}</p>
+            <p className="text-white/75 text-xs mt-1">Everything your school needs, all in one happy place 💙</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {[['/finance/fee-collection','💰 Collect Fee','bg-white text-sky-700'],['/finance/add-expense','🍰 Add Expense','bg-white/20 border border-white/25 text-white'],['/students','🧸 Students','bg-white/20 border border-white/25 text-white'],['/reports/daily-collection-report','📊 Reports','bg-white/20 border border-white/25 text-white'],['/system/settings','⚙️ Settings','bg-white/20 border border-white/25 text-white']].map(([to,label,cls]) => (
+              <Link key={String(to)} to={String(to)} className={`px-4 py-2 text-xs font-bold rounded-full hover:shadow-lg hover:-translate-y-1 active:scale-95 transition-all ${cls}`}>{label}</Link>
+            ))}
+          </div>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5">
-        <Panel className="lg:col-span-2 p-4">
-          <SectionTitle emoji="💰" title="Income vs Expense" sub="Month by month across the year" />
-          <div className="h-64 mt-2">
+      <div className="relative z-10">
+        <DashSection emoji="💰" title="Money Box" sub="Collections, dues and balances — all in one place" tone="emerald">
+          <div className="fin-stat-grid">
+            {moneyStats.map(s => <DashStat key={s.label} {...s} />)}
+          </div>
+        </DashSection>
+      </div>
+
+      <div className="relative z-10">
+        <DashSection emoji="🧸" title="School Corner" sub="Students, invoices and today's attendance" tone="violet">
+          <div className="fin-stat-grid">
+            {schoolStats.map(s => <DashStat key={s.label} {...s} />)}
+          </div>
+        </DashSection>
+      </div>
+
+      {(birthdays.length > 0 || dueAmount > 0) && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 relative z-10">
+          {birthdays.length > 0 && <NoticeBar emoji="🎂" tone="amber"><span className="font-bold">Birthday sparkle today:</span> {birthdays.map((b:any)=>b.name).join(', ')} 🎉</NoticeBar>}
+          {dueAmount > 0 && <NoticeBar emoji="💌" tone="rose"><span className="font-bold">Friendly reminder:</span> {npr(dueAmount)} dues pending. <Link to="/reports/outstanding-due" className="underline font-bold ml-1">Open due report</Link></NoticeBar>}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-3.5 relative z-10">
+        <DashPanel className="xl:col-span-2 p-4">
+          <div className="flex items-center gap-2 mb-1"><span className="text-xl">🌤️</span><div><h3 className="text-sm font-extrabold text-slate-700">Money Weather</h3><p className="text-[11px] text-slate-400">Income vs expense through the year</p></div></div>
+          <div className="h-72 mt-2">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={incomeExpenseData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                <XAxis dataKey="month" tick={{ fontSize: 10 }} stroke="#94a3b8" />
-                <YAxis tick={{ fontSize: 10 }} stroke="#94a3b8" />
-                <Tooltip formatter={(value: any) => [`NPR ${Number(value).toLocaleString()}`, '']} />
-                <Legend wrapperStyle={{ fontSize: 10 }} />
-                <Bar dataKey="income" fill="url(#incomeGradient)" radius={[6, 6, 0, 0]} name="Income" />
-                <Bar dataKey="expense" fill="url(#expenseGradient)" radius={[6, 6, 0, 0]} name="Expense" />
+              <AreaChart data={incomeExpenseData}>
                 <defs>
-                  <linearGradient id="incomeGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#10b981" />
-                    <stop offset="100%" stopColor="#059669" />
-                  </linearGradient>
-                  <linearGradient id="expenseGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#ef4444" />
-                    <stop offset="100%" stopColor="#dc2626" />
-                  </linearGradient>
+                  <linearGradient id="incG" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#34d399" stopOpacity={0.35}/><stop offset="95%" stopColor="#34d399" stopOpacity={0}/></linearGradient>
+                  <linearGradient id="expG" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#fb7185" stopOpacity={0.25}/><stop offset="95%" stopColor="#fb7185" stopOpacity={0}/></linearGradient>
                 </defs>
-              </BarChart>
+                <CartesianGrid strokeDasharray="3 3" stroke="#e0f2fe" />
+                <XAxis dataKey="month" tick={{fontSize:10}} stroke="#94a3b8" />
+                <YAxis tick={{fontSize:10}} stroke="#94a3b8" tickFormatter={(v)=>`${Math.round(Number(v)/1000)}k`} />
+                <Tooltip formatter={(v:any)=>npr(v)} />
+                <Legend wrapperStyle={{fontSize:11}} />
+                <Area type="monotone" dataKey="income" stroke="#10b981" fill="url(#incG)" strokeWidth={3} name="Income" />
+                <Area type="monotone" dataKey="expense" stroke="#fb7185" fill="url(#expG)" strokeWidth={3} name="Expense" />
+              </AreaChart>
             </ResponsiveContainer>
           </div>
-        </Panel>
-
-        <Panel className="p-4">
-          <SectionTitle emoji="💳" title="Payment Methods" sub="Share of collection" />
-          <div className="h-64 mt-2">
+        </DashPanel>
+        <DashPanel className="p-4">
+          <div className="flex items-center gap-2 mb-1"><span className="text-xl">🍩</span><div><h3 className="text-sm font-extrabold text-slate-700">Invoice Donut</h3><p className="text-[11px] text-slate-400">Paid, partial, unpaid</p></div></div>
+          <div className="h-52 mt-2">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
-                <Pie data={paymentModeData} cx="50%" cy="50%" outerRadius={90} dataKey="value" label={({ name, percent }) => `${name} ${((percent || 0) * 100).toFixed(0)}%`} labelLine={false} fontSize={9}>
-                  {paymentModeData.map((entry, index) => (
-                    <Cell key={index} fill={COLORS[index % COLORS.length]} />
-                  ))}
+                <Pie data={invoicePie.length?invoicePie:[{name:'No data',value:1}]} innerRadius={52} outerRadius={82} dataKey="value" paddingAngle={4}>
+                  {(invoicePie.length?invoicePie:[{name:'No data',value:1}]).map((_,i)=><Cell key={i} fill={['#34d399','#fbbf24','#fb7185','#cbd5e1'][i]} />)}
                 </Pie>
-                <Tooltip formatter={(value: any) => `NPR ${Number(value).toLocaleString()}`} />
+                <Tooltip formatter={(v:any)=>Number(v).toLocaleString()} />
               </PieChart>
             </ResponsiveContainer>
           </div>
-        </Panel>
+          <div className="space-y-1.5">
+            {[['Paid',invCounts.paid||0,'bg-emerald-400'],['Partial',invCounts.partial||0,'bg-amber-400'],['Unpaid',invCounts.unpaid||0,'bg-rose-400']].map(([name,val,color])=> (
+              <div key={String(name)} className="flex items-center justify-between text-xs bg-slate-50/80 rounded-xl px-3 py-2"><div className="flex items-center gap-2"><span className={`w-2.5 h-2.5 rounded-full ${color}`} /><span className="text-slate-600 font-semibold">{name}</span></div><span className="font-extrabold text-slate-700">{String(val)}</span></div>
+            ))}
+          </div>
+        </DashPanel>
       </div>
 
-      <Panel className="p-4">
-        <SectionTitle emoji="📈" title="Last 7 Days Collection & Expense Trend" sub="Rolling week snapshot" />
-        <div className="h-52 mt-2">
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={dailyTrend}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-              <XAxis dataKey="date" tick={{ fontSize: 10 }} stroke="#94a3b8" />
-              <YAxis tick={{ fontSize: 10 }} stroke="#94a3b8" />
-              <Tooltip formatter={(value: any) => `NPR ${Number(value).toLocaleString()}`} />
-              <Legend wrapperStyle={{ fontSize: 10 }} />
-              <Line type="monotone" dataKey="collection" stroke="#10b981" strokeWidth={3} name="Collection" dot={{ r: 4, fill: '#10b981' }} activeDot={{ r: 6 }} />
-              <Line type="monotone" dataKey="expense" stroke="#ef4444" strokeWidth={3} name="Expense" dot={{ r: 4, fill: '#ef4444' }} activeDot={{ r: 6 }} />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
-      </Panel>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5">
-        <Panel className="lg:col-span-2">
-          <div className="px-4 py-3 border-b border-slate-100 bg-gradient-to-r from-sky-50/80 to-indigo-50/40">
-            <SectionTitle emoji="⏰" title="Pending Fees"
-              sub={`${pendingFeeStudents.length} student${pendingFeeStudents.length === 1 ? '' : 's'} with a balance`}
-              right={
-                <Link to="/reports/outstanding-due"
-                  className="text-[11px] font-bold text-sky-600 hover:text-indigo-600 hover:underline transition-colors">
-                  View All →
-                </Link>
-              } />
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-3.5 relative z-10">
+        <DashPanel className="p-4">
+          <div className="flex items-center gap-2 mb-3"><span className="text-xl">💳</span><div><h3 className="text-sm font-extrabold text-slate-700">Payment Modes</h3><p className="text-[11px] text-slate-400">How money came in</p></div></div>
+          <div className="space-y-3">
+            {paymentModes.length===0 ? <p className="text-xs text-slate-400">No payment data yet.</p> : paymentModes.slice(0,7).map((m:any,i:number)=> (
+              <div key={m.name+i}>
+                <div className="flex justify-between text-[11px] mb-1"><span className="font-bold text-slate-600">{m.name}</span><span className="font-extrabold text-slate-700">{npr(m.amount)}</span></div>
+                <MiniBar value={Number(m.amount||0)} max={Number(paymentModes[0]?.amount||1)} color={['from-sky-400 to-indigo-400','from-emerald-400 to-teal-400','from-violet-400 to-fuchsia-400','from-amber-400 to-orange-400'][i%4]} />
+              </div>
+            ))}
           </div>
-          {pendingFeeStudents.length === 0 ? (
-            <EmptyState theme={THEMES.sky} emoji="🎉" title="No pending fees"
-              hint="Every invoice is settled — nothing to chase today." />
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead className="border-b border-slate-100 bg-slate-50/60">
-                  <tr>
-                    <Th>Student</Th>
-                    <Th>Admission</Th>
-                    <Th className="hidden md:table-cell">Class</Th>
-                    <Th align="right">Total</Th>
-                    <Th align="right" className="hidden sm:table-cell">Paid</Th>
-                    <Th align="right">Due</Th>
-                    <Th align="right">Status</Th>
-                    <Th align="right">Action</Th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {pendingFeeStudents.map((s, i) => (
-                    <Tr key={i} theme={THEMES.sky}>
-                      <td className={TD}>
-                        <div className="flex items-center gap-2.5">
-                          <span className="w-7 h-7 rounded-xl bg-gradient-to-br from-sky-100 to-indigo-100 flex items-center justify-center text-xs">🎒</span>
-                          <span className="font-bold text-slate-700 truncate max-w-[140px]">{s.student}</span>
-                        </div>
-                      </td>
-                      <td className={TD}>
-                        <span className="font-mono text-[10px] px-2 py-0.5 bg-slate-100 rounded-md text-slate-600">{s.admission || '—'}</span>
-                      </td>
-                      <td className={`${TD} hidden md:table-cell text-slate-500`}>{s.class || '—'}</td>
-                      <td className={`${TD} text-right font-mono text-slate-600`}>NPR {s.total.toLocaleString()}</td>
-                      <td className={`${TD} text-right font-mono text-emerald-600 hidden sm:table-cell`}>NPR {s.paid.toLocaleString()}</td>
-                      <td className={`${TD} text-right font-mono font-bold text-rose-600`}>NPR {s.due.toLocaleString()}</td>
-                      <td className={`${TD} text-right`}>
-                        <Badge tone={s.status === 'partial' || s.status === 'paid' ? 'emerald' : 'rose'}>
-                          {(s.status === 'partial' ? 'paid' : s.status).toUpperCase()}
-                        </Badge>
-                      </td>
-                      <td className={`${TD} text-right`}>
-                        <Link to={`/finance/fee-collection`}
-                          className="text-[11px] font-bold text-sky-600 hover:text-indigo-600 hover:underline transition-colors">Collect</Link>
-                      </td>
-                    </Tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </Panel>
+        </DashPanel>
+        <DashPanel className="p-4">
+          <div className="flex items-center gap-2 mb-3"><span className="text-xl">🛍️</span><div><h3 className="text-sm font-extrabold text-slate-700">Expense Baskets</h3><p className="text-[11px] text-slate-400">Where money went</p></div></div>
+          <div className="space-y-3">
+            {expenseCategories.length===0 ? <p className="text-xs text-slate-400">No expense data yet.</p> : expenseCategories.slice(0,7).map((c:any,i:number)=> (
+              <div key={c.name+i}>
+                <div className="flex justify-between text-[11px] mb-1"><span className="font-bold text-slate-600 truncate max-w-[170px]">{c.name}</span><span className="font-extrabold text-rose-500">{npr(c.amount)}</span></div>
+                <MiniBar value={Number(c.amount||0)} max={maxExp} color="from-rose-400 to-orange-300" />
+              </div>
+            ))}
+          </div>
+        </DashPanel>
+        <DashPanel className="p-4">
+          <div className="flex items-center gap-2 mb-3"><span className="text-xl">🧑‍🏫</span><div><h3 className="text-sm font-extrabold text-slate-700">Payroll Pocket</h3><p className="text-[11px] text-slate-400">Salary & liability</p></div></div>
+          <div className="space-y-2.5">
+            {[['Monthly Liability', npr(payroll.monthly_liability), 'from-violet-50 to-fuchsia-50 border-violet-100 text-violet-700','🫶'],['Paid This Month', npr(payroll.this_month_net), 'from-emerald-50 to-teal-50 border-emerald-100 text-emerald-700','💚'],['Payslips This Month', String(payroll.this_month_count), 'from-sky-50 to-cyan-50 border-sky-100 text-sky-700','📄'],['Total Paid (All Time)', npr(payroll.paid_net), 'from-amber-50 to-orange-50 border-amber-100 text-amber-700','🏆']].map(([l,v,cls,em])=> (
+              <div key={String(l)} className={`p-3 rounded-2xl border bg-gradient-to-r ${cls}`}><div className="flex items-center justify-between"><p className="text-[10px] font-extrabold uppercase tracking-wider opacity-70">{l}</p><span>{em}</span></div><p className="text-base font-extrabold mt-1">{v}</p></div>
+            ))}
+          </div>
+        </DashPanel>
+      </div>
 
-        <Panel className="p-4">
-          <SectionTitle emoji="⚡" title="Quick Actions" sub="Your saved shortcuts"
-            right={
-              <button onClick={() => setShowManageModal(true)}
-                className="text-[11px] font-bold text-sky-600 hover:text-indigo-600 hover:underline transition-colors">
-                ⚙️ Manage
-              </button>
-            } />
-          <div className="space-y-2 mt-3">
-            {quickActions.length === 0 ? (
-              <p className="text-xs text-slate-400 text-center py-6">No quick actions yet — tap Manage to add some 🌟</p>
-            ) : quickActions.map(action => (
-              <Link key={action.id} to={action.route}
-                className={`group flex items-center gap-3 p-2.5 rounded-2xl text-white text-xs font-bold transition-all duration-200 shadow-md hover:shadow-lg hover:scale-[1.02] active:scale-95 ring-1 ring-white/30 ${action.color}`}>
-                <span className="w-7 h-7 rounded-xl bg-white/25 backdrop-blur-sm flex items-center justify-center group-hover:scale-110 transition-transform shrink-0">{action.icon}</span>
-                <span className="truncate">{action.label}</span>
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-3.5 relative z-10">
+        <DashPanel className="xl:col-span-2 p-4">
+          <div className="flex items-center gap-2 mb-1"><span className="text-xl">🏫</span><div><h3 className="text-sm font-extrabold text-slate-700">Classroom Family</h3><p className="text-[11px] text-slate-400">Students by class · Total {totalStudents} · Boys {gender.male} · Girls {gender.female}</p></div></div>
+          <div className="h-72 mt-2">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={classBreakdown}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#e0f2fe" />
+                <XAxis dataKey="name" tick={{fontSize:10}} stroke="#94a3b8" interval={0} angle={-20} textAnchor="end" height={55} />
+                <YAxis tick={{fontSize:10}} stroke="#94a3b8" />
+                <Tooltip />
+                <Legend wrapperStyle={{fontSize:11}} />
+                <Bar dataKey="male" stackId="a" fill="#60a5fa" name="Boys" radius={[0,0,0,0]} />
+                <Bar dataKey="female" stackId="a" fill="#f472b6" name="Girls" radius={[8,8,0,0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </DashPanel>
+        <DashPanel className="p-4">
+          <div className="flex items-center justify-between mb-3"><div className="flex items-center gap-2"><span className="text-xl">⚡</span><div><h3 className="text-sm font-extrabold text-slate-700">Magic Buttons</h3><p className="text-[11px] text-slate-400">Quick actions</p></div></div><button onClick={()=>setShowManageModal(true)} className="text-[11px] font-bold text-sky-600 hover:underline">⚙️ Manage</button></div>
+          <div className="space-y-2 max-h-[320px] overflow-y-auto pr-1">
+            {(quickActions.length?quickActions:[
+              {id:-1,label:'Collect Fee',icon:'💰',route:'/finance/fee-collection',color:'bg-gradient-to-r from-emerald-400 to-teal-400',is_active:true,order:0},
+              {id:-2,label:'Add Expense',icon:'🍰',route:'/finance/add-expense',color:'bg-gradient-to-r from-rose-400 to-orange-400',is_active:true,order:1},
+              {id:-3,label:'Students',icon:'🧸',route:'/students',color:'bg-gradient-to-r from-sky-400 to-indigo-400',is_active:true,order:2},
+              {id:-4,label:'Due Report',icon:'💌',route:'/reports/outstanding-due',color:'bg-gradient-to-r from-amber-400 to-orange-400',is_active:true,order:3},
+            ] as any[]).map((a:any)=> (
+              <Link key={a.id} to={a.route} className={`flex items-center gap-3 p-3 rounded-2xl text-white text-xs font-extrabold shadow-md hover:shadow-xl hover:scale-[1.02] active:scale-95 transition-all ${a.color}`}>
+                <span className="w-8 h-8 rounded-2xl bg-white/25 flex items-center justify-center text-base">{a.icon}</span><span className="truncate">{a.label}</span>
               </Link>
             ))}
           </div>
-        </Panel>
+        </DashPanel>
       </div>
 
-      {showManageModal && (
-        <Modal theme={THEMES.sky} emoji="⚙️" title="Manage Quick Actions"
-          subtitle="Add or edit your shortcut buttons"
-          onClose={() => { setShowManageModal(false); setEditingAction(null); }}
-          footer={
-            <div className="flex gap-2">
-              <button onClick={async () => {
-                try {
-                  if (editingAction) {
-                    await schoolSetup.quickActions.update(editingAction.id, actionForm);
-                  } else {
-                    await schoolSetup.quickActions.create(actionForm);
-                  }
-                  const res = await schoolSetup.quickActions.list();
-                  setQuickActions((res.data.results || res.data || []).filter((a: QuickAction) => a.is_active));
-                  setActionForm({ label: '', icon: '⭐', route: '', color: 'bg-gradient-to-r from-indigo-400 to-indigo-600', order: 0, is_active: true });
-                  setEditingAction(null);
-                } catch (err) {
-                  console.error(err);
-                }
-              }} className="px-5 py-2 bg-gradient-to-r from-sky-500 to-indigo-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-sky-200/50 hover:shadow-xl hover:scale-105 active:scale-95 transition-all">
-                {editingAction ? 'Update' : 'Add'}
-              </button>
-              {editingAction && (
-                <button onClick={async () => {
-                  await schoolSetup.quickActions.delete(editingAction.id);
-                  const res = await schoolSetup.quickActions.list();
-                  setQuickActions((res.data.results || res.data || []).filter((a: QuickAction) => a.is_active));
-                  setEditingAction(null);
-                  setActionForm({ label: '', icon: '⭐', route: '', color: 'bg-gradient-to-r from-indigo-400 to-indigo-600', order: 0, is_active: true });
-                }} className="px-5 py-2 bg-gradient-to-r from-rose-500 to-rose-600 text-white rounded-xl text-xs font-bold shadow-lg shadow-rose-200/50 hover:shadow-xl hover:scale-105 active:scale-95 transition-all">
-                  Delete
-                </button>
-              )}
-            </div>
-          }>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <Field label="Label"><input type="text" className={inputCls} value={actionForm.label} onChange={e => setActionForm({ ...actionForm, label: e.target.value })} /></Field>
-            <Field label="Icon (emoji)"><input type="text" className={inputCls} value={actionForm.icon} onChange={e => setActionForm({ ...actionForm, icon: e.target.value })} /></Field>
-            <Field label="Route"><input type="text" className={inputCls} value={actionForm.route} onChange={e => setActionForm({ ...actionForm, route: e.target.value })} /></Field>
-            <Field label="Color Classes"><input type="text" className={inputCls} value={actionForm.color} onChange={e => setActionForm({ ...actionForm, color: e.target.value })} /></Field>
-            <Field label="Order"><input type="number" className={inputCls} value={actionForm.order} onChange={e => setActionForm({ ...actionForm, order: parseInt(e.target.value) || 0 })} /></Field>
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-3.5 relative z-10">
+        <DashPanel>
+          <div className="px-4 py-3 border-b border-sky-100/70 bg-gradient-to-r from-rose-50/80 to-amber-50/60">
+            <SectionTitle emoji="💌" title="Fee Friends Needing Reminder" sub="Highest pending balances" right={<Link to="/reports/outstanding-due" className="text-[11px] font-bold text-sky-600 hover:underline">View All →</Link>} />
           </div>
-
-          <div className="mt-5 pt-4 border-t border-slate-100">
-            <GroupLabel emoji="🗂️">Existing Actions</GroupLabel>
-            <div className="space-y-2 mt-2.5">
-              {quickActions.length === 0 ? (
-                <p className="text-xs text-slate-400 text-center py-3">Nothing saved yet 🌱</p>
-              ) : quickActions.map(a => (
-                <div key={a.id} className="flex items-center justify-between gap-3 p-2.5 bg-sky-50/60 rounded-2xl border border-sky-100">
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-slate-700 truncate">{a.icon} {a.label}</p>
-                    <p className="text-[10px] text-slate-400 truncate">{a.route}</p>
-                  </div>
-                  <button onClick={() => { setEditingAction(a); setActionForm({ label: a.label, icon: a.icon, route: a.route, color: a.color, order: a.order, is_active: a.is_active }); }}
-                    className="shrink-0 px-3 py-1.5 text-[11px] font-bold text-sky-600 bg-white hover:bg-sky-100 rounded-xl transition-colors">Edit</button>
-                </div>
-              ))}
-            </div>
-          </div>
-        </Modal>
-      )}
-
-      <Panel>
-        <div className="px-4 py-3 border-b border-slate-100 bg-gradient-to-r from-sky-50/80 to-indigo-50/40">
-          <SectionTitle emoji="📜" title="Recent Transactions" sub="Latest income and expenses"
-            right={
-              <Link to="/payments"
-                className="text-[11px] font-bold text-sky-600 hover:text-indigo-600 hover:underline transition-colors">
-                View All →
-              </Link>
-            } />
-        </div>
-        {recentTransactions.length === 0 ? (
-          <EmptyState theme={THEMES.sky} emoji="🧾" title="No transactions yet"
-            hint="Payments and expenses will appear here as soon as they are recorded." />
-        ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-xs">
-              <thead className="border-b border-slate-100 bg-slate-50/60">
-                <tr>
-                  <Th>ID</Th>
-                  <Th className="hidden sm:table-cell">Date</Th>
-                  <Th>Description</Th>
-                  <Th className="hidden md:table-cell">Method</Th>
-                  <Th align="right">Amount</Th>
-                  <Th align="right">Type</Th>
-                </tr>
-              </thead>
+            <table className="cute-table fin-table"><caption className="cute-caption">📋 Dashboard</caption><thead className="border-b border-sky-100/70"><tr><Th>Student</Th><Th className="hidden lg:table-cell">Class</Th><Th align="right" className="num">Due</Th><Th align="right" className="num">Status</Th></tr></thead>
               <tbody>
-                {recentTransactions.map((txn, i) => (
+                {topDue.length===0 ? <tr><td colSpan={4}><EmptyState theme={THEMES.sky} emoji="🎉" title="All clear!" hint="No pending dues found." /></td></tr> : topDue.map((r:any,i:number)=> (
                   <Tr key={i} theme={THEMES.sky}>
-                    <td className={`${TD} font-mono text-[10px] text-slate-400`}>{txn.id}</td>
-                    <td className={`${TD} text-slate-500 hidden sm:table-cell`}>{txn.date}</td>
-                    <td className={`${TD} font-semibold text-slate-700 max-w-[220px] truncate`}>{txn.desc}</td>
-                    <td className={`${TD} text-slate-500 capitalize hidden md:table-cell`}>{txn.mode || '-'}</td>
-                    <td className={`${TD} text-right font-mono font-bold ${txn.type === 'income' ? 'text-emerald-600' : 'text-rose-600'}`}>
-                      {txn.type === 'income' ? '+' : '-'}NPR {txn.amount.toLocaleString()}
-                    </td>
-                    <td className={`${TD} text-right`}>
-                      <Badge tone={txn.type === 'income' ? 'emerald' : 'rose'}>{txn.type === 'income' ? 'IN' : 'OUT'}</Badge>
-                    </td>
+                    <td className={`${TD} name-cell`}><div><p className="font-bold text-slate-700">{r.student}</p><p className="text-[10px] text-slate-400">{r.admission||'—'}</p></div></td>
+                    <td className={`${TD} hidden lg:table-cell text-slate-500`}>{r.class||'—'}</td>
+                    <td className={`${TD} num font-mono font-extrabold text-rose-500`}>{npr(r.due)}</td>
+                    <td className={`${TD} num`}><Badge tone={r.status==='partial'?'amber':'rose'}>{String(r.status||'').toUpperCase()}</Badge></td>
                   </Tr>
                 ))}
               </tbody>
             </table>
           </div>
-        )}
-      </Panel>
-
-      <Panel>
-        <div className="px-4 py-3 border-b border-slate-100 bg-gradient-to-r from-sky-50/80 to-indigo-50/40">
-          <SectionTitle emoji="👥" title="Students by Class (PG — Ten)"
-            right={
-              <div className="flex items-center gap-2">
-                <Badge tone="sky">🎒 {studentCount} total</Badge>
-                <Link to="/students"
-                  className="text-[11px] font-bold text-sky-600 hover:text-indigo-600 hover:underline transition-colors">
-                  View All →
-                </Link>
-              </div>
-            } />
-        </div>
-        {studentLoading ? (
-          <LoadingState theme={THEMES.sky} label="Loading students…" />
-        ) : (
-          <div className="p-4">
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-7 gap-2.5">
-              {(() => {
-                const classOrder = ['PG', 'Nursery', 'LKG', 'UKG', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
-                const classCounts: Record<string, { total: number; male: number; female: number }> = {};
-                classOrder.forEach(c => { classCounts[c] = { total: 0, male: 0, female: 0 }; });
-                studentList.forEach((s: any) => {
-                  const cn = s.class_room_name;
-                  if (classCounts[cn]) {
-                    classCounts[cn].total++;
-                    if (s.gender === 'M') classCounts[cn].male++;
-                    else if (s.gender === 'F') classCounts[cn].female++;
-                  }
-                });
-                const colors = [
-                  'from-sky-500 to-indigo-500', 'from-indigo-500 to-violet-500', 'from-violet-500 to-indigo-400',
-                  'from-sky-400 to-cyan-400', 'from-indigo-400 to-sky-400', 'from-violet-400 to-indigo-500',
-                  'from-cyan-400 to-indigo-400', 'from-sky-500 to-violet-400', 'from-indigo-500 to-cyan-400',
-                  'from-violet-500 to-sky-400', 'from-cyan-500 to-sky-500', 'from-sky-300 to-indigo-400',
-                  'from-indigo-300 to-violet-400', 'from-violet-300 to-sky-500',
-                ];
-                return classOrder.map((cls, i) => {
-                  const c = classCounts[cls];
-                  return (
-                    <Link key={cls} to={`/students?current_class=${cls}`}
-                      className="group relative rounded-2xl border border-slate-100 hover:border-sky-200 bg-white/80 hover:bg-white hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 overflow-hidden">
-                      <div className="absolute -top-3 -right-2 text-4xl opacity-[0.08] group-hover:opacity-15 transition-opacity duration-200 select-none">{['🎒','📚','✏️','🎨','🧮','🔬','📖','🌍','⚗️','🎭','🎵','🏆','💡','🚀'][i]}</div>
-                      <p className={`absolute top-2 left-2 w-2 h-2 rounded-full bg-gradient-to-r ${colors[i]} shadow-sm`} />
-                      <div className="p-2.5 text-center relative">
-                        <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">{cls}</p>
-                        <p className="text-xl font-extrabold text-slate-800 mt-0.5 font-heading">{c.total}</p>
-                        <div className="flex items-center justify-center gap-2 mt-0.5">
-                          <span className="text-[9px] font-bold text-sky-600">♂ {c.male}</span>
-                          <span className="text-[9px] font-bold text-violet-500">♀ {c.female}</span>
-                        </div>
-                      </div>
-                    </Link>
-                  );
-                });
-              })()}
-            </div>
-
-            <div className="mt-3.5 overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead className="border-b border-slate-100 bg-slate-50/60">
-                  <tr>
-                    <Th>Class</Th>
-                    <Th align="right">Total</Th>
-                    <Th align="right">Male</Th>
-                    <Th align="right">Female</Th>
-                    <Th align="right">% Share</Th>
-                    <Th>Bar</Th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(() => {
-                    const classOrder = ['PG', 'Nursery', 'LKG', 'UKG', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
-                    const classCounts: Record<string, { total: number; male: number; female: number }> = {};
-                    classOrder.forEach(c => { classCounts[c] = { total: 0, male: 0, female: 0 }; });
-                    studentList.forEach((s: any) => {
-                      const cn = s.class_room_name;
-                      if (classCounts[cn]) {
-                        classCounts[cn].total++;
-                        if (s.gender === 'M') classCounts[cn].male++;
-                        else if (s.gender === 'F') classCounts[cn].female++;
-                      }
-                    });
-                    const maxCount = Math.max(...classOrder.map(c => classCounts[c].total), 1);
-                    return classOrder.map(cls => {
-                      const c = classCounts[cls];
-                      const pct = studentCount > 0 ? ((c.total / studentCount) * 100).toFixed(1) : '0';
-                      const barW = maxCount > 0 ? (c.total / maxCount) * 100 : 0;
-                      return (
-                        <Tr key={cls} theme={THEMES.sky}>
-                          <td className={`${TD} font-bold text-slate-700`}>{cls}</td>
-                          <td className={`${TD} text-right font-extrabold text-slate-800`}>{c.total}</td>
-                          <td className={`${TD} text-right font-bold text-sky-600`}>{c.male}</td>
-                          <td className={`${TD} text-right font-bold text-violet-600`}>{c.female}</td>
-                          <td className={`${TD} text-right font-mono text-slate-500`}>{pct}%</td>
-                          <td className={TD}>
-                            <div className="w-full min-w-[80px] bg-slate-100 rounded-full h-2">
-                              <div className="bg-gradient-to-r from-sky-500 to-indigo-500 h-2 rounded-full transition-all duration-500" style={{ width: `${barW}%` }} />
-                            </div>
-                          </td>
-                        </Tr>
-                      );
-                    });
-                  })()}
-                </tbody>
-              </table>
-            </div>
+        </DashPanel>
+        <DashPanel>
+          <div className="px-4 py-3 border-b border-sky-100/70 bg-gradient-to-r from-sky-50/80 to-indigo-50/60">
+            <SectionTitle emoji="🧾" title="Recent Happy Payments" sub="Latest fee receipts" right={<Link to="/finance/fee-receipt" className="text-[11px] font-bold text-sky-600 hover:underline">View All →</Link>} />
           </div>
-        )}
-      </Panel>
+          <div className="overflow-x-auto">
+            <table className="cute-table fin-table"><caption className="cute-caption">📋 Dashboard</caption><thead className="border-b border-sky-100/70"><tr><Th>Receipt</Th><Th>Student</Th><Th className="hidden lg:table-cell">Date</Th><Th align="right" className="num">Amount</Th></tr></thead>
+              <tbody>
+                {recentPayments.length===0 ? <tr><td colSpan={4}><EmptyState theme={THEMES.sky} emoji="🧾" title="No payments yet" hint="Recent payments appear here." /></td></tr> : recentPayments.slice(0,8).map((p:any,i:number)=> (
+                  <Tr key={i} theme={THEMES.sky}>
+                    <td className={`${TD} font-mono text-[10px] text-slate-500 whitespace-nowrap`}>{p.payment_no||'—'}</td>
+                    <td className={`${TD} name-cell font-semibold text-slate-700`}>{p.student_name||'—'}</td>
+                    <td className={`${TD} hidden lg:table-cell text-slate-500`}>{String(p.date||'').slice(0,10)}</td>
+                    <td className={`${TD} num font-mono font-extrabold text-emerald-600`}>{npr(p.amount)}</td>
+                  </Tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </DashPanel>
+      </div>
 
-      <Panel className="p-4">
-        <SectionTitle emoji="📊" title="Reports" sub="One-tap financial summaries" />
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 mt-3">
-          {[
-            { to: '/reports/daily-collection-report', label: 'Fee Collection Report', icon: '💰' },
-            { to: '/reports/expense-report', label: 'Expense Report', icon: '💸' },
-            { to: '/reports/income-report', label: 'Income Report', icon: '📈' },
-            { to: '/reports/outstanding-due', label: 'Student Due Report', icon: '⚠️' },
-            { to: '/reports/salary-report', label: 'Salary Report', icon: '👨‍💼' },
-            { to: '/reports/profit-loss', label: 'Financial Summary', icon: '📊' },
-          ].map((r, i) => (
-            <Link key={i} to={r.to}
-              className="group flex flex-col items-center gap-2 p-3 rounded-2xl border border-slate-100 bg-white/70 hover:border-sky-200 hover:bg-white hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200">
-              <span className="w-10 h-10 rounded-2xl bg-gradient-to-br from-sky-100 to-indigo-100 flex items-center justify-center text-lg group-hover:scale-110 group-hover:bg-gradient-to-br group-hover:from-sky-400 group-hover:to-indigo-400 transition-all duration-200">{r.icon}</span>
-              <span className="text-[10px] font-bold text-slate-600 text-center leading-tight group-hover:text-sky-700 transition-colors">{r.label}</span>
-            </Link>
-          ))}
-        </div>
-      </Panel>
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-3.5 relative z-10">
+        <DashPanel>
+          <div className="px-4 py-3 border-b border-sky-100/70 bg-gradient-to-r from-rose-50/80 to-orange-50/60">
+            <SectionTitle emoji="🍰" title="Recent Expenses" sub="Latest spending" right={<Link to="/finance/expense-list" className="text-[11px] font-bold text-sky-600 hover:underline">View All →</Link>} />
+          </div>
+          <div className="overflow-x-auto">
+            <table className="cute-table fin-table"><caption className="cute-caption">📋 Dashboard</caption><thead className="border-b border-sky-100/70"><tr><Th>Title</Th><Th className="hidden lg:table-cell">Category</Th><Th className="hidden xl:table-cell">Date</Th><Th align="right" className="num">Amount</Th></tr></thead>
+              <tbody>
+                {recentExpenses.length===0 ? <tr><td colSpan={4}><EmptyState theme={THEMES.sky} emoji="💸" title="No expenses yet" hint="Recent expenses appear here." /></td></tr> : recentExpenses.slice(0,8).map((e:any,i:number)=> (
+                  <Tr key={i} theme={THEMES.sky}>
+                    <td className={`${TD} name-cell font-semibold text-slate-700`}>{e.title}</td>
+                    <td className={`${TD} hidden lg:table-cell`}><Badge tone="slate">{e.category||'Other'}</Badge></td>
+                    <td className={`${TD} hidden xl:table-cell text-slate-500`}>{String(e.date||'').slice(0,10)}</td>
+                    <td className={`${TD} num font-mono font-extrabold text-rose-500`}>{npr(e.amount)}</td>
+                  </Tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </DashPanel>
+        <DashPanel className="p-4">
+          <div className="flex items-center gap-2 mb-3"><span className="text-xl">🧭</span><div><h3 className="text-sm font-extrabold text-slate-700">Explore Everything</h3><p className="text-[11px] text-slate-400">Reports & modules</p></div></div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5">
+            {[
+              ['/reports/daily-collection-report','Daily Collection','💰'],['/reports/expense-report','Expense Report','💸'],['/reports/income-report','Income Report','📈'],
+              ['/reports/outstanding-due','Outstanding Dues','💌'],['/reports/salary-report','Salary Report','👨‍💼'],['/reports/profit-loss','Profit/Loss','📊'],
+              ['/finance/fee-invoice','Fee Invoices','🧾'],['/finance/fee-receipt','Receipts','🧾'],['/finance/discount','Discounts','🏷️'],
+              ['/students','Students','🧸'],['/staff/employees','Staff','🧑‍🏫'],['/system/audit-log','Audit Log','🔍'],
+            ].map(([to,label,icon])=> (
+              <Link key={String(to)} to={String(to)} className="group flex items-center gap-2 p-2.5 rounded-2xl border border-sky-100 bg-white/80 hover:border-sky-200 hover:bg-sky-50 hover:-translate-y-0.5 hover:shadow-md transition-all">
+                <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-sky-100 to-pink-100 group-hover:scale-110 flex items-center justify-center text-sm transition-transform">{icon}</span>
+                <span className="text-[11px] font-extrabold text-slate-600 group-hover:text-sky-700 leading-tight">{label}</span>
+              </Link>
+            ))}
+          </div>
+        </DashPanel>
+      </div>
+
+      {showManageModal && (
+        <Modal theme={THEMES.sky} emoji="⚙️" title="Manage Quick Actions" subtitle="Add or edit dashboard shortcuts"
+          onClose={() => { setShowManageModal(false); setEditingAction(null); }}
+          footer={<div className="flex gap-2">
+            <button onClick={async () => {
+              try {
+                if (editingAction) await schoolSetup.quickActions.update(editingAction.id, actionForm);
+                else await schoolSetup.quickActions.create(actionForm);
+                const res = await schoolSetup.quickActions.list();
+                setQuickActions(((res.data.results || res.data || []) as QuickAction[]).filter(a => a.is_active));
+                setActionForm({ label: '', icon: '⭐', route: '', color: 'bg-gradient-to-r from-sky-400 to-indigo-400', order: 0, is_active: true });
+                setEditingAction(null);
+              } catch (err) { console.error(err); }
+            }} className="px-5 py-2 bg-gradient-to-r from-sky-400 to-indigo-400 text-white rounded-xl text-xs font-bold shadow-lg">{editingAction ? 'Update' : 'Add'}</button>
+            {editingAction && <button onClick={async () => {
+              await schoolSetup.quickActions.delete(editingAction.id);
+              const res = await schoolSetup.quickActions.list();
+              setQuickActions(((res.data.results || res.data || []) as QuickAction[]).filter(a => a.is_active));
+              setEditingAction(null);
+            }} className="px-5 py-2 bg-gradient-to-r from-rose-400 to-rose-500 text-white rounded-xl text-xs font-bold shadow-lg">Delete</button>}
+          </div>}>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Field label="Label"><input className={inputCls} value={actionForm.label} onChange={e=>setActionForm({...actionForm,label:e.target.value})} /></Field>
+            <Field label="Icon"><input className={inputCls} value={actionForm.icon} onChange={e=>setActionForm({...actionForm,icon:e.target.value})} /></Field>
+            <Field label="Route"><input className={inputCls} value={actionForm.route} onChange={e=>setActionForm({...actionForm,route:e.target.value})} /></Field>
+            <Field label="Color"><input className={inputCls} value={actionForm.color} onChange={e=>setActionForm({...actionForm,color:e.target.value})} /></Field>
+            <Field label="Order"><input type="number" className={inputCls} value={actionForm.order} onChange={e=>setActionForm({...actionForm,order:parseInt(e.target.value)||0})} /></Field>
+          </div>
+          <div className="mt-5 pt-4 border-t border-slate-100">
+            <GroupLabel emoji="🗂️">Existing Actions</GroupLabel>
+            <div className="space-y-2 mt-2.5">{quickActions.map(a => (
+              <div key={a.id} className="flex items-center justify-between gap-3 p-2.5 bg-sky-50/60 rounded-2xl border border-sky-100">
+                <div className="min-w-0"><p className="text-xs font-bold text-slate-700 truncate">{a.icon} {a.label}</p><p className="text-[10px] text-slate-400 truncate">{a.route}</p></div>
+                <button onClick={()=>{setEditingAction(a); setActionForm({label:a.label,icon:a.icon,route:a.route,color:a.color,order:a.order,is_active:a.is_active});}} className="px-3 py-1.5 text-[11px] font-bold text-sky-600 bg-white hover:bg-sky-100 rounded-xl">Edit</button>
+              </div>
+            ))}</div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

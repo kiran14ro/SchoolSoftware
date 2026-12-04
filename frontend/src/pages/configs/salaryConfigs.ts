@@ -1,5 +1,16 @@
 import type { PageConfig } from '../../components/GenericCRUDPage';
 
+// Salary packages belong to an academic session. Without this field a package
+// created here had no session, so the API's current-session scope hid it from
+// this very page after saving.
+const ACADEMIC_YEAR_OPTIONS = {
+  endpoint: '/students/academic-years/', labelField: 'name', valueField: 'id',
+};
+const SESSION_FILTER = {
+  name: 'academic_year', label: 'Session', type: 'search-dropdown' as const,
+  apiOptions: ACADEMIC_YEAR_OPTIONS,
+};
+
 const PAYMENT_MODES = [
   { label: 'Cash', value: 'cash' },
   { label: 'Bank Transfer', value: 'bank' },
@@ -11,19 +22,15 @@ const PAYMENT_MODES = [
   { label: 'Other', value: 'other' },
 ];
 
+// Payslip.month is an integer 1-12 in the database. The old string values
+// were rejected by the generate endpoint ("Month must be between 1 and 12").
 const NEPAL_MONTHS = [
-  { label: 'Baisakh', value: 'Baisakh' },
-  { label: 'Jestha', value: 'Jestha' },
-  { label: 'Ashadh', value: 'Ashadh' },
-  { label: 'Shrawan', value: 'Shrawan' },
-  { label: 'Bhadra', value: 'Bhadra' },
-  { label: 'Ashwin', value: 'Ashwin' },
-  { label: 'Kartik', value: 'Kartik' },
-  { label: 'Mangsir', value: 'Mangsir' },
-  { label: 'Poush', value: 'Poush' },
-  { label: 'Magh', value: 'Magh' },
-  { label: 'Falgun', value: 'Falgun' },
-  { label: 'Chaitra', value: 'Chaitra' },
+  { label: 'Baisakh', value: 1 }, { label: 'Jestha', value: 2 },
+  { label: 'Ashadh', value: 3 }, { label: 'Shrawan', value: 4 },
+  { label: 'Bhadra', value: 5 }, { label: 'Ashwin', value: 6 },
+  { label: 'Kartik', value: 7 }, { label: 'Mangsir', value: 8 },
+  { label: 'Poush', value: 9 }, { label: 'Magh', value: 10 },
+  { label: 'Falgun', value: 11 }, { label: 'Chaitra', value: 12 },
 ];
 
 // Must match Deduction.CATEGORY_CHOICES and Deduction.CALCULATION_BASE_CHOICES
@@ -57,22 +64,49 @@ const payrollColumns = [
   { key: 'year', label: 'Year' },
   { key: 'gross_pay', label: 'Gross', type: 'currency' as const, align: 'right' as const },
   { key: 'net_pay', label: 'Net', type: 'currency' as const, align: 'right' as const },
-  { key: 'status', label: 'Status', type: 'badge' as const, badgeColors: { draft: 'bg-gray-100 text-gray-700', approved: 'bg-blue-100 text-blue-700', paid: 'bg-green-100 text-green-700', cancelled: 'bg-red-100 text-red-700' } },
+  // PayslipViewSet returns Draft / Generated / Paid / Cancelled. The old
+  // lowercase keys (and the nonexistent "Approved") left most slips unstyled.
+  { key: 'status', label: 'Status', type: 'badge' as const, badgeColors: {
+    Draft: 'bg-gray-100 text-gray-700', Generated: 'bg-blue-100 text-blue-700',
+    Paid: 'bg-green-100 text-green-700', Cancelled: 'bg-red-100 text-red-700',
+  } },
+];
+// The payslip API filters on these four fields; the pages used to add form
+// inputs that were never sent as query params, so every slip was always shown.
+export const payrollFilters = [
+  { name: 'employee', label: 'Employee', type: 'search-dropdown' as const, apiOptions: { endpoint: '/hr/employees/', labelField: 'first_name', valueField: 'id' } },
+  { name: 'status', label: 'Status', type: 'dropdown' as const, options: [
+    { label: 'Draft', value: 'Draft' }, { label: 'Generated', value: 'Generated' },
+    { label: 'Paid', value: 'Paid' }, { label: 'Cancelled', value: 'Cancelled' },
+  ] },
+  { name: 'month', label: 'Month', type: 'dropdown' as const, options: NEPAL_MONTHS },
+  { name: 'year', label: 'Year', type: 'number' as const },
 ];
 
 export const salarySetupConfig: PageConfig = {
   title: 'Salary Setup',
   subtitle: 'Configure employee salary structures',
   endpoint: '/hr/salary-structures/',
+  // Same opt-in cute datatable as /finance/allowance. The wrapper page adds
+  // the HR-only buttons (fill missing, roll over, bulk delete) on top.
+  cute: true,
+  icon: '💼',
+  cuteLabel: 'Salary packages',
+  cuteTotalKey: 'net_salary',
+  selectable: true,
   fields: [
+    { name: 'academic_year', label: 'Academic Year', type: 'search-dropdown', required: true, apiOptions: ACADEMIC_YEAR_OPTIONS },
     { name: 'employee', label: 'Employee', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/hr/employees/', labelField: 'first_name', valueField: 'id' } },
-    { name: 'effective_from', label: 'Effective From', type: 'nepali-date', required: true },
+    // adField is essential: without it the BS string was also posted into the
+    // AD column, which is exactly the stale-date bug fixed in the live data.
+    { name: 'effective_from', label: 'Effective From', type: 'nepali-date', required: true, adField: 'effective_from' },
     { name: 'basic_salary', label: 'Basic Salary', type: 'number', required: true, min: 0, prefix: 'Rs.' },
     { name: 'house_rent', label: 'House Rent', type: 'number', min: 0, prefix: 'Rs.' },
     { name: 'dearness_allowance', label: 'DA', type: 'number', min: 0, prefix: 'Rs.' },
     { name: 'transport_allowance', label: 'Transport', type: 'number', min: 0, prefix: 'Rs.' },
     { name: 'medical_allowance', label: 'Medical', type: 'number', min: 0, prefix: 'Rs.' },
     { name: 'education_allowance', label: 'Education', type: 'number', min: 0, prefix: 'Rs.' },
+    { name: 'bonus_percent', label: 'Bonus %', type: 'number', min: 0, max: 100, suffix: '%' },
     // These must match the model field names exactly. The older `pf` / `ssf` /
     // `tax` keys were silently dropped by the serializer, so a school setting
     // 10% PF here was storing nothing at all and the payslip came out with no
@@ -86,6 +120,7 @@ export const salarySetupConfig: PageConfig = {
   columns: [
     { key: 'employee_name', label: 'Employee' },
     { key: 'academic_year_name', label: 'Session' },
+    { key: 'effective_from', label: 'Effective From', type: 'nepali-date' },
     { key: 'basic_salary', label: 'Basic', type: 'currency', align: 'right' },
     { key: 'gross_salary', label: 'Gross', type: 'currency', align: 'right' },
     { key: 'pf_deduct_percent', label: 'PF %', align: 'right' },
@@ -95,12 +130,22 @@ export const salarySetupConfig: PageConfig = {
     { key: 'net_salary', label: 'Net', type: 'currency', align: 'right' },
     { key: 'is_active', label: 'Status', type: 'status' },
   ],
+  filters: [
+    SESSION_FILTER,
+    { name: 'is_active', label: 'Status', type: 'dropdown', options: [
+      { label: 'Active', value: 'true' }, { label: 'Inactive', value: 'false' },
+    ] },
+  ],
 };
 
 export const allowanceConfig: PageConfig = {
   title: 'Allowances',
   subtitle: 'Manage salary allowance types',
   endpoint: '/hr/allowances/',
+  cute: true,
+  // HRA/Medical are percentages, Transport is a fixed Rs. amount — adding
+  // them into one "Total shown" figure would be nonsense.
+  cuteHideTotal: true,
   fields: [
     { name: 'name', label: 'Name', type: 'text', required: true },
     { name: 'code', label: 'Code', type: 'text', required: true },
@@ -112,7 +157,10 @@ export const allowanceConfig: PageConfig = {
     { key: 'name', label: 'Name' },
     { key: 'code', label: 'Code' },
     { key: 'is_percentage', label: 'Type', render: (v: boolean) => v ? 'Percentage' : 'Fixed' },
-    { key: 'default_amount', label: 'Amount', type: 'currency', align: 'right' },
+    { key: 'default_amount', label: 'Amount / Rate', type: 'currency', align: 'right',
+      render: (v, row) => row.is_percentage
+        ? `${Number(v)}% of basic`
+        : `Rs. ${Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` },
     { key: 'is_active', label: 'Status', type: 'status' },
   ],
 };
@@ -121,6 +169,10 @@ export const deductionConfig: PageConfig = {
   title: 'Deductions',
   subtitle: 'Manage salary deduction types',
   endpoint: '/hr/deductions/',
+  cute: true,
+  icon: '✂️',
+  cuteLabel: 'Payroll rules',
+  cuteHideTotal: true,
   fields: [
     { name: 'name', label: 'Name', type: 'text', required: true },
     { name: 'code', label: 'Code', type: 'text', required: true },
@@ -142,7 +194,7 @@ export const deductionConfig: PageConfig = {
     { key: 'category', label: 'Category' },
     { key: 'calculation_base', label: 'Applied To' },
     { key: 'is_percentage', label: 'Type', render: (v: boolean) => v ? 'Percentage' : 'Fixed' },
-    { key: 'default_rate', label: 'Rate', type: 'number', align: 'right' },
+    { key: 'default_rate', label: 'Rate (%)', type: 'number', align: 'right' },
     { key: 'default_amount', label: 'Amount', type: 'currency', align: 'right' },
     { key: 'account_code', label: 'Account' },
     { key: 'is_mandatory', label: 'Mandatory', render: (v: boolean) => v ? 'Yes' : 'No' },
@@ -154,26 +206,38 @@ export const generateSalaryConfig: PageConfig = {
   title: 'Generate Salary',
   subtitle: 'Generate monthly salary slips for employees',
   endpoint: '/hr/payslips/',
+  noEdit: true,
+  noDelete: true,
+  saveEndpoint: '/hr/payslips/generate/',
+  saveMethod: 'post',
+  buildPayload: (f) => ({
+    employee_ids: f.employee ? [Number(f.employee)] : [],
+    month: Number(f.month),
+    year: Number(f.year),
+  }),
   fields: [
-    { name: 'employee', label: 'Employee', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/hr/employees/', labelField: 'first_name', valueField: 'id' } },
+    { name: 'employee', label: 'Employee', type: 'search-dropdown', apiOptions: { endpoint: '/hr/employees/', labelField: 'first_name', valueField: 'id' } },
     { name: 'month', label: 'Month', type: 'dropdown', required: true, options: NEPAL_MONTHS },
     { name: 'year', label: 'Year', type: 'number', required: true, min: 2000, max: 2100 },
   ],
   columns: payrollColumns,
+  filters: payrollFilters,
 };
 
 export const paySalaryConfig: PageConfig = {
   title: 'Pay Salary',
-  subtitle: 'Process salary payments',
+  subtitle: 'View salary slips — payment is recorded in Finance after approval',
   endpoint: '/hr/payslips/',
+  readOnly: true,
   fields: [
     { name: 'employee', label: 'Employee', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/hr/employees/', labelField: 'first_name', valueField: 'id' } },
     { name: 'month', label: 'Month', type: 'dropdown', required: true, options: NEPAL_MONTHS },
     { name: 'year', label: 'Year', type: 'number', required: true },
-    { name: 'payment_date', label: 'Payment Date', type: 'nepali-date', required: true },
+    { name: 'payment_date', label: 'Payment Date', type: 'nepali-date', adField: 'payment_date', required: true },
     { name: 'payment_mode', label: 'Payment Mode', type: 'dropdown', options: PAYMENT_MODES },
   ],
   columns: payrollColumns,
+  filters: payrollFilters,
 };
 
 export const salarySlipConfig: PageConfig = {
@@ -186,6 +250,7 @@ export const salarySlipConfig: PageConfig = {
     { name: 'year', label: 'Year', type: 'number' },
   ],
   columns: payrollColumns,
+  filters: payrollFilters,
 };
 
 export const salaryHistoryConfig: PageConfig = {
@@ -197,76 +262,70 @@ export const salaryHistoryConfig: PageConfig = {
     { name: 'year', label: 'Year', type: 'number' },
   ],
   columns: payrollColumns,
+  filters: payrollFilters,
 };
 
+// Bonus / festival / overtime are paid through payroll allowances, not a
+// separate backend entity. Show the real payslips read-only instead of posting
+// flat fields that PayslpSerializer ignores.
 export const bonusConfig: PageConfig = {
   title: 'Bonus',
-  subtitle: 'Manage employee bonuses',
+  subtitle: 'Bonus is a payslip allowance — filter the payroll slips here',
   endpoint: '/hr/payslips/',
-  fields: [
-    { name: 'employee', label: 'Employee', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/hr/employees/', labelField: 'first_name', valueField: 'id' } },
-    { name: 'amount', label: 'Bonus Amount', type: 'number', required: true, min: 0, prefix: 'Rs.' },
-    { name: 'month', label: 'Month', type: 'dropdown', options: NEPAL_MONTHS },
-    { name: 'year', label: 'Year', type: 'number' },
-    { name: 'remarks', label: 'Reason', type: 'text' },
-  ],
+  readOnly: true,
+  fields: [],
   columns: payrollColumns,
+  filters: payrollFilters,
 };
 
 export const festivalAllowanceConfig: PageConfig = {
   title: 'Festival Allowance',
-  subtitle: 'Process festival allowances for employees',
+  subtitle: 'Festival pay is a payslip allowance — filter the payroll slips here',
   endpoint: '/hr/payslips/',
-  fields: [
-    { name: 'employee', label: 'Employee', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/hr/employees/', labelField: 'first_name', valueField: 'id' } },
-    { name: 'amount', label: 'Allowance Amount', type: 'number', required: true, min: 0, prefix: 'Rs.' },
-    { name: 'festival', label: 'Festival Name', type: 'text', required: true },
-    { name: 'year', label: 'Year', type: 'number' },
-    { name: 'remarks', label: 'Remarks', type: 'text' },
-  ],
+  readOnly: true,
+  fields: [],
   columns: payrollColumns,
+  filters: payrollFilters,
 };
 
 export const overtimeConfig: PageConfig = {
   title: 'Overtime',
-  subtitle: 'Track and manage employee overtime',
+  subtitle: 'Overtime is paid through payslip allowances — filter the slips here',
   endpoint: '/hr/payslips/',
-  fields: [
-    { name: 'employee', label: 'Employee', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/hr/employees/', labelField: 'first_name', valueField: 'id' } },
-    { name: 'date', label: 'Date', type: 'nepali-date', required: true },
-    { name: 'hours', label: 'Hours', type: 'number', required: true, min: 0, step: 0.5 },
-    { name: 'rate', label: 'Rate per Hour', type: 'number', min: 0, prefix: 'Rs.' },
-    { name: 'remarks', label: 'Remarks', type: 'text' },
-  ],
-  columns: [
-    { key: 'employee_name', label: 'Employee' },
-    { key: 'date', label: 'Date', type: 'date' },
-    { key: 'hours', label: 'Hours' },
-    { key: 'amount', label: 'Amount', type: 'currency', align: 'right' },
-  ],
+  readOnly: true,
+  fields: [],
+  columns: payrollColumns,
+  filters: payrollFilters,
 };
 
 export const advanceSalaryConfig: PageConfig = {
   title: 'Advance Salary',
   subtitle: 'Process advance salary requests',
-  endpoint: '/hr/payslips/',
+  endpoint: '/hr/salary-advances/',
   fields: [
     { name: 'employee', label: 'Employee', type: 'search-dropdown', required: true, apiOptions: { endpoint: '/hr/employees/', labelField: 'first_name', valueField: 'id' } },
     { name: 'amount', label: 'Advance Amount', type: 'number', required: true, min: 0, prefix: 'Rs.' },
-    { name: 'month', label: 'Recovery Month', type: 'dropdown', options: NEPAL_MONTHS },
-    { name: 'year', label: 'Year', type: 'number' },
+    { name: 'adjustment_month', label: 'Recovery Month', type: 'dropdown', required: true, options: NEPAL_MONTHS },
+    { name: 'adjustment_year', label: 'Year', type: 'number', required: true },
+    { name: 'paid_date', label: 'Paid Date', type: 'nepali-date', adField: 'paid_date', required: true },
+    { name: 'payment_mode', label: 'Payment Mode', type: 'dropdown', options: [{ label: 'Cash', value: 'cash' }, { label: 'Cheque', value: 'cheque' }, { label: 'Bank Transfer', value: 'bank_transfer' }] },
     { name: 'remarks', label: 'Reason', type: 'text' },
   ],
-  columns: payrollColumns,
+  columns: [
+    { key: 'employee_name', label: 'Employee' },
+    { key: 'amount', label: 'Amount', type: 'currency', align: 'right' },
+    { key: 'adjustment_month', label: 'Recovery Month' },
+    { key: 'adjustment_year', label: 'Year' },
+    { key: 'paid_date', label: 'Paid Date', type: 'nepali-date' },
+    { key: 'status', label: 'Status', type: 'badge', badgeColors: { Pending: 'bg-amber-100 text-amber-700', Settled: 'bg-green-100 text-green-700', Cancelled: 'bg-rose-100 text-rose-700' } },
+  ],
 };
 
 export const payrollReportConfig: PageConfig = {
   title: 'Payroll Report',
   subtitle: 'Monthly payroll summary report',
   endpoint: '/hr/payslips/',
-  fields: [
-    { name: 'month', label: 'Month', type: 'dropdown', options: NEPAL_MONTHS },
-    { name: 'year', label: 'Year', type: 'number' },
-  ],
+  fields: [],
   columns: payrollColumns,
+  filters: payrollFilters,
 };

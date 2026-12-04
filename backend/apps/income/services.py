@@ -1,3 +1,7 @@
+import logging
+
+logger = logging.getLogger(__name__)
+
 """Income services.
 
 Single source of truth for the income lifecycle. Every confirmed income
@@ -840,4 +844,4 @@ def _audit(action, tx, user, request=None, description=''):
             object_repr=tx.income_no, description=description, request=request,
         )
     except Exception:
-        pass
+        logger.exception("Audit record write failed")

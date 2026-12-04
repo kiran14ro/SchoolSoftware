@@ -64,6 +64,28 @@ class UserCreateSerializer(serializers.ModelSerializer):
         return user
 
 
+class PublicRegisterSerializer(serializers.ModelSerializer):
+    """Public signup must never let the caller pick a privileged role.
+
+    User.role defaults to ADMIN in the model, so leaving `role` writable on an
+    AllowAny endpoint hands every anonymous visitor the keys to the school.
+    Public signups are parent accounts; staff accounts are created by an admin
+    through UserViewSet.
+    """
+    class Meta:
+        model = User
+        fields = ['id', 'username', 'email', 'password', 'first_name', 'last_name',
+                  'phone', 'address']
+        extra_kwargs = {'password': {'write_only': True}}
+
+    def create(self, validated_data):
+        password = validated_data.pop('password')
+        user = User(**validated_data, role='PARENT')
+        user.set_password(password)
+        user.save()
+        return user
+
+
 class LoginSerializer(serializers.Serializer):
     username = serializers.CharField()
     password = serializers.CharField(write_only=True)
