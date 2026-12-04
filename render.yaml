@@ -13,7 +13,7 @@ services:
     name: schoolsoftware
     runtime: docker
     plan: free
-    region: frankfurt
+    region: singapore
     dockerContext: .
     dockerfilePath: ./backend/Dockerfile.render
     healthCheckPath: /health/
