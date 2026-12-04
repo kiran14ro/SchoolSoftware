@@ -12,7 +12,7 @@ object NepaliDates {
     private fun daysFromCivil(year: Int, month: Int, day: Int): Long {
         var y = year
         if (month <= 2) y--
-        val era = if (y >= 0) y else y - 399
+        val era = (if (y >= 0) y else y - 399) / 400
         val yoe = y - era * 400
         val mp = month + if (month > 2) -3 else 9
         val doy = (153 * mp + 2) / 5 + day - 1
@@ -78,7 +78,7 @@ object NepaliDates {
 
     private fun civilFromDays(days: Long): String {
         val z = days + 719468L
-        val era = if (z >= 0) z else z - 146096L
+        val era = (if (z >= 0) z else z - 146096L) / 146097L
         val doe = z - era * 146097L
         val yoe = (doe - doe / 1460L + doe / 36524L - doe / 146096L) / 365L
         var y = yoe + era * 400L

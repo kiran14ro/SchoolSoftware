@@ -61,9 +61,12 @@ class ApiClient(private val prefs: AppPreferences) {
                 }
             },
         )
-        .connectTimeout(25, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
-        .writeTimeout(60, TimeUnit.SECONDS)
+        // Free cloud hosting spins the server down after idle periods; the first
+        // request can take ~50s while it boots. Keep the client patient instead
+        // of failing with a generic network error.
+        .connectTimeout(60, TimeUnit.SECONDS)
+        .readTimeout(120, TimeUnit.SECONDS)
+        .writeTimeout(120, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
         .build()
 

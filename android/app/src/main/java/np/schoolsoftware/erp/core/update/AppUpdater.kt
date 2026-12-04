@@ -18,6 +18,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.TimeUnit
 
 /**
  * Checks a version manifest served by the SchoolSoftware backend and, when a
@@ -29,7 +30,10 @@ class AppUpdater(private val context: Context) {
 
     data class Info(val versionCode: Int, val versionName: String, val apkUrl: String)
 
-    private val client = OkHttpClient()
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(60, TimeUnit.SECONDS)
+        .readTimeout(120, TimeUnit.SECONDS)
+        .build()
     private val json = Json { ignoreUnknownKeys = true }
 
     suspend fun check(serverUrl: String): Info? = withContext(Dispatchers.IO) {
