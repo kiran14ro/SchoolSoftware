@@ -119,7 +119,7 @@ class ExamViewSet(viewsets.ModelViewSet):
         ).first()
 
         if not exam:
-            today = timezone.now().date()
+            today = timezone.localdate()
             exam = Exam.objects.create(
                 name=f'{exam_type.name} - {class_room.name} ({academic_year.name})',
                 exam_type=exam_type,
@@ -573,7 +573,7 @@ class MarksEntryViewSet(viewsets.ModelViewSet):
                     'message': f'Exam type not found.'
                 })
             from django.utils import timezone
-            today = timezone.now().date()
+            today = timezone.localdate()
             exam_name = f'{exam_type_obj.name} - {class_room.name} ({academic_year.name})'
             exam = Exam.objects.create(
                 name=exam_name,

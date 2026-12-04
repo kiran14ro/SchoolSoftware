@@ -11,6 +11,7 @@ import {
   SearchInput, EmptyState, Badge, Money, Field, Modal, ModalFooter, themeInputCls,
   ACTION_EDIT, ACTION_DELETE,
 } from '../components/CuteUI';
+import { getLocalDateString } from '../utils/nepaliDate';
 
 const DONATION_CODES = ['DONATION', 'GRANT', 'SPONSORSHIP'];
 
@@ -107,7 +108,7 @@ export default function DonationPage() {
 
   const totals = useMemo(() => {
     const valid = data.filter(d => d.status !== 'Cancelled' && d.status !== 'Reversed');
-    const today = new Date().toISOString().slice(0, 10);
+    const today = getLocalDateString();
     const now = new Date();
     const monthKey = `${now.getFullYear()}-${now.getMonth()}`;
     const todayTotal = valid.filter(d => d.date === today).reduce((s, d) => s + Number(d.total_amount || 0), 0);
@@ -186,7 +187,7 @@ export default function DonationPage() {
     ws['!cols'] = [{ wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 16 }, { wch: 30 }, { wch: 20 }, { wch: 14 }, { wch: 14 }, { wch: 12 }, { wch: 10 }, { wch: 30 }];
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Donations');
-    XLSX.writeFile(wb, `donations-${new Date().toISOString().slice(0, 10)}.xlsx`);
+    XLSX.writeFile(wb, `donations-${getLocalDateString()}.xlsx`);
     toast.success('Exported to Excel');
   };
 

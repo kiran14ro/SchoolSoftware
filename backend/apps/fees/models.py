@@ -695,7 +695,7 @@ class StudentFacility(models.Model):
         """
         if self.status not in ('active',):
             return False
-        today = timezone.now().date()
+        today = timezone.localdate()
         if self.start_date and today < self.start_date:
             return False
         if self.end_date and today > self.end_date:

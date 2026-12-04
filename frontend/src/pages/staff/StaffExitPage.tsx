@@ -14,6 +14,7 @@ import {
 import {
   ChalkModal, ChalkModalFooter, ChalkNotice, ChalkPill, chalkInp as chalkInpCls,
 } from '../../components/ChalkUI';
+import { getLocalDateString } from '../../utils/nepaliDate';
 
 const theme: Theme = THEMES.amber;
 const inp = themeInputCls(theme);
@@ -172,7 +173,7 @@ export default function StaffExitPage() {
           status: row.status,
           remarks: row.remarks,
           responsible_person: '',
-          cleared_date: row.status === 'Cleared' ? new Date().toISOString().slice(0, 10) : null,
+          cleared_date: row.status === 'Cleared' ? getLocalDateString() : null,
         });
       }
       toast.success('Clearance saved ✅');

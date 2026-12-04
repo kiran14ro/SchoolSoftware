@@ -41,6 +41,11 @@ export function getLocalDateString(date?: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+export function getLocalMonthString(date?: Date): string {
+  const d = date || new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
 export function getTodayBs(): string {
   try {
     const now = new Date();
@@ -164,14 +169,20 @@ export function getBsDayNames(): string[] {
 }
 
 export function getBsDaysInMonth(year: number, month: number): number {
-  if (month === 11) {
-    try {
-      const date = newNepaliDate(year, month, 1);
-      const nextMonth = newNepaliDate(year + 1, 0, 1);
-      return Math.ceil((nextMonth.toJsDate().getTime() - date.toJsDate().getTime()) / (1000 * 60 * 60 * 24));
-    } catch {
-      return 30;
-    }
+  // BS months are 29-32 days and the length changes every year, so it must be
+  // measured from the calendar rather than a fixed table. The old hardcoded
+  // array hid the 31st/32nd of several months and offered days that do not
+  // exist, which produced invalid dates in every picker.
+  try {
+    const start = newNepaliDate(year, month, 1).toJsDate().getTime();
+    const next = (month === 11
+      ? newNepaliDate(year + 1, 0, 1)
+      : newNepaliDate(year, month + 1, 1)
+    ).toJsDate().getTime();
+    const days = Math.round((next - start) / (1000 * 60 * 60 * 24));
+    if (days >= 29 && days <= 32) return days;
+  } catch {
+    /* fall back to the table below */
   }
   return BS_DAYS_IN_MONTH[month] || 30;
 }

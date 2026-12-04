@@ -11,6 +11,7 @@ import {
   GroupLabel, StatusPill, Modal, ModalFooter,
   ACTION_EDIT, ACTION_DELETE,
 } from '../components/CuteUI';
+import { getLocalDateString } from '../utils/nepaliDate';
 
 const ACCOUNT_TYPE_EMOJI: Record<string, string> = {
   Asset: '🏦', Liability: '📉', Income: '💵', Expense: '💸', Equity: '🏛️',
@@ -203,7 +204,7 @@ function VouchersTab({ showToast }: { showToast: (m: string) => void }) {
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState<Voucher | null>(null);
-  const [form, setForm] = useState<any>({ voucher_type: 'Receipt', date: new Date().toISOString().split('T')[0], description: '', ref_no: '', items: [{ account: 0, debit: 0, credit: 0, narration: '' }] });
+  const [form, setForm] = useState<any>({ voucher_type: 'Receipt', date: getLocalDateString(), description: '', ref_no: '', items: [{ account: 0, debit: 0, credit: 0, narration: '' }] });
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -221,7 +222,7 @@ function VouchersTab({ showToast }: { showToast: (m: string) => void }) {
   };
   useEffect(() => { fetchData(); }, []);
 
-  const openCreate = () => { setEditing(null); setForm({ voucher_type: 'Receipt', date: new Date().toISOString().split('T')[0], description: '', ref_no: '', items: [{ account: 0, debit: 0, credit: 0, narration: '' }] }); setShowModal(true); };
+  const openCreate = () => { setEditing(null); setForm({ voucher_type: 'Receipt', date: getLocalDateString(), description: '', ref_no: '', items: [{ account: 0, debit: 0, credit: 0, narration: '' }] }); setShowModal(true); };
 
   const addItem = () => setForm({ ...form, items: [...form.items, { account: 0, debit: 0, credit: 0, narration: '' }] });
   const removeItem = (idx: number) => setForm({ ...form, items: form.items.filter((_: any, i: number) => i !== idx) });
@@ -515,7 +516,7 @@ function BankReconciliationTab({ showToast }: { showToast: (m: string) => void }
   };
   useEffect(() => { fetchData(); }, []);
 
-  const openCreate = () => { setEditing(null); setForm({ account: 0, statement_date: new Date().toISOString().split('T')[0], bank_balance: 0, book_balance: 0, notes: '' }); setShowModal(true); };
+  const openCreate = () => { setEditing(null); setForm({ account: 0, statement_date: getLocalDateString(), bank_balance: 0, book_balance: 0, notes: '' }); setShowModal(true); };
   const openEdit = (item: BankReconciliation) => { setEditing(item); setForm({ ...item, account: item.account || 0 }); setShowModal(true); };
 
   const handleSubmit = async () => {

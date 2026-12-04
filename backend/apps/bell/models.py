@@ -1,4 +1,5 @@
 from django.db import models
+from django.utils import timezone
 
 
 class BellSound(models.Model):
@@ -173,7 +174,7 @@ class Notice(models.Model):
 
     def is_live(self, check_date=None):
         from datetime import date as _date
-        d = check_date or _date.today()
+        d = check_date or timezone.localdate()
         if not self.is_active:
             return False
         if self.start_date and d < self.start_date:

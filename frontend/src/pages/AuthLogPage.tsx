@@ -8,6 +8,7 @@ import {
   THEMES, type Theme, themeInputCls, PageHeader, StatCard, TabCards, Panel, SectionTitle,
   SearchInput, Th, Tr, EmptyState, Badge,
 } from '../components/CuteUI';
+import { getLocalDateString } from '../utils/nepaliDate';
 
 const theme: Theme = THEMES.sky;
 const inp = themeInputCls(theme);
@@ -703,7 +704,7 @@ export default function AuthLogPage() {
   const [dashboard, setDashboard] = useState<AuditDashboard | null>(null);
   const [dashLoading, setDashLoading] = useState(true);
   const [dashError, setDashError] = useState(false);
-  const todayBS = adToBs(new Date().toISOString().split('T')[0]);
+  const todayBS = adToBs(getLocalDateString());
 
   useEffect(() => {
     if (tab === 'dashboard') {

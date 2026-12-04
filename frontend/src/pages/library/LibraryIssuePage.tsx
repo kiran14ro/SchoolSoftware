@@ -13,6 +13,7 @@ import {
   ChalkStat, ChalkTable, ChalkTitle, chalkBtn, chalkBtnSolid, chalkInp as inp,
   chalkRow, chalkTd, chalkTh, chalkTileSm,
 } from '../../components/ChalkUI';
+import { getLocalDateString } from '../../utils/nepaliDate';
 
 interface MemberWithDetails extends LibraryMember {
   member_name: string;
@@ -66,10 +67,10 @@ const MINI_INK: Record<string, string> = {
 const addDays = (adDate: string, days: number) => {
   const d = new Date(adDate);
   d.setDate(d.getDate() + days);
-  return d.toISOString().slice(0, 10);
+  return getLocalDateString(d);
 };
 
-const todayAd = () => new Date().toISOString().slice(0, 10);
+const todayAd = () => getLocalDateString();
 
 /**
  * A result row in the member picker.

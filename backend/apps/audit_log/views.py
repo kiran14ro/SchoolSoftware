@@ -6,7 +6,7 @@ from rest_framework.response import Response
 from django.contrib.auth import get_user_model
 from django.db.models import Count, Q
 from django.utils import timezone
-from django.utils.dateparse import parse_date
+from apps.school.dates import parse_date_value as parse_date
 from datetime import timedelta
 
 from .models import AuditLog, LoginHistory, UserSession, SecurityLog, UserActivityLog

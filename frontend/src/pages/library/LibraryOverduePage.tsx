@@ -7,6 +7,7 @@ import {
   ChalkPager, ChalkPill, ChalkSearch, ChalkStat, ChalkTable, ChalkTitle,
   chalkBtn, chalkBtnSolid, chalkInp as inp, chalkRow, chalkTd, chalkTh,
 } from '../../components/ChalkUI';
+import { getLocalDateString } from '../../utils/nepaliDate';
 
 const CLASS_ORDER = ['PG', 'Nursery', 'LKG', 'UKG', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
 const classSort = (a: string, b: string) => {
@@ -275,7 +276,7 @@ export default function LibraryOverduePage() {
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
     const a = document.createElement('a');
     a.href = url;
-    a.download = `overdue-books-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `overdue-books-${getLocalDateString()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
     toast.success(`⬇️ ${filtered.length} row export भयो`);

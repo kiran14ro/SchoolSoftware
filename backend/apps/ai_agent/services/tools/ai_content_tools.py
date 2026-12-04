@@ -625,7 +625,7 @@ class SchoolDailySummaryTool(BaseTool):
         from django.db.models import Sum, Count, Q
         from django.utils import timezone
 
-        today = timezone.now().date()
+        today = timezone.localdate()
 
         total_students = Student.objects.filter(is_active=True).count()
         total_teachers = User.objects.filter(role='TEACHER', is_active=True).count()

@@ -8,6 +8,7 @@ import {
   THEMES, type Theme, themeInputCls, Field, Modal, ModalFooter, SearchInput,
   Panel, Badge,
 } from '../../components/CuteUI';
+import { getLocalDateString } from '../../utils/nepaliDate';
 
 const theme: Theme = THEMES.sky;
 const inp = themeInputCls(theme);
@@ -231,7 +232,7 @@ export function ClassSubjectMapper({ classRooms, subjects, examTypes = [], onRef
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `class-subject_${(className || 'class').replace(/\s+/g, '-')}_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `class-subject_${(className || 'class').replace(/\s+/g, '-')}_${getLocalDateString()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
     toast.success(`Exported ${rows.length} subject(s)`);

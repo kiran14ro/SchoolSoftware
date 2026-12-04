@@ -316,7 +316,7 @@ class IncomeDashboardView(APIView):
 
     def get(self, request):
         qs = _filtered_income_qs(request)
-        now = timezone.now().date()
+        now = timezone.localdate()
 
         def total(q):
             return q.exclude(status__in=['Cancelled', 'Reversed']).aggregate(

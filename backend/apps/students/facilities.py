@@ -50,7 +50,7 @@ def _is_live(record, today=None):
     if not getattr(record, 'is_active', True):
         return False
     from django.utils import timezone
-    today = today or timezone.now().date()
+    today = today or timezone.localdate()
     start = getattr(record, 'effective_from', None) or getattr(record, 'start_date', None)
     end = getattr(record, 'effective_to', None) or getattr(record, 'end_date', None)
     if start and today < start:
@@ -103,7 +103,7 @@ def _generic_facilities(student, academic_year):
             .select_related('facility')
             .order_by('facility__sort_order', 'facility__name'))
 
-    today = timezone.now().date()
+    today = timezone.localdate()
     out = []
     for row in rows:
         start = row.start_date
@@ -431,7 +431,7 @@ def facilities_overview(*, academic_year, class_room=None, search=''):
     summary = {'total': len(rows), 'transport': 0, 'hostel': 0, 'scholarship': 0,
                'discount': 0, 'library': 0, 'medical': 0, 'other': 0}
 
-    today = timezone.now().date()
+    today = timezone.localdate()
 
     def in_force(row):
         if row.start_date and row.start_date > today:

@@ -6,6 +6,7 @@ import {
   THEMES, type Theme, themeInputCls, PageHeader, StatCard, TabCards, Panel, SectionTitle,
   SearchInput, Th, Tr, LoadingState, EmptyState, Badge, AddButton, Field, Modal, ModalFooter,
 } from '../../components/CuteUI';
+import { getLocalDateString } from '../../utils/nepaliDate';
 
 const theme: Theme = THEMES.sky;
 const inp = themeInputCls(theme);
@@ -148,7 +149,7 @@ export default function LibraryVisitsPage() {
     }
   };
 
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = getLocalDateString();
   const todayVisits = visits.filter((v) => v.visit_date === todayStr);
   const filtered = todayVisits.filter((v) => {
     if (!search) return true;

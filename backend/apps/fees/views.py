@@ -2314,7 +2314,7 @@ class StudentFacilityViewSet(viewsets.ModelViewSet):
             # "Active" means in force today, not merely status='active' - an
             # enrolment whose end date has passed is history and must not be
             # counted as a current one.
-            today = timezone.now().date()
+            today = timezone.localdate()
             qs = qs.filter(status='active').filter(
                 Q(start_date__isnull=True) | Q(start_date__lte=today)).filter(
                 Q(end_date__isnull=True) | Q(end_date__gte=today))
@@ -2448,7 +2448,7 @@ class StudentFacilityViewSet(viewsets.ModelViewSet):
 
     def perform_destroy(self, instance):
         """End, never delete. The row is how a past term stays readable."""
-        ended_on = instance.end_date or timezone.now().date()
+        ended_on = instance.end_date or timezone.localdate()
         instance.status = 'ended'
         instance.end_date = ended_on
         instance.updated_by = self.request.user

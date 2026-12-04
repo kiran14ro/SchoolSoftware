@@ -11,6 +11,8 @@ import {
    Th, Tr, LoadingState, EmptyState, Badge, Money, AddButton, RowActions,
   Field, Modal, ModalFooter, GroupLabel,
 } from '../components/CuteUI';
+import { getLocalDateString } from '../utils/nepaliDate';
+import { getLocalMonthString } from '../utils/nepaliDate';
 
 const theme: Theme = THEMES.sky;
 const inp = themeInputCls(theme);
@@ -67,7 +69,7 @@ export default function ExpensesPage() {
 
   const categories = [...new Set(data.map(e => e.category))].filter(Boolean);
 
-  const thisMonth = new Date().toISOString().slice(0, 7);
+  const thisMonth = getLocalMonthString();
   const thisMonthExpenses = data.filter(e => e.date?.startsWith(thisMonth));
   const totalThisMonth = thisMonthExpenses.reduce((s, e) => s + Number(e.amount), 0);
 
@@ -78,7 +80,7 @@ export default function ExpensesPage() {
 
   const openCreate = () => {
     setEditing(null);
-    setForm({ payment_mode: 'Cash', date: new Date().toISOString().slice(0, 10) });
+    setForm({ payment_mode: 'Cash', date: getLocalDateString() });
     setShowModal(true);
   };
 

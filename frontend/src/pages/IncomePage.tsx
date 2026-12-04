@@ -20,6 +20,7 @@ import {
   SearchInput, Chips, Panel, SectionTitle, Th, Tr, EmptyState, LoadingState,
   Badge, Money, AddButton, RowActions, Field, ToggleRow, GroupLabel, Modal, ModalFooter,
 } from '../components/CuteUI';
+import { getLocalDateString } from '../utils/nepaliDate';
 
 const PAYMENT_METHODS = ['Cash', 'Bank', 'Cheque', 'Online Transfer', 'QR', 'Mobile Banking', 'Card', 'eSewa', 'Khalti', 'IME Pay', 'Other'];
 const SOURCE_TYPES = ['Student', 'Parent', 'Government', 'Organization', 'Donor', 'Sponsor', 'Bank', 'Tenant', 'Customer', 'Other'];
@@ -340,7 +341,7 @@ export default function IncomePage() {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `income-report-${reportGroupBy}-${new Date().toISOString().slice(0, 10)}.pdf`;
+        a.download = `income-report-${reportGroupBy}-${getLocalDateString()}.pdf`;
         a.click();
         URL.revokeObjectURL(url);
         toast.success('PDF report downloaded');
@@ -376,7 +377,7 @@ export default function IncomePage() {
         const ws = XLSX.utils.json_to_sheet(rows);
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, 'Income');
-        XLSX.writeFile(wb, `income-${new Date().toISOString().slice(0, 10)}.xlsx`);
+        XLSX.writeFile(wb, `income-${getLocalDateString()}.xlsx`);
       } else {
         const header = Object.keys(rows[0] || {});
         const csv = [header.join(','), ...rows.map(r => header.map(h => `"${String(r[h] ?? '').replace(/"/g, '""')}"`).join(','))].join('\n');
@@ -384,7 +385,7 @@ export default function IncomePage() {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `income-${new Date().toISOString().slice(0, 10)}.csv`;
+        a.download = `income-${getLocalDateString()}.csv`;
         a.click();
         URL.revokeObjectURL(url);
       }

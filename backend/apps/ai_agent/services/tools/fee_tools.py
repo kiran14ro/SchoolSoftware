@@ -135,7 +135,7 @@ class GetCollectionTodayTool(BaseTool):
         from django.db.models import Sum, Count
         from django.utils import timezone
 
-        today = timezone.now().date()
+        today = timezone.localdate()
         today_payments = Payment.objects.filter(date_bs__isnull=False)
 
         from django.utils import timezone as tz

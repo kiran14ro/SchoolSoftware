@@ -8,6 +8,7 @@ import NepaliDateField from '../components/NepaliDateField';
 import { facilityApi, academicYears, students, feeHeads, classrooms } from '../api';
 import type { Facility, StudentFacility } from '../types';
 import { BENEFIT_TYPES } from '../types';
+import { getLocalDateString } from '../utils/nepaliDate';
 
 const CATEGORIES = [
   { label: 'Meal / Canteen', value: 'meal' },
@@ -788,7 +789,7 @@ function ReportsTab({ session, years }: { session: number | ''; years: any[] }) 
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `facility-report-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `facility-report-${getLocalDateString()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };

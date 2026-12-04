@@ -21,7 +21,8 @@ from datetime import date, timedelta
 
 from django.db import transaction
 from django.db.models import Q
-from django.utils.dateparse import parse_date
+from apps.school.dates import parse_date_value as parse_date
+from django.utils import timezone
 
 # Approximate day offsets from Baisakh 1 (the start of the Nepali school year).
 # Used only to give a newly aligned exam a sensible AD date range; the BS month
@@ -108,7 +109,7 @@ def align_exams_for_year(year, months=None):
 
         year_start = year.start_date
         if isinstance(year_start, str):
-            year_start = parse_date(year_start) or date.today()
+            year_start = parse_date(year_start) or timezone.localdate()
         start = year_start + timedelta(days=_MONTH_DAY_OFFSETS.get(month, 0) + 10)
         end = start + timedelta(days=7)
         full_name = f'{name} {year.name}'
@@ -170,7 +171,7 @@ def ensure_exam_for(year, class_room, exam_type):
         month = months[0] if months else ''
     year_start = year.start_date
     if isinstance(year_start, str):
-        year_start = parse_date(year_start) or date.today()
+        year_start = parse_date(year_start) or timezone.localdate()
     start = year_start + timedelta(days=_MONTH_DAY_OFFSETS.get(month, 0) + 10)
     end = start + timedelta(days=7)
 

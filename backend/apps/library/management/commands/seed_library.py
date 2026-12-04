@@ -135,7 +135,7 @@ class Command(BaseCommand):
                         'status': 'available',
                         'condition': random.choice(['new', 'good', 'fair']),
                         'purchase_price': Decimal(str(random.randint(200, 1200)) + '.00'),
-                        'purchase_date': timezone.now().date(),
+                        'purchase_date': timezone.localdate(),
                         'supplier': random.choice(suppliers) if suppliers else None,
                         'location': main_lib,
                         'rack': random.choice(racks),
@@ -191,7 +191,7 @@ class Command(BaseCommand):
             if not copies.exists():
                 continue
             copy = random.choice(list(copies))
-            issue_date = timezone.now().date()
+            issue_date = timezone.localdate()
             due_date = issue_date + timedelta(days=14)
             issue, created = LibraryIssue.objects.get_or_create(
                 member=member,
@@ -246,7 +246,7 @@ class Command(BaseCommand):
             member = random.choice(members)
             LibraryVisit.objects.get_or_create(
                 member=member,
-                visit_date=timezone.now().date(),
+                visit_date=timezone.localdate(),
                 defaults={
                     'purpose': random.choice(['study', 'research', 'reading', 'borrowing']),
                 }

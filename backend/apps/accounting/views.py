@@ -407,14 +407,10 @@ class CashBookView(APIView):
             cash_ids = list(cash_accounts.values_list('id', flat=True))
 
         def parse_date(v):
-            if not v:
-                return None
-            for fmt in ('%Y-%m-%d', '%Y/%m/%d'):
-                try:
-                    return datetime.strptime(v[:10], fmt).date()
-                except Exception:
-                    pass
-            return None
+            # Accept BS (2083-04-15) and the usual AD spellings, so a Nepali
+            # date filter never silently returns an empty report.
+            from apps.school.dates import parse_date_value
+            return parse_date_value(v)
         df = parse_date(date_from)
         dt = parse_date(date_to)
 
@@ -513,14 +509,10 @@ class BankBookView(APIView):
         bank_ids = list(bank_accounts.values_list('id', flat=True))
 
         def parse_date(v):
-            if not v:
-                return None
-            for fmt in ('%Y-%m-%d', '%Y/%m/%d'):
-                try:
-                    return datetime.strptime(v[:10], fmt).date()
-                except Exception:
-                    pass
-            return None
+            # Accept BS (2083-04-15) and the usual AD spellings, so a Nepali
+            # date filter never silently returns an empty report.
+            from apps.school.dates import parse_date_value
+            return parse_date_value(v)
         df = parse_date(date_from)
         dt = parse_date(date_to)
 

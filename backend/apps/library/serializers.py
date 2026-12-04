@@ -505,7 +505,7 @@ class LibraryIssueSerializer(serializers.ModelSerializer):
             # `timezone` is django.utils.timezone, which has no `date` attr -
             # `timezone.date.today()` raised AttributeError while serialising
             # every single row, so GET /library/issues/ 500'd outright.
-            return timezone.now().date() > obj.due_date
+            return timezone.localdate() > obj.due_date
         return False
 
     def get_overdue_days(self, obj):
@@ -633,13 +633,13 @@ class LibraryIssueCreateSerializer(serializers.Serializer):
         copy = validated_data['_copy']
         book = validated_data['_book']
 
-        issue_date = timezone.now().date()
+        issue_date = timezone.localdate()
 
         rule = MembershipRule.objects.filter(member_type=member.member_type).first()
         loan_days = rule.loan_days if rule else 7
         due_date = validated_data.get('due_date') or issue_date + timezone.timedelta(days=loan_days)
 
-        issue_id = f"LI-{timezone.now().strftime('%Y%m%d')}-{timezone.now().microsecond}"
+        issue_id = f"LI-{timezone.localdate().strftime('%Y%m%d')}-{timezone.now().microsecond}"
 
         issue = LibraryIssue.objects.create(
             issue_id=issue_id,
@@ -683,7 +683,7 @@ class LibraryReturnSerializer(serializers.Serializer):
 
     def save(self):
         issue = self.validated_data['_issue']
-        return_date = timezone.now().date()
+        return_date = timezone.localdate()
 
         issue.return_date = return_date
         issue.status = 'returned'

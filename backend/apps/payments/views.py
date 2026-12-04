@@ -131,7 +131,7 @@ class PaymentViewSet(viewsets.ModelViewSet):
         from decimal import Decimal
         from apps.fees.models import Expense
 
-        today = timezone.now().date()
+        today = timezone.localdate()
         current_year = self.request.academic_year
 
         from apps.fees.models import Expense, Refund

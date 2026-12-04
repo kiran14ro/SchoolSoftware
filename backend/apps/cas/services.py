@@ -194,7 +194,7 @@ def seed_cas_data(academic_year, with_results=True):
     today = timezone.localdate()
     start = academic_year.start_date
     if isinstance(start, str):
-        from django.utils.dateparse import parse_date
+        from apps.school.dates import parse_date_value as parse_date
         start = parse_date(start)
     # Entry defaults to today's BS date, so current-year demo batches must use
     # today as well — otherwise the matrix opens empty even though data exists.

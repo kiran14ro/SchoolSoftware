@@ -25,7 +25,7 @@ class GetSchoolSummaryTool(BaseTool):
         total_teachers = User.objects.filter(role='TEACHER', is_active=True).count()
         total_staff = User.objects.filter(role__in=['STAFF', 'ACCOUNTANT', 'LIBRARIAN', 'RECEPTIONIST'], is_active=True).count()
 
-        today_ad = timezone.now().date()
+        today_ad = timezone.localdate()
         today_attendance = Attendance.objects.filter(created_at__date=today_ad)
         present_today = today_attendance.filter(status='Present').count()
         absent_today = today_attendance.filter(status='Absent').count()
@@ -37,7 +37,7 @@ class GetSchoolSummaryTool(BaseTool):
             total=Sum(F('items__amount') - F('items__amount_paid'))
         )['total'] or 0
 
-        upcoming_exams = Exam.objects.filter(is_published=True, start_date_bs__gte=str(timezone.now().date())).count()
+        upcoming_exams = Exam.objects.filter(is_published=True, start_date_bs__gte=str(timezone.localdate())).count()
 
         summary = {
             'total_students': total_students,
@@ -82,7 +82,7 @@ class GetTeacherDashboardTool(BaseTool):
         teacher_subjects = TeacherSubject.objects.filter(teacher=self.user).select_related('subject', 'academic_year')
         subjects = [ts.subject.name for ts in teacher_subjects]
 
-        today_ad = timezone.now().date()
+        today_ad = timezone.localdate()
         today_attendance = Attendance.objects.filter(
             teacher=self.user,
             created_at__date=today_ad

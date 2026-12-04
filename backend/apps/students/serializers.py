@@ -17,103 +17,14 @@ from .models import (AcademicYear, ClassRoom, Section, Student, StudentType,
 
 logger = logging.getLogger(__name__)
 
-_NEPALI_DIGITS = str.maketrans('०१२३४५६७८९', '0123456789')
-_BAD_DATE_MESSAGE = (
-    'Enter a date like 2083-01-02 (BS) or 2026-04-15 (AD). '
-    'The year, month and day can be separated by - / or .'
+# Date parsing lives in apps.school.dates so every serializer (not only this
+# one) can share the same tolerant Bikram Sambat/Gregorian handling.
+from apps.school.dates import (  # noqa: E402
+    BAD_DATE_MESSAGE as _BAD_DATE_MESSAGE,
+    ad_to_bs_string,
+    parse_bs_date,
+    parse_date_value,
 )
-
-
-def _date_numbers(value):
-    """Pull three integers out of the many date spellings people use.
-
-    Handles ``2083-01-02``, ``2083/01/02``, ``2083.01.02``, ``15-01-2083``,
-    ISO timestamps such as ``2083-01-02T00:00:00.000Z`` and Nepali digits.
-    Returns ``(year, month, day)`` or ``None``.
-    """
-    if not isinstance(value, str):
-        return None
-    text = value.strip().translate(_NEPALI_DIGITS)
-    if not text:
-        return None
-    # Taking every digit group copes with ISO timestamps (the time part comes
-    # after the date), annotations like "2083-01-02 BS" and Nepali digits.
-    groups = re.findall(r'\d+', text)
-    if len(groups) < 3:
-        return None
-    first, second, third = groups[0], groups[1], groups[2]
-    # Prefer the leading three numbers. If the first group is a short day and
-    # the last is a four-digit year, the office typed day-first.
-    if len(first) <= 2 and len(third) == 4:
-        year, month, day = int(third), int(second), int(first)
-    else:
-        year, month, day = int(first), int(second), int(third)
-    if not (1 <= month <= 12 and 1 <= day <= 31):
-        return None
-    return year, month, day
-
-
-def _bs_to_gregorian(year, month, day):
-    """Convert a Bikram Sambat date to a ``datetime.date`` (or ``None``)."""
-    from datetime import date
-
-    try:
-        from nepali_date_converter import nepali_to_english_converter
-        converted = nepali_to_english_converter(year, month, day)
-        return date.fromisoformat(str(converted))
-    except Exception:
-        pass
-    try:
-        from nepali_datetime import date as nd
-        return nd(year, month, day).to_datetime_date()
-    except Exception:
-        return None
-
-
-def parse_date_value(value):
-    """Best-effort parser shared by the field and the academic-year validator.
-
-    A year of 2070 or more is treated as Bikram Sambat and converted to AD.
-    Anything else is Gregorian. Returns a ``date`` or ``None``.
-    """
-    from datetime import date
-
-    numbers = _date_numbers(value)
-    if not numbers:
-        return None
-    year, month, day = numbers
-    if year >= 2070:
-        return _bs_to_gregorian(year, month, day)
-    try:
-        return date(year, month, day)
-    except ValueError:
-        return None
-
-
-def parse_bs_date(value):
-    """Parse a value that is meant to be Bikram Sambat, returning AD."""
-    numbers = _date_numbers(value)
-    if not numbers:
-        return None
-    year, month, day = numbers
-    # A BS mirror field that somehow contains a Gregorian year still works if
-    # it is a real Gregorian date; the UI likes to mix the two up.
-    if year < 2070:
-        from datetime import date
-        try:
-            return date(year, month, day)
-        except ValueError:
-            return None
-    return _bs_to_gregorian(year, month, day)
-
-
-def ad_to_bs_string(value):
-    """Format an AD date as a Bikram Sambat ``YYYY-MM-DD`` string."""
-    try:
-        from nepali_datetime import date as nd
-        return str(nd.from_datetime_date(value))
-    except Exception:
-        return ''
 
 
 class FlexibleDateField(serializers.DateField):

@@ -15,6 +15,7 @@ import {
   Panel, SectionTitle, Th, Tr, EmptyState, LoadingState, Badge, Money,
   AddButton, RowActions, Field, Modal, ModalFooter,
 } from '../components/CuteUI';
+import { getLocalDateString } from '../utils/nepaliDate';
 
 const PAYMENT_MODES = ['Cash', 'Bank', 'Cheque', 'Online Transfer', 'QR', 'Mobile Banking', 'Card', 'eSewa', 'Khalti', 'IME Pay', 'Other'];
 const SOURCE_TYPES = ['Student', 'Parent', 'Government', 'Organization', 'Donor', 'Sponsor', 'Bank', 'Tenant', 'Customer', 'Other'];
@@ -91,7 +92,7 @@ export default function OtherIncomePage() {
 
   const totals = useMemo(() => {
     const valid = data.filter(d => d.status !== 'Cancelled' && d.status !== 'Reversed');
-    const today = new Date().toISOString().slice(0, 10);
+    const today = getLocalDateString();
     const now = new Date();
     const monthKey = `${now.getFullYear()}-${now.getMonth()}`;
     const todayTotal = valid.filter(d => d.date === today).reduce((s, d) => s + Number(d.total_amount || 0), 0);
@@ -183,7 +184,7 @@ export default function OtherIncomePage() {
     ws['!cols'] = [{ wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 16 }, { wch: 30 }, { wch: 20 }, { wch: 14 }, { wch: 12 }, { wch: 10 }, { wch: 30 }];
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Income');
-    XLSX.writeFile(wb, `other-income-${new Date().toISOString().slice(0, 10)}.xlsx`);
+    XLSX.writeFile(wb, `other-income-${getLocalDateString()}.xlsx`);
     toast.success('Exported to Excel');
   };
 

@@ -14,6 +14,7 @@ import {
   inputCls, themeInputCls,
   ACTION_EDIT, ACTION_DELETE,
 } from '../components/CuteUI';
+import { getLocalDateString } from '../utils/nepaliDate';
 
 const T: Theme = THEMES.professional;
 const inp = themeInputCls(T);
@@ -357,7 +358,7 @@ export default function FeeInvoicePage() {
     const csv = [head, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' }));
-    a.download = `fee_invoices_${filterYear || 'all-years'}_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `fee_invoices_${filterYear || 'all-years'}_${getLocalDateString()}.csv`;
     a.click();
     URL.revokeObjectURL(a.href);
     toast.success(`Exported ${rows.length} invoice(s)`);

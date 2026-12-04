@@ -364,7 +364,7 @@ def ai_dashboard_stats(request):
     if request.user.role not in ['ADMIN', 'TEACHER', 'ACCOUNTANT']:
         return Response({'error': 'Permission denied'}, status=403)
 
-    today = timezone.now().date()
+    today = timezone.localdate()
     stats = {
         'total_conversations': Conversation.objects.filter(user=request.user).count(),
         'conversations_today': Conversation.objects.filter(user=request.user, created_at__date=today).count(),

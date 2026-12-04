@@ -24,6 +24,7 @@ import {
   ACTION_EDIT, ACTION_DELETE,
 } from '../components/CuteUI';
 import type { ComponentType } from 'react';
+import { getLocalDateString } from '../utils/nepaliDate';
 
 type Tab = 'dashboard' | 'setup' | 'entry' | 'progress' | 'remedial' | 'reports';
 
@@ -1481,7 +1482,7 @@ function ReportsTab({ ayId, filters, lookups }: { ayId?: number; filters: any; l
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
     const tn = (lookups.terms.find(t => t.id === filters.term)?.name || 'all-terms').replace(/\s+/g, '-');
     const cn = (lookups.classRooms.find(c => c.id === filters.class_room)?.name || 'class').replace(/\s+/g, '-');
-    a.download = `cas_report_${cn}_${tn}_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `cas_report_${cn}_${tn}_${getLocalDateString()}.csv`;
     a.click();
     toast.success('CSV exported');
   };

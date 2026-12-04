@@ -6,6 +6,7 @@ from rest_framework.response import Response
 from django.db import transaction, models, IntegrityError
 from django.db.models import Count, Q
 from django.db.models.functions import Cast
+from django.utils import timezone
 from decimal import Decimal
 from .utils import generate_next_admission_no
 from .models import (AcademicYear, ClassRoom, Section, Student, StudentType,
@@ -828,7 +829,7 @@ class StudentPromotionViewSet(viewsets.ModelViewSet):
                     student.save()
 
                 # --- STUDENT HISTORY: Record the outcome ---
-                today = datetime.date.today()
+                today = timezone.localdate()
                 today_bs = to_year.start_date_bs or ''
                 if result == 'promoted':
                     description = f'Promoted from {from_class.name} to {to_class.name} for {to_year.name}'
@@ -878,7 +879,7 @@ class StudentPromotionViewSet(viewsets.ModelViewSet):
                 except Student.DoesNotExist:
                     continue
 
-                today = datetime.date.today()
+                today = timezone.localdate()
                 month_names = [m[0] for m in FEE_MONTHS]
 
                 existing_items = set(

@@ -65,7 +65,7 @@ def _audit(user, action, module, obj_id, obj_repr, changes=None, request=None):
 
 
 def _next_id(prefix):
-    today = timezone.now().strftime('%Y%m%d')
+    today = timezone.localdate().strftime('%Y%m%d')
     last = (LibraryAuditLog.objects
             .filter(module=prefix, object_id__startswith=f'{prefix}-{today}')
             .order_by('-object_id')
@@ -647,7 +647,7 @@ class LibraryIssueViewSet(DateRangeFilterMixin, viewsets.ModelViewSet):
         # to the membership rule when nothing came through. It used to be
         # overwritten unconditionally, so the date shown was never the one saved.
         due_date = serializer.validated_data.get('due_date')
-        issue_date = serializer.validated_data.get('issue_date') or timezone.now().date()
+        issue_date = serializer.validated_data.get('issue_date') or timezone.localdate()
         serializer.validated_data['issue_date'] = issue_date
         serializer.validated_data['due_date'] = due_date or (
             issue_date + timezone.timedelta(days=loan_days))
@@ -696,7 +696,7 @@ class LibraryIssueViewSet(DateRangeFilterMixin, viewsets.ModelViewSet):
         condition = (request.data.get('condition') or '').strip()
 
         with transaction.atomic():
-            issue.return_date = timezone.now().date()
+            issue.return_date = timezone.localdate()
             issue.returned_to = request.user
             issue.status = 'returned'
             if remarks:
@@ -758,7 +758,7 @@ class LibraryIssueViewSet(DateRangeFilterMixin, viewsets.ModelViewSet):
                        .first())
         if reservation:
             reservation.status = 'ready'
-            reservation.expiry_date = timezone.now().date() + timezone.timedelta(days=3)
+            reservation.expiry_date = timezone.localdate() + timezone.timedelta(days=3)
             reservation.notified = True
             reservation.save(update_fields=['status', 'expiry_date', 'notified'])
 
@@ -967,7 +967,7 @@ class LibraryLostBookViewSet(DateRangeFilterMixin, viewsets.ModelViewSet):
 
         lost.status = 'recovered'
         lost.resolved_by = request.user
-        lost.resolved_date = timezone.now().date()
+        lost.resolved_date = timezone.localdate()
         lost.save(update_fields=['status', 'resolved_by', 'resolved_date'])
 
         lost.copy.status = 'available'
@@ -990,7 +990,7 @@ class LibraryLostBookViewSet(DateRangeFilterMixin, viewsets.ModelViewSet):
 
         lost.status = 'settled'
         lost.resolved_by = request.user
-        lost.resolved_date = timezone.now().date()
+        lost.resolved_date = timezone.localdate()
         lost.save(update_fields=['status', 'resolved_by', 'resolved_date'])
 
         lost.copy.status = 'withdrawn'
@@ -1057,7 +1057,7 @@ class LibraryAcquisitionViewSet(DateRangeFilterMixin, viewsets.ModelViewSet):
 
         acq.status = 'approved'
         acq.approved_by = request.user
-        acq.approval_date = timezone.now().date()
+        acq.approval_date = timezone.localdate()
         acq.save(update_fields=['status', 'approved_by', 'approval_date'])
 
         _audit(request.user, 'approved', 'library_acquisition', acq.acquisition_id,
@@ -1102,7 +1102,7 @@ class LibraryAcquisitionViewSet(DateRangeFilterMixin, viewsets.ModelViewSet):
                     accession_number=acc,
                     barcode=bc,
                     purchase_price=acq.unit_price,
-                    purchase_date=timezone.now().date(),
+                    purchase_date=timezone.localdate(),
                     supplier=acq.supplier,
                     status='available',
                     condition='new',
@@ -1112,7 +1112,7 @@ class LibraryAcquisitionViewSet(DateRangeFilterMixin, viewsets.ModelViewSet):
 
             acq.received_quantity += qty
             acq.status = 'received'
-            acq.received_date = timezone.now().date()
+            acq.received_date = timezone.localdate()
             acq.save(update_fields=['received_quantity', 'status', 'received_date'])
 
         _audit(request.user, 'received', 'library_acquisition', acq.acquisition_id,
@@ -1265,7 +1265,7 @@ class LibraryVisitViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=['get'])
     def today_stats(self, request):
-        today = timezone.now().date()
+        today = timezone.localdate()
         visits = LibraryVisit.objects.filter(visit_date=today)
         total = visits.count()
         currently_in = visits.filter(exit_time__isnull=True).count()
@@ -1320,7 +1320,7 @@ class LibraryDashboardView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        today = timezone.now().date()
+        today = timezone.localdate()
 
         total_books = Book.objects.count()
         total_copies = BookCopy.objects.count()

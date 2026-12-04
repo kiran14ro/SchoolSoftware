@@ -1,3 +1,4 @@
+from django.utils import timezone
 """Keep student / teacher / fee data aligned with the active academic year.
 
 The office picks the running session once (AcademicYear.is_current). Everything
@@ -25,7 +26,7 @@ def get_current_academic_year(today=None):
     """
     from apps.students.models import AcademicYear
 
-    today = today or date.today()
+    today = today or timezone.localdate()
     flagged = AcademicYear.objects.filter(is_current=True).order_by('-start_date').first()
     covering = (AcademicYear.objects
                 .filter(start_date__lte=today, end_date__gte=today)

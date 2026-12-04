@@ -27,7 +27,7 @@ def _check_manage(request):
 def _played_today(sched):
     """Completed bells (PLAYED today, auto/manual) cannot ring again."""
     return BellExecutionLog.objects.filter(
-        bell_schedule=sched, execution_date=date.today(),
+        bell_schedule=sched, execution_date=timezone.localdate(),
         status='PLAYED',
         trigger_type__in=('AUTOMATIC', 'MANUAL')).exists()
 
@@ -57,7 +57,7 @@ def _now_in_tz(tz_name='Asia/Kathmandu'):
 
 def _active_special():
     """Highest-priority active special schedule whose date window matches today (if set)."""
-    today = date.today()
+    today = timezone.localdate()
     specials = SpecialSchedule.objects.filter(is_active=True).order_by('-priority')
     for sp in specials:
         if sp.start_date and today < sp.start_date:
@@ -200,7 +200,7 @@ class BellScheduleViewSet(viewsets.ModelViewSet):
         sched = self.get_object()
         log = BellExecutionLog.objects.create(
             bell_schedule=sched, bell_name=sched.name,
-            scheduled_time=sched.start_time, execution_date=date.today(),
+            scheduled_time=sched.start_time, execution_date=timezone.localdate(),
             trigger_type='TEST', status='PLAYED',
             sound_name=sched.sound.name if sched.sound else '',
             device_id=request.data.get('device_id', '')[:100],
@@ -223,7 +223,7 @@ class BellScheduleViewSet(viewsets.ModelViewSet):
                             status=status.HTTP_400_BAD_REQUEST)
         log = BellExecutionLog.objects.create(
             bell_schedule=sched, bell_name=sched.name,
-            scheduled_time=sched.start_time, execution_date=date.today(),
+            scheduled_time=sched.start_time, execution_date=timezone.localdate(),
             trigger_type='MANUAL', status='PLAYED',
             sound_name=sched.sound.name if sched.sound else '',
             device_id=request.data.get('device_id', '')[:100],
@@ -303,7 +303,7 @@ class NoticeViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=['get'], url_path='active')
     def active(self, request):
-        today = date.today()
+        today = timezone.localdate()
         qs = Notice.objects.filter(is_active=True)
         if request.query_params.get('kiosk') in ('1', 'true', 'yes'):
             qs = qs.filter(show_on_kiosk=True)
@@ -444,7 +444,7 @@ def ring_bell(request):
     log = BellExecutionLog.objects.create(
         bell_schedule=sched, bell_name=name,
         scheduled_time=sched.start_time if sched else None,
-        execution_date=date.today(), trigger_type='MANUAL', status='PLAYED',
+        execution_date=timezone.localdate(), trigger_type='MANUAL', status='PLAYED',
         sound_name=sound_name or '',
         device_id=str(request.data.get('device_id', ''))[:100],
         remarks=str(request.data.get('remarks', ''))[:255],
@@ -478,7 +478,7 @@ def test_bell(request):
     log = BellExecutionLog.objects.create(
         bell_schedule=sched, bell_name=(sched.name if sched else request.data.get('name', 'Test Bell')),
         scheduled_time=sched.start_time if sched else None,
-        execution_date=date.today(), trigger_type='TEST', status='PLAYED',
+        execution_date=timezone.localdate(), trigger_type='TEST', status='PLAYED',
         sound_name=sound_name or '',
         device_id=str(request.data.get('device_id', ''))[:100],
         remarks='Test ring',
@@ -501,7 +501,7 @@ def emergency_bell(request):
         pass
     log = BellExecutionLog.objects.create(
         bell_schedule=None, bell_name=request.data.get('name', 'Emergency Bell'),
-        scheduled_time=None, execution_date=date.today(),
+        scheduled_time=None, execution_date=timezone.localdate(),
         trigger_type='EMERGENCY', status='PLAYED', sound_name=sound_name,
         device_id=str(request.data.get('device_id', ''))[:100],
         remarks=str(request.data.get('remarks', 'Emergency'))[:255],
@@ -572,7 +572,7 @@ def claim_and_log(request):
 def report_summary(request):
     """Bell execution report: totals grouped by trigger/status + per-day counts."""
     from django.db.models import Count
-    from django.utils.dateparse import parse_date
+    from apps.school.dates import parse_date_value as parse_date
     s = _settings()
     now, _tz = _now_in_tz(s.timezone)
     d_to = parse_date(request.query_params.get('to') or '') or now.date()
@@ -594,7 +594,7 @@ def report_export(request):
     """Download execution history as CSV (?from=&to=)."""
     import csv
     from django.http import HttpResponse
-    from django.utils.dateparse import parse_date
+    from apps.school.dates import parse_date_value as parse_date
     s = _settings()
     now, _tz = _now_in_tz(s.timezone)
     d_to = parse_date(request.query_params.get('to') or '') or now.date()
@@ -617,7 +617,7 @@ def report_export(request):
 @permission_classes([IsAuthenticated])
 def week_calendar(request):
     """Upcoming N-day calendar preview with holiday/working-day flags + bells."""
-    from django.utils.dateparse import parse_date
+    from apps.school.dates import parse_date_value as parse_date
     s = _settings()
     now, _tz = _now_in_tz(s.timezone)
     try:

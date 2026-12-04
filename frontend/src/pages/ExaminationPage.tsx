@@ -1774,7 +1774,7 @@ function MarksEntryTab({
                     const url = URL.createObjectURL(blob);
                     const a = document.createElement("a");
                     a.href = url;
-                    a.download = `marks_${sub?.name || "subject"}_${currentYear?.name || ""}_${new Date().toISOString().slice(0, 10)}.csv`;
+                    a.download = `marks_${sub?.name || "subject"}_${currentYear?.name || ""}_${getLocalDateString()}.csv`;
                     a.click();
                     URL.revokeObjectURL(url);
                     toast.success("CSV exported");
@@ -2791,7 +2791,7 @@ ${CLASSIC_MARKSHEET_CSS}</style></head><body>`;
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `marks_${autoExam?.name || "export"}_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `marks_${autoExam?.name || "export"}_${getLocalDateString()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
     toast.success("CSV downloaded");
@@ -7083,7 +7083,7 @@ function ClassRoutineTab({ filters, classRooms, subjects }: any) {
       XLSX.utils.book_append_sheet(wb, ws, "Class Routine");
       XLSX.writeFile(
         wb,
-        `${slug}-${new Date().toISOString().slice(0, 10)}.xlsx`,
+        `${slug}-${getLocalDateString()}.xlsx`,
       );
     });
   };

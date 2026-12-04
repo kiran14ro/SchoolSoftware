@@ -3,6 +3,7 @@ import toast from 'react-hot-toast';
 import { bellApi } from '../api';
 import type { BellSchedule, BellTodayResponse } from '../types';
 import { playBellSound, stopBellAudio, unlockBellAudio } from '../utils/bellAudio';
+import { getLocalDateString } from '../utils/nepaliDate';
 
 const LS_PLAYED_PREFIX = 'digital-bell-played:';
 const LS_LEADER = 'digital-bell-leader';
@@ -348,7 +349,7 @@ export function useDigitalBellEngine(opts?: { volume?: number; autoStart?: boole
   }, []);
 
   const ringManual = useCallback(async (s: BellSchedule) => {
-    const dateKey = todayRef.current?.date || new Date().toISOString().slice(0, 10);
+    const dateKey = todayRef.current?.date || getLocalDateString();
     if (wasPlayed(dateKey, s.id)) {
       toast.error('यो घण्टी आज बजिसक्यो — completed bells cannot ring again');
       return;
@@ -371,7 +372,7 @@ export function useDigitalBellEngine(opts?: { volume?: number; autoStart?: boole
       toast.error(e?.response?.data?.detail || 'Ring failed');
       return;
     }
-    markPlayed(todayRef.current?.date || new Date().toISOString().slice(0, 10), s.id);
+    markPlayed(todayRef.current?.date || getLocalDateString(), s.id);
     setRinging(s);
     await playBellSound({
       fileUrl: s.sound_file_url, bellType: s.bell_type, durationSec: s.duration || 5, volume: volumeRef.current,

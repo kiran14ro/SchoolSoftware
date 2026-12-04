@@ -5,6 +5,7 @@ import {
   THEMES, StatCard, Chips, NoticeBar, Panel, PageHeader,
   Th, Tr, LoadingState, EmptyState, Badge, Money, themeInputCls,
 } from '../../components/CuteUI';
+import { getLocalDateString } from '../../utils/nepaliDate';
 
 /* ------------------------------------------------------------------
    Staff Reports — one request per report, nothing fetched up-front.
@@ -334,7 +335,7 @@ export default function StaffReportsPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `staff-${meta.name}-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `staff-${meta.name}-${getLocalDateString()}.csv`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

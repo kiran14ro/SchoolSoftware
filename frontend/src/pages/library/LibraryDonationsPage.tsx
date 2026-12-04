@@ -9,6 +9,7 @@ import {
   SearchInput, Th, Tr, LoadingState, EmptyState, Money,
   AddButton, RowActions, Field, GroupLabel, Modal, ModalFooter,
 } from '../../components/CuteUI';
+import { getLocalDateString } from '../../utils/nepaliDate';
 
 const theme: Theme = THEMES.sky;
 const inp = themeInputCls(theme);
@@ -51,7 +52,7 @@ export default function LibraryDonationsPage() {
 
   const openCreate = () => {
     setEditing(null);
-    setForm({ ...EMPTY_FORM, donation_date: new Date().toISOString().slice(0, 10) });
+    setForm({ ...EMPTY_FORM, donation_date: getLocalDateString() });
     setShowForm(true);
   };
 

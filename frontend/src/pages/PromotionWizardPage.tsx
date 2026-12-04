@@ -1,3 +1,4 @@
+import { getLocalDateString } from '../utils/nepaliDate';
 import { useEffect, useState, useMemo, Fragment, useRef } from 'react';
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
@@ -123,7 +124,7 @@ export default function PromotionWizardPage() {
       const currentDate = new Date(current.start_date);
       const nextYearDate = new Date(currentDate);
       nextYearDate.setFullYear(nextYearDate.getFullYear() + 1);
-      const nextYearStr = nextYearDate.toISOString().split('T')[0]; // YYYY-MM-DD
+      const nextYearStr = getLocalDateString(nextYearDate); // YYYY-MM-DD
 
       const nextYear = years.find(y => {
         if (!y.start_date || y.id === fromYear) return false;

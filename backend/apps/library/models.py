@@ -386,16 +386,15 @@ class LibraryIssue(models.Model):
         # no book could leave the building. Mint it here, the way LibraryFine
         # does, and only when the caller did not supply one.
         if not self.issue_id:
-            self.issue_id = f"LI-{timezone.now().strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
+            self.issue_id = f"LI-{timezone.localdate().strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
         if not self.issue_date:
-            self.issue_date = timezone.now().date()
+            self.issue_date = timezone.localdate()
         if not self.due_date:
             self.due_date = self.issue_date + timezone.timedelta(days=7)
         super().save(*args, **kwargs)
 
     def calculate_overdue_days(self):
-        from datetime import date
-        today = date.today()
+        today = timezone.localdate()
         grace = MembershipRule.objects.filter(member_type=self.member.member_type).first()
         grace_days = grace.grace_period_days if grace else 0
         effective_due = self.due_date + timezone.timedelta(days=grace_days)
@@ -441,7 +440,7 @@ class LibraryFine(models.Model):
 
     def save(self, *args, **kwargs):
         if not self.fine_id:
-            self.fine_id = f"LF-{timezone.now().strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
+            self.fine_id = f"LF-{timezone.localdate().strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
         self.remaining_amount = self.original_amount - self.paid_amount - self.waived_amount
         if self.remaining_amount <= 0:
             self.status = 'paid' if self.paid_amount > 0 else 'waived'
@@ -481,7 +480,7 @@ class LibraryFinePayment(models.Model):
         # librarian tries first. Mint it here, the way LibraryFine and
         # LibraryIssue do.
         if not self.payment_id:
-            self.payment_id = f"LFP-{timezone.now().strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
+            self.payment_id = f"LFP-{timezone.localdate().strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
         super().save(*args, **kwargs)
 
 

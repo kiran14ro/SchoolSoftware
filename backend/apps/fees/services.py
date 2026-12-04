@@ -14,6 +14,7 @@ import logging
 from decimal import Decimal, ROUND_HALF_UP
 
 from django.db import models, transaction
+from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 
@@ -92,7 +93,7 @@ def get_current_bs_month():
     try:
         from nepali_datetime import date as bs_date
         _names = [m[0] for m in NEPAL_MONTHS]
-        today = bs_date.today()
+        today = bs_date.from_datetime_date(timezone.localdate())
         return _names[(today.month - 1) % 12]
     except Exception:
         return 'Baisakh'

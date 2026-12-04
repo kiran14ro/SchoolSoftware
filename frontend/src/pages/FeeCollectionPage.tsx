@@ -13,6 +13,7 @@ import { buildSignatureHtml } from '../utils/signatures';
 import SignatureBlock from '../components/SignatureBlock';
 import type { Student, SchoolProfile, Scholarship } from '../types';
 import { BENEFIT_TYPES } from '../types';
+import { getLocalDateString } from '../utils/nepaliDate';
 
 /** Benefit code -> the wording a parent should see on a receipt. */
 const BENEFIT_LABEL: Record<string, string> = Object.fromEntries(
@@ -2006,7 +2007,7 @@ export default function FeeCollectionPage() {
         </div>
         <div class="header-right">
           <div class="status-badge">${statusLabel}</div>
-          <div class="print-date">${formatBsDisplayShort(adToBs(new Date().toISOString().slice(0, 10)))} | ${new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}</div>
+          <div class="print-date">${formatBsDisplayShort(adToBs(getLocalDateString()))} | ${new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}</div>
         </div>
       </div>
 

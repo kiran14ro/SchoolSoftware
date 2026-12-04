@@ -16,6 +16,7 @@ import {
   RowActions, Field, ToggleRow, GroupLabel, Modal, ModalFooter, NoticeBar,
   ACTION_GHOST, ACTION_EDIT,
 } from '../components/CuteUI';
+import { getLocalDateString } from '../utils/nepaliDate';
 
 const theme: Theme = THEMES.sky;
 const inp = themeInputCls(theme);
@@ -524,7 +525,7 @@ export default function StaffDirectoryPage() {
     const url = URL.createObjectURL(new Blob([`﻿${csv}`], { type: 'text/csv;charset=utf-8;' }));
     const a = document.createElement('a');
     a.href = url;
-    a.download = `staff-directory_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `staff-directory_${getLocalDateString()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
     toast.success(`Exported ${rows.length} row(s) 📄`);
