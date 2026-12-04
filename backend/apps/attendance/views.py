@@ -6,6 +6,7 @@ from rest_framework.response import Response
 from django.db.models import Count, Q
 
 logger = logging.getLogger(__name__)
+from config.scoping import AcademicYearDateRangeMixin, _selected_year
 from .models import Attendance, LeaveRequest, HolidayAssignment, AttendanceSummary
 from .serializers import (
     AttendanceSerializer, LeaveRequestSerializer, HolidayAssignmentSerializer,
@@ -27,12 +28,19 @@ class AttendanceViewSet(viewsets.ModelViewSet):
         is_student_param = self.request.query_params.get('is_student')
         is_student_query = is_student_param is not None and str(is_student_param).strip().lower() in ('0', 'false', 'no')
         if not self.request.query_params.get('student') and not is_student_query and not self.request.query_params.get('teacher'):
-            if self.request.academic_year:
-                from apps.students.models import Student
-                current_student_ids = Student.objects.filter(
-                    academic_year=self.request.academic_year, is_active=True
-                ).values_list('id', flat=True)
-                qs = qs.filter(student_id__in=current_student_ids)
+            # Attendance rows hang off the student, and promotion moves the
+            # student - not the row - into the new session. Filtering by the
+            # student's *current* academic_year therefore dragged last year's
+            # register into the new session. The session's date window is what
+            # actually says when a register was marked, so use that and keep
+            # teacher attendance out unless a teacher was asked for.
+            year = _selected_year(self.request)
+            if year is not None and self.request.query_params.get('all_years') != 'true':
+                qs = qs.filter(
+                    is_student=True,
+                    date__gte=year.start_date,
+                    date__lte=year.end_date,
+                )
         class_room = self.request.query_params.get('class_room')
         if class_room:
             try:
@@ -124,7 +132,10 @@ class AttendanceViewSet(viewsets.ModelViewSet):
                          'summary_failures': summary_failures})
 
 
-class LeaveRequestViewSet(viewsets.ModelViewSet):
+class LeaveRequestViewSet(AcademicYearDateRangeMixin, viewsets.ModelViewSet):
+    """Leave requests are dated, so a session owns the leaves that fell inside it."""
+
+    session_date_field = 'start_date'
     queryset = LeaveRequest.objects.select_related(
         'student', 'employee', 'approved_by'
     ).all()

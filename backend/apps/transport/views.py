@@ -2,6 +2,7 @@ from rest_framework import serializers, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
+from config.scoping import AcademicYearDateRangeMixin
 from .models import (
     Vehicle, Driver, Route, Stop, Trip, TransportAllocation, FuelLog,
     TransportFeeSetup, TransportSetting, FareSlab,
@@ -43,7 +44,8 @@ class StopViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]
 
 
-class TripViewSet(viewsets.ModelViewSet):
+class TripViewSet(AcademicYearDateRangeMixin, viewsets.ModelViewSet):
+    session_date_field = 'trip_date'
     queryset = Trip.objects.select_related('route', 'vehicle', 'driver').all()
     serializer_class = TripSerializer
     permission_classes = [IsAuthenticated]
@@ -67,7 +69,8 @@ class TransportAllocationViewSet(viewsets.ModelViewSet):
         return qs
 
 
-class FuelLogViewSet(viewsets.ModelViewSet):
+class FuelLogViewSet(AcademicYearDateRangeMixin, viewsets.ModelViewSet):
+    session_date_field = 'date'
     queryset = FuelLog.objects.select_related('vehicle').all()
     serializer_class = FuelLogSerializer
     permission_classes = [IsAuthenticated]

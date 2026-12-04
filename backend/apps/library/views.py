@@ -17,6 +17,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from config.pagination import LibraryPagination
+from config.scoping import AcademicYearDateRangeMixin, _selected_year
 
 from .models import (
     Publisher, Author, LibraryCategory, LibrarySubject, LibraryLanguage,
@@ -560,7 +561,12 @@ class MembershipRuleViewSet(viewsets.ModelViewSet):
 #  13. LibraryIssue
 # ---------------------------------------------------------------------------
 
-class LibraryIssueViewSet(DateRangeFilterMixin, viewsets.ModelViewSet):
+class LibraryIssueViewSet(AcademicYearDateRangeMixin, DateRangeFilterMixin, viewsets.ModelViewSet):
+    # The report list is scoped to the chosen session, but counter lookups by
+    # copy/book/member are not: returning a book borrowed last session has to
+    # find the loan on the old session's shelf.
+    session_date_field = 'issue_date'
+    session_exempt_params = ('copy', 'book', 'member')
     # The column a date range applies to on this report.
     date_field = 'issue_date'
     permission_classes = [IsAuthenticated]
@@ -652,6 +658,10 @@ class LibraryIssueViewSet(DateRangeFilterMixin, viewsets.ModelViewSet):
         serializer.validated_data['due_date'] = due_date or (
             issue_date + timezone.timedelta(days=loan_days))
         serializer.validated_data.setdefault('status', 'issued')
+        # Stamp the session so later year-based reports do not depend on the
+        # loan date alone (older rows were left NULL and are date-scoped).
+        serializer.validated_data.setdefault(
+            'academic_year', _selected_year(self.request))
 
         issue = serializer.save(issued_by=self.request.user)
 
@@ -711,6 +721,7 @@ class LibraryIssueViewSet(DateRangeFilterMixin, viewsets.ModelViewSet):
                 fine = LibraryFine.objects.create(
                     member=issue.member,
                     issue=issue,
+                    academic_year=issue.academic_year or _selected_year(request),
                     original_amount=fine_amount,
                     reason=f'Overdue by {overdue_days} day(s)',
                 )
@@ -821,7 +832,11 @@ class LibraryIssueViewSet(DateRangeFilterMixin, viewsets.ModelViewSet):
 #  14. LibraryFine
 # ---------------------------------------------------------------------------
 
-class LibraryFineViewSet(DateRangeFilterMixin, viewsets.ModelViewSet):
+class LibraryFineViewSet(AcademicYearDateRangeMixin, DateRangeFilterMixin, viewsets.ModelViewSet):
+    # Member/issue lookups are histories and must span sessions; the fine list
+    # itself belongs to the session its loan was issued in.
+    session_date_field = 'issue__issue_date'
+    session_exempt_params = ('member', 'issue')
     # The column a date range applies to on this report.
     date_field = 'created_at'
     queryset = LibraryFine.objects.select_related('member', 'issue', 'collected_by', 'waived_by').all()
@@ -1003,6 +1018,7 @@ class LibraryLostBookViewSet(DateRangeFilterMixin, viewsets.ModelViewSet):
                 fine = LibraryFine.objects.create(
                     member=lost.member,
                     issue=issue,
+                    academic_year=issue.academic_year or _selected_year(request),
                     original_amount=lost.replacement_cost,
                     reason=f'Lost book: {lost.copy.accession_number}',
                 )

@@ -705,6 +705,7 @@ class LibraryReturnSerializer(serializers.Serializer):
                 fine = LibraryFine(
                     member=issue.member,
                     issue=issue,
+                    academic_year=issue.academic_year,
                     original_amount=total_fine,
                     remaining_amount=total_fine,
                     reason=f"Overdue by {overdue_days} day(s)",

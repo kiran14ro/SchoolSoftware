@@ -9,6 +9,7 @@ from rest_framework.permissions import IsAuthenticated
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.http import HttpResponse
+from config.scoping import AcademicYearScopedMixin
 from .models import (ExamType, Exam, Subject, MarksEntry, Grade, ProgressCard,
                      Remark, ExtraSubjectMark, ExamRoutine, ClassRoutine,
                      CASActivity, CASMark, LearningEvaluation, Division,
@@ -898,18 +899,14 @@ class GradeViewSet(viewsets.ModelViewSet):
         return qs
 
 
-class ProgressCardViewSet(viewsets.ModelViewSet):
+class ProgressCardViewSet(AcademicYearScopedMixin, viewsets.ModelViewSet):
+    academic_year_lookup = 'exam__academic_year'
+    # A specific exam (or exam__academic_year) already pins the session; adding
+    # the running session on top would hide historical cards.
+    academic_year_exempt_params = ('exam', 'exam__academic_year')
     queryset = ProgressCard.objects.select_related('exam', 'exam__academic_year', 'student').all()
     serializer_class = ProgressCardSerializer
     filterset_fields = ['exam', 'student', 'exam__academic_year']
-
-    def get_queryset(self):
-        qs = super().get_queryset()
-        academic_year = self.request.query_params.get('academic_year') or self.request.query_params.get('exam__academic_year')
-        if not academic_year:
-            if self.request.academic_year:
-                qs = qs.filter(exam__academic_year=self.request.academic_year)
-        return qs
 
 
 class RemarkViewSet(viewsets.ModelViewSet):
