@@ -306,30 +306,11 @@ class StudentSerializer(serializers.ModelSerializer):
 
     def validate(self, data):
         self._validate_hostel_bed(data)
-        first_name = data.get('first_name', '').strip()
-        last_name = data.get('last_name', '').strip()
-        father_phone = data.get('father_phone', '').strip()
-        academic_year = data.get('academic_year')
 
-        if not first_name or not last_name:
-            return data
-
-        qs = Student.objects.filter(
-            first_name__iexact=first_name,
-            last_name__iexact=last_name,
-        )
-        if academic_year:
-            qs = qs.filter(academic_year=academic_year)
-        if father_phone:
-            qs = qs.filter(father_phone=father_phone)
-
-        if self.instance:
-            qs = qs.exclude(id=self.instance.id)
-
-        if qs.exists():
-            raise serializers.ValidationError(
-                'A student with this name already exists in this academic year.'
-            )
+        # No name-uniqueness check here on purpose. Several students can share
+        # the same name (and even the same guardian phone, e.g. siblings), and
+        # admission_no is the real unique identifier. The old name check blocked
+        # edits of anyone whose name appeared more than once in a session.
         return data
 
     def create(self, validated_data):
