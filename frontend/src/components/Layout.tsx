@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
 import { useActiveAcademicYear } from '../context/AcademicYearContext';
-import { academicYears, backupApi } from '../api';
+import { backupApi } from '../api';
 import { adToBs, formatBsFull } from '../utils/nepaliDate';
 import { getLocalDateString } from '../utils/nepaliDate';
 
@@ -490,21 +490,16 @@ export default function Layout({ children }: { children: ReactNode }) {
   const navRef = useRef<HTMLDivElement>(null);
 
   // Switching the session changes which rows every screen reads (the API
-  // scopes by X-Academic-Year). Persist the choice server-side so all devices
-  // agree, then reload: every page then mounts with the new header.
+  // scopes by X-Academic-Year). It is a view choice, not the school's running
+  // session: marking a year current would move every student into it and
+  // generate invoices, so the choice stays on this device only.
   const switchSession = async (yearId: number) => {
     const next = allYears.find((y) => y.id === yearId);
     if (!next || next.id === currentYear?.id) return;
     setSwitchingSession(true);
-    try {
-      await academicYears.update(next.id, { is_current: true });
-      setCurrent(next);
-      toast.success(`Session switched to ${next.name}`, { duration: 1500 });
-      window.setTimeout(() => window.location.reload(), 300);
-    } catch (err: any) {
-      toast.error(err?.response?.data?.detail || 'Could not switch session');
-      setSwitchingSession(false);
-    }
+    setCurrent(next);
+    toast.success(`Viewing ${next.name}`, { duration: 1500 });
+    window.setTimeout(() => window.location.reload(), 300);
   };
 
   const handleQuickBackup = async () => {

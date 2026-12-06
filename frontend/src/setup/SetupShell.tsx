@@ -145,19 +145,12 @@ function SessionBanner() {
               onChange={async e => {
                 const next = allYears.find(y => y.id === Number(e.target.value));
                 if (!next) return;
-                setBusy(true);
-                try {
-                  // Persist is_current, otherwise refresh() would restore the
-                  // old session from the backend and the switch would revert.
-                  await academicYears.update(next.id, { is_current: true });
-                  setCurrent(next);
-                  toast.success(`🎓 Session set to ${next.name}`);
-                  await refresh();
-                } catch (err: any) {
-                  toast.error(err?.response?.data?.detail || 'Failed to switch session');
-                } finally {
-                  setBusy(false);
-                }
+                // This only changes what this device looks at. The school's
+                // current session (is_current) is what promotion and invoicing
+                // use, so a view switch must never rewrite it.
+                setCurrent(next);
+                toast.success(`Viewing ${next.name}`, { duration: 1500 });
+                window.setTimeout(() => window.location.reload(), 300);
               }}
               className={`${inp} !w-auto min-w-[150px]`}>
               {allYears.map(y => (

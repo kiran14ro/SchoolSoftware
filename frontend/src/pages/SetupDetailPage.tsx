@@ -256,21 +256,17 @@ function SessionBanner() {
             <select
               value={currentYear.id}
               disabled={busy}
-              onChange={async (e) => {
+              onChange={(e) => {
                 const id = Number(e.target.value);
-                try {
-                  setBusy(true);
-                  // Save the running session server-side; a local-only change
-                  // is undone by refresh() (and by every other page).
-                  await academicYears.update(id, { is_current: true });
-                  setCurrent(allYears.find((y) => y.id === id)!);
-                  toast.success('Session updated');
-                  await refresh();
-                } catch (err: any) {
-                  toast.error(err?.message || 'Failed to switch session');
-                } finally {
-                  setBusy(false);
-                }
+                const next = allYears.find((y) => y.id === id);
+                if (!next) return;
+                // Viewing another session must not mark it current: that flag
+                // is the school's running session, and making a year current
+                // moves every active student into it and generates invoices.
+                // The choice is kept on this device and sent as a header.
+                setCurrent(next);
+                toast.success(`Viewing ${next.name}`);
+                window.setTimeout(() => window.location.reload(), 300);
               }}
             >
               {allYears.map((y) => (

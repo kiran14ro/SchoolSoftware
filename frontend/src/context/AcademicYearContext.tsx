@@ -38,13 +38,10 @@ export function AcademicYearProvider({ children }: { children: ReactNode }) {
       // Keep the session the user picked from the switcher. Without this the
       // context always fell back to is_current, so a screen rebuilt while the
       // other session was selected changed the data underneath the user.
-      // The server's is_current flag is the school-wide truth (the switcher
-      // persists it), so every device follows the same session. The stored id
-      // is only a fallback for data restored from an older backend.
       const stored = Number(localStorage.getItem('active_academic_year') || 0);
       const remembered = years.find((y: AcademicYear) => y.id === stored);
-      const current = years.find((y: AcademicYear) => y.is_current)
-        || remembered
+      const current = remembered
+        || years.find((y: AcademicYear) => y.is_current)
         || years[0]
         || null;
       if (current) {
