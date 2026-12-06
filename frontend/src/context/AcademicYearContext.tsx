@@ -35,7 +35,23 @@ export function AcademicYearProvider({ children }: { children: ReactNode }) {
       const res = await academicYears.list();
       const years = res.data.results || [];
       setAllYears(years);
-      const current = years.find((y: AcademicYear) => y.is_current) || years[0] || null;
+      // Keep the session the user picked from the switcher. Without this the
+      // context always fell back to is_current, so a screen rebuilt while the
+      // other session was selected changed the data underneath the user.
+      // The server's is_current flag is the school-wide truth (the switcher
+      // persists it), so every device follows the same session. The stored id
+      // is only a fallback for data restored from an older backend.
+      const stored = Number(localStorage.getItem('active_academic_year') || 0);
+      const remembered = years.find((y: AcademicYear) => y.id === stored);
+      const current = years.find((y: AcademicYear) => y.is_current)
+        || remembered
+        || years[0]
+        || null;
+      if (current) {
+        localStorage.setItem('active_academic_year', String(current.id));
+      } else {
+        localStorage.removeItem('active_academic_year');
+      }
       setCurrentYear(current);
     } catch (err: any) {
       setError(err?.message || 'Failed to load academic years');
@@ -54,6 +70,7 @@ export function AcademicYearProvider({ children }: { children: ReactNode }) {
 
   const setCurrent = useCallback((year: AcademicYear) => {
     setCurrentYear(year);
+    localStorage.setItem('active_academic_year', String(year.id));
   }, []);
 
   const value = useMemo(() => ({

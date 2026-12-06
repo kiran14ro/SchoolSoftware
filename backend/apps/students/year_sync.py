@@ -53,8 +53,9 @@ def mark_sole_current(year):
         year.is_current = True
 
 
-def sync_academic_year(year=None, reassign_students=True, generate_invoices=True):
-    """Bring students, teachers and bills onto ``year``.
+def sync_academic_year(year=None, reassign_students=True, generate_invoices=True,
+                       copy_setup=True):
+    """Bring students, teachers, bills and setup data onto ``year``.
 
     Returns a small summary dict so callers (and the management command) can
     report what actually changed. Safe to run repeatedly.
@@ -72,6 +73,15 @@ def sync_academic_year(year=None, reassign_students=True, generate_invoices=True
     mark_sole_current(year)
 
     summary = {'year': year.name, 'students': 0, 'records': 0, 'teachers': 0, 'invoices': 0}
+
+    # Configuration (fee table, CAS rubric/indicators, salary packages,
+    # transport/hostel fares) belongs to the session but rarely changes, so a
+    # new session inherits it. Transactions are never copied.
+    if copy_setup:
+        from apps.school.session_rollover import previous_session, rollover_session
+        source = previous_session(year)
+        if source is not None:
+            summary['setup'] = rollover_session(source, year)
 
     students = list(Student.objects.filter(is_active=True).select_related('current_class', 'section'))
     for student in students:

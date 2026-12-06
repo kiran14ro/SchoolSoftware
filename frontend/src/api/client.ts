@@ -11,6 +11,13 @@ api.interceptors.request.use((config) => {
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
+  // The session picked in the Academic Session switcher. Sending it on every
+  // request keeps lists, dashboards and reports on the same session even when
+  // a screen forgets to pass ?academic_year=.
+  const yearId = localStorage.getItem('active_academic_year');
+  if (yearId) {
+    config.headers['X-Academic-Year'] = yearId;
+  }
   return config;
 });
 

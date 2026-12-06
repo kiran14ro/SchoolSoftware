@@ -40,6 +40,33 @@ class AcademicYearViewSet(viewsets.ModelViewSet):
     # AcademicYear model signals (apps/students/models.py), so every entry point
     # - API, Django admin, scripts - behaves the same way.
 
+    @action(detail=True, methods=['post'], url_path='carry-forward')
+    def carry_forward(self, request, pk=None):
+        """Copy fee/CAS/payroll/transport setup from the previous session.
+
+        Exposed so the Academic Setup screen can repair a session that was
+        created before the automatic roll-over existed (or after somebody
+        deleted a setup row). Safe to call repeatedly.
+        """
+        from apps.school.session_rollover import previous_session, rollover_session
+
+        target = self.get_object()
+        source_id = request.data.get('from_academic_year')
+        if source_id:
+            source = AcademicYear.objects.filter(pk=source_id).first()
+        else:
+            source = previous_session(target)
+        if source is None:
+            return Response({'detail': 'No earlier session to copy from.'}, status=400)
+        summary = rollover_session(source, target)
+        total = sum(summary.values())
+        return Response({
+            'from': source.name,
+            'to': target.name,
+            'created': summary,
+            'total': total,
+        })
+
 
 class ClassRoomViewSet(viewsets.ModelViewSet):
     queryset = ClassRoom.objects.all()

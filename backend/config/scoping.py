@@ -26,7 +26,11 @@ def _selected_year(request):
     from apps.students.models import AcademicYear
 
     year_id = request.query_params.get('academic_year')
-    if year_id:
+    if not year_id:
+        # The app's session switcher sends this header, so screens without an
+        # explicit ?academic_year= filter still follow the chosen session.
+        year_id = (request.headers.get('X-Academic-Year') or '').strip()
+    if year_id and str(year_id).lower() != 'all':
         return AcademicYear.objects.filter(pk=year_id).first()
     return getattr(request, 'academic_year', None)
 

@@ -137,6 +137,12 @@ export const academicYears = {
   create: (data: Partial<AcademicYear>) => api.post<AcademicYear>('/students/academic-years/', data),
   update: (id: number, data: Partial<AcademicYear>) => api.patch<AcademicYear>(`/students/academic-years/${id}/`, data),
   delete: (id: number) => api.delete(`/students/academic-years/${id}/`),
+  // Copy fee/CAS/payroll/transport configuration from the previous session.
+  carryForward: (id: number, fromAcademicYear?: number) =>
+    api.post<{ from: string; to: string; total: number; created: Record<string, number> }>(
+      `/students/academic-years/${id}/carry-forward/`,
+      fromAcademicYear ? { from_academic_year: fromAcademicYear } : {},
+    ),
 };
 
 export const classrooms = {

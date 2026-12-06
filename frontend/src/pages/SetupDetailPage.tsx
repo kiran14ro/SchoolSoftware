@@ -163,6 +163,20 @@ function SessionBanner() {
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
 
+  const copyPrevious = async () => {
+    if (!currentYear) return;
+    try {
+      setBusy(true);
+      const res = await academicYears.carryForward(currentYear.id);
+      toast.success(`📋 ${res.data.total} setup rows copied from ${res.data.from}`);
+      await refresh();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail || err?.message || 'Nothing to copy');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   if (loading) {
     return (
       <Panel className="setup-session-panel p-4">
@@ -229,6 +243,14 @@ function SessionBanner() {
             All setup forms below use this session as the working context.
           </p>
         </div>
+        <button
+          onClick={copyPrevious}
+          disabled={busy}
+          title="Copy fee table, CAS setup, salary packages, transport/hostel fares from the previous session"
+          className="px-3.5 py-2 bg-white border border-sky-200 text-sky-600 text-xs font-bold rounded-full shadow-sm hover:bg-sky-50 disabled:opacity-50 hover:-translate-y-px active:scale-95 transition-all"
+        >
+          📋 Copy previous
+        </button>
         {hasChoices && (
           <div className="flex items-center gap-2 flex-wrap">
             <select

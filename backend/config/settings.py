@@ -195,6 +195,14 @@ _default_origins = [
 ]
 CORS_ALLOWED_ORIGINS = config('CORS_ALLOWED_ORIGINS', default='', cast=Csv()) or _default_origins
 CSRF_TRUSTED_ORIGINS = config('CSRF_TRUSTED_ORIGINS', default='', cast=Csv()) or list(CORS_ALLOWED_ORIGINS)
+# The app sends the selected academic session on every request. A custom header
+# needs to be listed or the browser's preflight blocks the request in dev.
+try:  # pragma: no cover - depends on installed packages
+    from corsheaders.defaults import default_headers
+
+    CORS_ALLOW_HEADERS = (*default_headers, 'x-academic-year')
+except ImportError:
+    pass
 
 LANGUAGE_CODE = 'en-us'
 TIME_ZONE = 'Asia/Kathmandu'
@@ -262,3 +270,10 @@ CSRF_COOKIE_HTTPONLY = False
 # AI / external services (never hardcode demo keys)
 GEMINI_API_KEY = config('GEMINI_API_KEY', default='')
 OLLAMA_BASE_URL = config('OLLAMA_BASE_URL', default='http://localhost:11434')
+
+# ---------------------------------------------------------------------------
+# Auto-sync AD <-> BS dates on every save (date + date_bs pairs).
+# Importing this module connects the pre_save receiver at startup.
+# ---------------------------------------------------------------------------
+from apps.utils import date_signals  # noqa: F401, E402
+
