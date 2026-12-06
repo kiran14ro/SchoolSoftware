@@ -81,7 +81,14 @@ def sync_academic_year(year=None, reassign_students=True, generate_invoices=True
         from apps.school.session_rollover import previous_session, rollover_session
         source = previous_session(year)
         if source is not None:
-            summary['setup'] = rollover_session(source, year)
+            # Setup copying must never block the student/invoice sync. A
+            # constraint problem is reported in the summary and can be retried
+            # from the "Copy previous" button.
+            try:
+                summary['setup'] = rollover_session(source, year)
+            except Exception as exc:  # pragma: no cover - defensive
+                summary['setup'] = {}
+                summary['setup_error'] = str(exc)
 
     students = list(Student.objects.filter(is_active=True).select_related('current_class', 'section'))
     for student in students:
