@@ -156,6 +156,13 @@ else:
         }
     }
 
+# A managed database (Neon free tier) suspends when idle. Without a connect
+# timeout a request can hang for minutes on the first connection instead of
+# failing fast and retrying.
+if DATABASES['default']['ENGINE'].endswith('postgresql'):
+    DATABASES['default'].setdefault('OPTIONS', {})['connect_timeout'] = int(
+        config('DB_CONNECT_TIMEOUT', default=10))
+
 AUTH_USER_MODEL = 'accounts.User'
 
 REST_FRAMEWORK = {
