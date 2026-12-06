@@ -748,7 +748,7 @@ class StudentSerializer(serializers.ModelSerializer):
             return None
 
     @staticmethod
-    def _create_with_admission_no(self, validated_data):
+    def _create_with_admission_no(validated_data):
         """
         Save with a generated admission number, retrying on a unique clash.
 
