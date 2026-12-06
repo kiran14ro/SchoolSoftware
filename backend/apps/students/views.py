@@ -50,6 +50,9 @@ class AcademicYearViewSet(viewsets.ModelViewSet):
         """
         from apps.school.session_rollover import previous_session, rollover_session
 
+        if getattr(request.user, 'role', None) not in ('ADMIN', 'ACCOUNTANT'):
+            raise PermissionDenied('Only admins/accountants can copy session setup data.')
+
         target = self.get_object()
         source_id = request.data.get('from_academic_year')
         if source_id:
