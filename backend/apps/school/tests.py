@@ -1,10 +1,11 @@
 from datetime import date
 
-from django.test import TestCase
+from django.test import RequestFactory, TestCase
 
 from apps.cas.models import CASTerm
 from apps.fees.models import FeeHead, FeeStructure
 from apps.school.session_rollover import previous_session, rollover_session
+from apps.students.middleware import AcademicYearMiddleware
 from apps.students.models import AcademicYear, ClassRoom
 
 
@@ -47,3 +48,30 @@ class SessionRolloverTests(TestCase):
         self.assertEqual(sum(summary.values()), 0)
         self.assertEqual(FeeStructure.objects.filter(academic_year=self.new).count(), 1)
         self.assertEqual(CASTerm.objects.filter(academic_year=self.new).count(), 1)
+
+
+class SelectedSessionMiddlewareTests(TestCase):
+    """The app's session switcher must win over the server's stored flag."""
+
+    def setUp(self):
+        self.old = AcademicYear.objects.create(
+            name='2082/2083', start_date=date(2025, 4, 15), end_date=date(2026, 4, 14),
+            is_current=True)
+        self.new = AcademicYear.objects.create(
+            name='2083/2084', start_date=date(2026, 4, 15), end_date=date(2027, 4, 14))
+
+    def test_header_chooses_the_session(self):
+        request = RequestFactory().get('/', HTTP_X_ACADEMIC_YEAR=str(self.new.id))
+        AcademicYearMiddleware(lambda r: None).process_request(request)
+        self.assertEqual(request.academic_year, self.new)
+
+    def test_query_parameter_wins_over_header(self):
+        request = RequestFactory().get(
+            f'/?academic_year={self.old.id}', HTTP_X_ACADEMIC_YEAR=str(self.new.id))
+        AcademicYearMiddleware(lambda r: None).process_request(request)
+        self.assertEqual(request.academic_year, self.old)
+
+    def test_header_all_clears_the_scope(self):
+        request = RequestFactory().get('/', HTTP_X_ACADEMIC_YEAR='all')
+        AcademicYearMiddleware(lambda r: None).process_request(request)
+        self.assertIsNone(request.academic_year)
