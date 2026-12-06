@@ -2,7 +2,8 @@
 import { Link, useLocation } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
-import { backupApi } from '../api';
+import { useActiveAcademicYear } from '../context/AcademicYearContext';
+import { academicYears, backupApi } from '../api';
 import { adToBs, formatBsFull } from '../utils/nepaliDate';
 import { getLocalDateString } from '../utils/nepaliDate';
 
@@ -481,10 +482,30 @@ function NavGroup({ group, collapsed, activePath, openByDefault }: { group: type
 
 export default function Layout({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth();
+  const { currentYear, allYears, setCurrent } = useActiveAcademicYear();
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(false);
   const [backingUp, setBackingUp] = useState(false);
+  const [switchingSession, setSwitchingSession] = useState(false);
   const navRef = useRef<HTMLDivElement>(null);
+
+  // Switching the session changes which rows every screen reads (the API
+  // scopes by X-Academic-Year). Persist the choice server-side so all devices
+  // agree, then reload: every page then mounts with the new header.
+  const switchSession = async (yearId: number) => {
+    const next = allYears.find((y) => y.id === yearId);
+    if (!next || next.id === currentYear?.id) return;
+    setSwitchingSession(true);
+    try {
+      await academicYears.update(next.id, { is_current: true });
+      setCurrent(next);
+      toast.success(`Session switched to ${next.name}`, { duration: 1500 });
+      window.setTimeout(() => window.location.reload(), 300);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail || 'Could not switch session');
+      setSwitchingSession(false);
+    }
+  };
 
   const handleQuickBackup = async () => {
     if (backingUp) return;
@@ -617,6 +638,27 @@ export default function Layout({ children }: { children: ReactNode }) {
             </h1>
           </div>
           <div className="flex items-center gap-3">
+            {currentYear && (
+              user?.role === 'ADMIN' ? (
+                <label className="flex items-center gap-1.5 text-xs text-slate-500" title="Data on every screen follows this session">
+                  <span className="hidden md:inline">🗓️</span>
+                  <select
+                    value={currentYear.id}
+                    disabled={switchingSession}
+                    onChange={(e) => switchSession(Number(e.target.value))}
+                    className="bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs font-semibold text-slate-600 hover:border-sky-300 focus:outline-none focus:ring-2 focus:ring-sky-100 disabled:opacity-50"
+                  >
+                    {allYears.map((y) => (
+                      <option key={y.id} value={y.id}>{y.is_current ? '👑 ' : ''}{y.name}</option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-sky-50 text-sky-700 border border-sky-100" title="Academic session">
+                  🗓️ {currentYear.name}
+                </span>
+              )
+            )}
             <div className="hidden sm:flex items-center gap-2 text-xs text-gray-400">
               <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
