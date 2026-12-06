@@ -192,7 +192,7 @@ function PersonalTab({ student }: { student: Student }) {
         <InfoRow label="Birth Place" value={student.birth_place} />
         <InfoRow label="Nationality" value={student.nationality} />
         <InfoRow label="Religion" value={student.religion} />
-        <InfoRow label="Caste" value={student.caste_setting} />
+        <InfoRow label="Caste" value={student.caste_setting_name || student.caste_setting || '-'} />
       </InfoCard>
 
       <InfoCard emoji="📞" title="Contact & Address">
