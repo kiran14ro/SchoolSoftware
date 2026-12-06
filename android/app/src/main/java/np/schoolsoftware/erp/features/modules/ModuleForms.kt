@@ -212,10 +212,29 @@ fun initialFormValues(fields: List<ModuleField>, record: JsonObject?): Map<Strin
     return values
 }
 
-fun buildRecordPayload(fields: List<ModuleField>, values: Map<String, String>): JsonObject {
+/**
+ * Build the JSON body for a create/update.
+ *
+ * When [baseline] is given (edit screen), only fields whose value differs from
+ * the loaded record are sent. A PATCH is supposed to carry the changes, not the
+ * whole form: posting every field made the server re-validate untouched data,
+ * which is why editing one phone number could fail with "student already
+ * exists" when another student shared the same name. Sending just the edited
+ * fields also stops an unrelated edit from re-running transport/hostel sync.
+ */
+fun buildRecordPayload(
+    fields: List<ModuleField>,
+    values: Map<String, String>,
+    baseline: Map<String, String>? = null,
+): JsonObject {
     return buildJsonObject {
         fields.forEach { field ->
             if (field.readOnly) return@forEach
+            if (baseline != null &&
+                values[field.name].orEmpty() == baseline[field.name].orEmpty()
+            ) {
+                return@forEach
+            }
             val raw = values[field.name]?.trim().orEmpty()
             // Existing media is shown as a URL; never send that URL back as a
             // new upload. Binary uploads are handled outside the generic form.

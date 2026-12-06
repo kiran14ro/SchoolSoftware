@@ -1,5 +1,6 @@
 package np.schoolsoftware.erp.features.modules
 
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -36,6 +37,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -113,6 +115,7 @@ private fun ModuleFormScreen(
     onSaved: (String) -> Unit,
 ) {
     val app = LocalApp.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val editing = recordId != null
 
@@ -140,6 +143,9 @@ private fun ModuleFormScreen(
 
     var fields by remember(module.id) { mutableStateOf<List<ModuleField>>(emptyList()) }
     var values by remember(module.id, recordId) { mutableStateOf<Map<String, String>>(emptyMap()) }
+    // The record as loaded from the server. On an edit only values that differ
+    // from this snapshot are PATCHed back.
+    var originalValues by remember(module.id, recordId) { mutableStateOf<Map<String, String>>(emptyMap()) }
     var initialized by remember(module.id, recordId) { mutableStateOf(false) }
     var currentYearFilled by remember(module.id) { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
@@ -151,6 +157,7 @@ private fun ModuleFormScreen(
         if (parsed.isNotEmpty() && (!initialized || record != null)) {
             fields = parsed
             values = initialFormValues(parsed, record)
+            originalValues = values
             initialized = true
 
             // Auto-fill current academic year dates when creating a new record
@@ -187,7 +194,21 @@ private fun ModuleFormScreen(
         saving = true
         scope.launch {
             try {
-                val payload = buildRecordPayload(fields, values)
+                val payload = buildRecordPayload(
+                    fields = fields,
+                    values = values,
+                    // Students only: the student endpoint is the one whose old
+                    // duplicate-name check fired on untouched fields, and its
+                    // serializer treats a missing field as "leave it alone".
+                    // Other modules' validators (e.g. Sections) still expect the
+                    // full form, so they keep posting everything.
+                    baseline = if (editing && module.id == "students") originalValues else null,
+                )
+                if (editing && payload.isEmpty()) {
+                    error = null
+                    Toast.makeText(context, "No changes to save.", Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
                 val result = if (editing) {
                     app.api.patch(
                         module.recordPath(recordId ?: ""),
@@ -200,7 +221,15 @@ private fun ModuleFormScreen(
                 val id = savedObject?.get("id")?.toString()?.trim('"')
                     ?: savedObject?.get("uuid")?.toString()?.trim('"')
                     ?: recordId
-                onSaved(id.orEmpty())
+                val savedId = id.orEmpty()
+                error = null
+                val message = if (editing) {
+                    "${module.title} updated successfully."
+                } else {
+                    "${module.title} saved successfully."
+                }
+                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                onSaved(savedId)
             } catch (t: Throwable) {
                 error = t.message ?: "Could not save this record."
             } finally {
