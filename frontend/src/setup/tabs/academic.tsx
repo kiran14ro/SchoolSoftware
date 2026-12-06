@@ -68,6 +68,16 @@ export function AcademicYearTab({ years, onRefresh }: { years: AcademicYear[]; o
   };
 
   const setActive = async (id: number) => {
+    // Making a year the running session is not just a view switch: the sync
+    // that follows moves every active student into it and generates that
+    // session's invoices. Ask first.
+    const year = years.find((y) => y.id === id);
+    const ok = window.confirm(
+      `Make ${year?.name ?? 'this session'} the school's running session?\n\n` +
+      'Every active student will be moved into it and its invoices will be generated. ' +
+      'To just look at another session, use the session picker in the top bar instead.',
+    );
+    if (!ok) return;
     setActivating(id);
     try {
       await academicYears.update(id, { is_current: true });
