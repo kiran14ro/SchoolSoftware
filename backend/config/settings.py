@@ -12,7 +12,7 @@ Production (VPS / Docker):
 import os
 from pathlib import Path
 from datetime import timedelta
-from urllib.parse import urlparse, unquote
+from urllib.parse import urlparse, unquote, parse_qsl
 
 from decouple import Config, RepositoryEnv, RepositoryEmpty, Csv
 
@@ -160,8 +160,31 @@ else:
 # timeout a request can hang for minutes on the first connection instead of
 # failing fast and retrying.
 if DATABASES['default']['ENGINE'].endswith('postgresql'):
-    DATABASES['default'].setdefault('OPTIONS', {})['connect_timeout'] = int(
-        config('DB_CONNECT_TIMEOUT', default=10))
+    _db_options = DATABASES['default'].setdefault('OPTIONS', {})
+    _db_options['connect_timeout'] = int(config('DB_CONNECT_TIMEOUT', default=10))
+    # Django parses DATABASE_URL into separate settings and drops its query
+    # string, so carry the TLS options across explicitly. Neon rejects plain
+    # (non-TLS) connections.
+    if DATABASE_URL:
+        _url_params = dict(parse_qsl(urlparse(DATABASE_URL).query))
+        for _key in ('sslmode', 'channel_binding'):
+            if _url_params.get(_key):
+                _db_options[_key] = _url_params[_key]
+
+
+# Neon's connection pooler can hand out a session whose search_path is empty,
+# producing errors that come and go between requests ("relation ... does not
+# exist"). Set it on every new connection; the starting options parameter is
+# rejected by the pooler, so this has to be a statement after connecting.
+from django.db.backends.signals import connection_created  # noqa: E402
+from django.dispatch import receiver  # noqa: E402
+
+
+@receiver(connection_created)
+def _pin_postgres_search_path(sender, connection, **kwargs):  # pragma: no cover
+    if connection.vendor == 'postgresql':
+        with connection.cursor() as cursor:
+            cursor.execute('SET search_path TO public')
 
 AUTH_USER_MODEL = 'accounts.User'
 
