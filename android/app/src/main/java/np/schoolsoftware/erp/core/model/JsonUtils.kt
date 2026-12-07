@@ -100,11 +100,67 @@ fun JsonObject.displayValue(key: String): String {
     }
 }
 
-fun JsonObject.recordTitle(): String = firstNonBlank(
+/**
+ * Fields that name a record, tried in order before the generic scan below.
+ *
+ * This list is what every module screen falls back to, so it has to cover the
+ * names each app area happens to use - a library row is a `member_name`, a
+ * transport row a `vehicle_no`, an audit row an `object_repr`, and none of
+ * those are "name".
+ */
+private val TITLE_KEYS = listOf(
     "full_name", "name", "title", "student_name", "employee_name", "book_title",
     "payment_no", "invoice_no", "voucher_no", "receipt_no", "admission_no",
     "employee_code", "application_no", "payslip_no", "code", "username",
-).ifBlank { "Record #${str("id")}" }
+    "member_name", "teacher_name", "subject_name", "fee_head_name", "account_name",
+    "route_name", "vehicle_no", "room_no", "day_name", "batch_no", "indicator_name",
+    "library_name", "model_name", "user_name", "object_repr", "document_number",
+    "label", "model",
+)
+
+/**
+ * Field-name endings that read as a label rather than a value.
+ *
+ * Most modules keep their record's name under a key the shared list has never
+ * heard of, and without this scan every one of those lists rendered as
+ * "Record #12" - a fallback that is useless to anyone reading it.
+ */
+private val TITLE_KEY_SUFFIXES = listOf(
+    "_name", "_no", "_title", "_label", "_code", "_repr", "_mode", "_type",
+)
+
+/**
+ * Names that describe *where* a record sits rather than *what* it is, so they
+ * must not win the scan: `class_room_name` would otherwise title every fee
+ * structure "Class 5" instead of the fee head it actually is.
+ */
+private val CONTEXT_TITLE_KEYS = setOf(
+    "class_room_name", "class_name", "section_name", "academic_year_name",
+    "category_name", "department_name", "designation_name", "status_display",
+)
+
+/** The record's own name, or "" when it does not expose one. */
+fun JsonObject.titleCandidate(): String {
+    for (key in TITLE_KEYS) {
+        displayValue(key).takeIf { it.isNotBlank() }?.let { return it }
+    }
+    for ((key, value) in entries) {
+        if (key == "id" || key == "uuid" || key == "pk") continue
+        if (key.endsWith("_bs") || key in CONTEXT_TITLE_KEYS) continue
+        if (TITLE_KEY_SUFFIXES.none { key.endsWith(it) }) continue
+        // `document_type` sits beside `document_type_name`; the raw FK id is
+        // not a name, and neither is a bare number standing in for one.
+        if (this["${key}_name"] != null) continue
+        val text = displayValue(key)
+        if (text.isBlank()) continue
+        if (text.toIntOrNull() != null && !(key.endsWith("_no") || key.endsWith("_code"))) continue
+        return text
+    }
+    return ""
+}
+
+fun JsonObject.recordTitle(): String =
+    titleCandidate().ifBlank { "Record #${firstNonBlank("id", "uuid", "pk")}" }
 
 private val DATE_KEY_HINTS = listOf("date", "_at", "expiry", "joining", "birth")
 
@@ -115,7 +171,8 @@ fun isDateLikeKey(key: String): Boolean {
 }
 
 fun JsonObject.recordSubtitle(): String = listOf(
-    "class_room_name", "class_name", "section_name", "student_name", "category_name",
+    "class_room_name", "class_name", "section_name", "father_name", "admission_no",
+    "student_name", "category_name",
     "designation_name", "department_name", "academic_year_name", "status_display",
     "status", "date", "date_bs", "amount", "balance", "description",
 )
@@ -162,6 +219,12 @@ fun JsonObject.fieldEntries(): List<Pair<String, JsonElement>> {
         .filter { (key, value) ->
             key !in hidden &&
                 !key.endsWith("_display") &&
+                // Skip raw FK field when a *_name display field exists in the same record
+                // (e.g. skip "academic_year" when "academic_year_name" is present)
+                !(
+                    !key.endsWith("_name") &&
+                    this["${key}_name"] != null
+                ) &&
                 value !is JsonNull &&
                 !(value is JsonPrimitive && value.contentOrNull.isNullOrBlank()) &&
                 !(value is JsonArray && value.isEmpty()) &&
@@ -194,7 +257,5 @@ fun JsonElement.toPage(page: Int): PageResult {
 
 fun extractId(item: JsonObject): String = item.firstNonBlank("id", "uuid", "pk")
 
-fun extractLabel(item: JsonObject): String = item.firstNonBlank(
-    "name", "full_name", "title", "label", "book_title", "employee_code",
-    "admission_no", "invoice_no", "payment_no", "username",
-).ifBlank { "Record #${extractId(item)}" }
+fun extractLabel(item: JsonObject): String =
+    item.titleCandidate().ifBlank { "Record #${extractId(item)}" }

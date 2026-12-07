@@ -16,6 +16,7 @@ from apps.attendance.models import Attendance
 from apps.accounts.models import User
 from apps.hr.models import Employee, Payslip, SalaryStructure
 from apps.accounting.models import ChartOfAccount, BankAccount
+from apps.utils.date_utils import ad_to_bs
 
 
 CLASS_SORT_ORDER = ['PG','Nursery','LKG','UKG','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten']
@@ -30,6 +31,76 @@ def _int_param(request, key):
         return int(raw)
     except (TypeError, ValueError):
         raise ValidationError({key: 'Must be a numeric ID.'})
+
+
+def _session_rows(qs, year, date_field='date'):
+    """Scope money rows (payments, expenses) to one academic session.
+
+    Filtering these on the `academic_year` FK reports a silent zero: payments
+    are booked against the session that raised the invoice, so a fee collected
+    this session for last session's invoice lands on the old year, and
+    expenses are routinely saved with `academic_year` NULL at all.  Neither FK
+    answers "when did the cash actually move", which is what a dashboard's
+    income and expense tiles mean - the session's date window does.
+    """
+    if year is None:
+        return qs
+    return qs.filter(**{
+        f'{date_field}__gte': year.start_date,
+        f'{date_field}__lte': year.end_date,
+    })
+
+
+def _bs_month(ad_date, bs_date):
+    """The Bikram Sambat month (1..12) a row belongs to, or None.
+
+    `date_bs` is what every screen displays, so it wins here; the Gregorian
+    date is only converted when a row predates the column being filled in.
+    """
+    text = (bs_date or '').strip()
+    month = 0
+    if len(text) >= 7 and text[4] == '-':
+        try:
+            month = int(text[5:7])
+        except ValueError:
+            month = 0
+    if not 1 <= month <= 12:
+        try:
+            month = int((ad_to_bs(ad_date) or '')[5:7])
+        except (TypeError, ValueError):
+            return None
+    return month if 1 <= month <= 12 else None
+
+
+def _income_expense_data(current_year):
+    """Income vs expense per Bikram Sambat month, for one academic session.
+
+    Bucketed on the stored Bikram Sambat date, not on `date__month`.  Two
+    things used to go wrong together here: NEPAL_MONTHS is a list of Django
+    choices, so `'month': month_name` serialized as the array
+    `['Baisakh', 'Baisakh']` and the app had no label to draw; and the buckets
+    were Gregorian months wearing Nepali names, so Baisakh carried January's
+    money.  The rows are scoped by the session's date window for the reason
+    spelled out in `_session_rows`.
+    """
+    payment_map, expense_map = {}, {}
+    for ad, bs, amount in _session_rows(
+        Payment.objects.filter(is_reversed=False), current_year
+    ).values_list('date', 'date_bs', 'amount'):
+        month = _bs_month(ad, bs)
+        if month:
+            payment_map[month] = payment_map.get(month, Decimal('0.00')) + Decimal(amount or 0)
+    for ad, bs, amount in _session_rows(
+        Expense.objects.all(), current_year
+    ).values_list('date', 'date_bs', 'amount'):
+        month = _bs_month(ad, bs)
+        if month:
+            expense_map[month] = expense_map.get(month, Decimal('0.00')) + Decimal(amount or 0)
+    return [{
+        'month': month_choice[0],
+        'income': payment_map.get(i, Decimal('0.00')),
+        'expense': expense_map.get(i, Decimal('0.00')),
+    } for i, month_choice in enumerate(NEPAL_MONTHS, start=1)]
 
 
 class OutstandingReportView(APIView):
@@ -439,9 +510,10 @@ class DashboardView(APIView):
         }
 
         # Reversed (deleted/void) payments must never inflate collections.
+        # `date=today` pins these to one day already, so the session FK is not
+        # a useful extra filter - it only hid today's rows when they were
+        # booked against another session (or none).
         today_payments = Payment.objects.filter(date=today, is_reversed=False)
-        if current_year:
-            today_payments = today_payments.filter(academic_year=current_year)
         today_collection = today_payments.aggregate(
             total=Coalesce(Sum('amount'), Decimal('0'), output_field=DecimalField())
         )['total']
@@ -452,11 +524,12 @@ class DashboardView(APIView):
             total=Coalesce(Sum('amount'), Decimal('0'), output_field=DecimalField())
         )['total']
 
+        # The Gregorian month is already the filter; scoping on the FK as well
+        # zeroed the tile whenever the month's payments were booked to another
+        # session, which is how seeded and carry-forward fees are recorded.
         monthly_payments = Payment.objects.filter(
             date__year=today.year, date__month=today.month, is_reversed=False
         )
-        if current_year:
-            monthly_payments = monthly_payments.filter(academic_year=current_year)
         monthly_collection = monthly_payments.aggregate(
             total=Coalesce(Sum('amount'), Decimal('0'), output_field=DecimalField())
         )['total']
@@ -499,9 +572,9 @@ class DashboardView(APIView):
                 'id': s.id,
             })
 
-        recent_payments = Payment.objects.filter(is_reversed=False).select_related('student', 'academic_year')
-        if current_year:
-            recent_payments = recent_payments.filter(academic_year=current_year)
+        recent_payments = _session_rows(
+            Payment.objects.filter(is_reversed=False), current_year
+        ).select_related('student', 'academic_year')
         recent_payments = recent_payments.order_by('-created_at')[:10]
         recent_payments_data = [{
             'payment_no': p.payment_no,
@@ -511,36 +584,19 @@ class DashboardView(APIView):
             'mode': p.payment_mode,
         } for p in recent_payments]
 
-        income_expense_data = []
-        payment_months = Payment.objects.filter(date__year=today.year, is_reversed=False)
-        if current_year:
-            payment_months = payment_months.filter(academic_year=current_year)
-        payment_months = payment_months.values('date__month').annotate(
-            total=Coalesce(Sum('amount'), Decimal('0'), output_field=DecimalField())
-        )
-        expense_months = Expense.objects.filter(date__year=today.year)
-        if current_year:
-            expense_months = expense_months.filter(academic_year=current_year)
-        expense_months = expense_months.values('date__month').annotate(
-            total=Coalesce(Sum('amount'), Decimal('0'), output_field=DecimalField())
-        )
-        payment_map = {row['date__month']: Decimal(row['total']) for row in payment_months}
-        expense_map = {row['date__month']: Decimal(row['total']) for row in expense_months}
-        for i, month_name in enumerate(NEPAL_MONTHS, start=1):
-            income_expense_data.append({
-                'month': month_name,
-                'income': payment_map.get(i, Decimal('0.00')),
-                'expense': expense_map.get(i, Decimal('0.00')),
-            })
+        income_expense_data = _income_expense_data(current_year)
 
         cash_account = ChartOfAccount.objects.filter(name='Cash in Hand').first()
         cash_opening = Decimal(cash_account.opening_balance or 0) if cash_account else Decimal('0.00')
-        cash_income = Decimal(Payment.objects.filter(
-            payment_mode='cash', academic_year=current_year, is_reversed=False
-        ).aggregate(t=Coalesce(Sum('amount'), Decimal('0'), output_field=DecimalField()))['t']) if current_year else Decimal('0.00')
-        cash_expense = Decimal(Expense.objects.filter(
-            payment_mode='cash', academic_year=current_year
-        ).aggregate(t=Coalesce(Sum('amount'), Decimal('0'), output_field=DecimalField()))['t']) if current_year else Decimal('0.00')
+        # Payment modes are stored lowercase ('cash') and expense modes
+        # capitalised ('Cash'), so an exact match here silently dropped every
+        # expense out of the cash balance.
+        cash_income = Decimal(_session_rows(
+            Payment.objects.filter(payment_mode__iexact='cash', is_reversed=False), current_year
+        ).aggregate(t=Coalesce(Sum('amount'), Decimal('0'), output_field=DecimalField()))['t'])
+        cash_expense = Decimal(_session_rows(
+            Expense.objects.filter(payment_mode__iexact='cash'), current_year
+        ).aggregate(t=Coalesce(Sum('amount'), Decimal('0'), output_field=DecimalField()))['t'])
         cash_balance = cash_opening + cash_income - cash_expense
 
         bank_balance = BankAccount.objects.filter(is_active=True).aggregate(
@@ -549,9 +605,7 @@ class DashboardView(APIView):
 
         # Session expense total, so the dashboard doesn't have to download every
         # expense row just to sum it in the browser.
-        expenses_qs = Expense.objects.all()
-        if current_year:
-            expenses_qs = expenses_qs.filter(academic_year=current_year)
+        expenses_qs = _session_rows(Expense.objects.all(), current_year)
         total_expenses = expenses_qs.aggregate(
             total=Coalesce(Sum('amount'), Decimal('0'), output_field=DecimalField())
         )['total']
@@ -583,9 +637,7 @@ class DashboardView(APIView):
         } for r in class_breakdown]
 
         # Expense categories
-        exp_cat_qs = Expense.objects.all()
-        if current_year:
-            exp_cat_qs = exp_cat_qs.filter(academic_year=current_year)
+        exp_cat_qs = _session_rows(Expense.objects.all(), current_year)
         expense_categories = list(exp_cat_qs.values('category').annotate(
             total=Coalesce(Sum('amount'), Decimal('0'), output_field=DecimalField()),
             count=Count('id')
@@ -593,9 +645,7 @@ class DashboardView(APIView):
         expense_categories = [{'name': e['category'] or 'Other', 'amount': Decimal(e['total']), 'count': e['count']} for e in expense_categories]
 
         # Payment modes
-        pay_mode_qs = Payment.objects.filter(is_reversed=False)
-        if current_year:
-            pay_mode_qs = pay_mode_qs.filter(academic_year=current_year)
+        pay_mode_qs = _session_rows(Payment.objects.filter(is_reversed=False), current_year)
         payment_modes = list(pay_mode_qs.values('payment_mode').annotate(
             total=Coalesce(Sum('amount'), Decimal('0'), output_field=DecimalField()),
             count=Count('id')
@@ -603,9 +653,7 @@ class DashboardView(APIView):
         payment_modes = [{'name': p['payment_mode'] or 'Cash', 'amount': Decimal(p['total']), 'count': p['count']} for p in payment_modes]
 
         # Recent expenses
-        recent_exp_qs = Expense.objects.all()
-        if current_year:
-            recent_exp_qs = recent_exp_qs.filter(academic_year=current_year)
+        recent_exp_qs = _session_rows(Expense.objects.all(), current_year)
         recent_expenses = [{
             'id': e.id, 'title': e.title, 'amount': Decimal(e.amount or 0),
             'date': str(e.date), 'category': e.category or 'Other', 'payment_mode': e.payment_mode,
@@ -681,22 +729,25 @@ class AccountantDashboardView(APIView):
         partial_invoices = invoices_qs.filter(status='partial').count()
         unpaid_invoices = invoices_qs.filter(status='unpaid').count()
 
-        total_paid = Payment.objects.filter(academic_year=current_year, is_reversed=False).aggregate(
+        total_paid = _session_rows(
+            Payment.objects.filter(is_reversed=False), current_year
+        ).aggregate(
             total=Coalesce(Sum('amount'), Decimal('0'), output_field=DecimalField())
-        )['total'] if current_year else Decimal('0')
+        )['total']
 
         total_due = invoices_qs.exclude(status='paid').aggregate(
             total=Coalesce(Sum('items__amount') - Sum('amount_paid'), Decimal('0'), output_field=DecimalField())
         )['total']
 
-        total_expenses = Expense.objects.filter(academic_year=current_year).aggregate(
+        total_expenses = _session_rows(Expense.objects.all(), current_year).aggregate(
             total=Coalesce(Sum('amount'), Decimal('0'), output_field=DecimalField())
-        )['total'] if current_year else Decimal('0')
+        )['total']
 
         # Reversed (deleted/void) payments must never inflate collections.
+        # `date=today` pins these to one day already, so the session FK is not
+        # a useful extra filter - it only hid today's rows when they were
+        # booked against another session (or none).
         today_payments = Payment.objects.filter(date=today, is_reversed=False)
-        if current_year:
-            today_payments = today_payments.filter(academic_year=current_year)
         today_collection = today_payments.aggregate(
             total=Coalesce(Sum('amount'), Decimal('0'), output_field=DecimalField())
         )['total']
@@ -707,10 +758,7 @@ class AccountantDashboardView(APIView):
             total=Coalesce(Sum('amount'), Decimal('0'), output_field=DecimalField())
         )['total']
 
-        today_expenses = Expense.objects.filter(date=today)
-        if current_year:
-            today_expenses = today_expenses.filter(academic_year=current_year)
-        today_expenses = today_expenses.aggregate(
+        today_expenses = Expense.objects.filter(date=today).aggregate(
             total=Coalesce(Sum('amount'), Decimal('0'), output_field=DecimalField())
         )['total']
 
@@ -720,12 +768,15 @@ class AccountantDashboardView(APIView):
 
         cash_account = ChartOfAccount.objects.filter(name='Cash in Hand').first()
         cash_opening = Decimal(cash_account.opening_balance or 0) if cash_account else Decimal('0.00')
-        cash_income = Decimal(Payment.objects.filter(
-            payment_mode='cash', academic_year=current_year, is_reversed=False
-        ).aggregate(t=Coalesce(Sum('amount'), Decimal('0'), output_field=DecimalField()))['t']) if current_year else Decimal('0.00')
-        cash_expense = Decimal(Expense.objects.filter(
-            payment_mode='cash', academic_year=current_year
-        ).aggregate(t=Coalesce(Sum('amount'), Decimal('0'), output_field=DecimalField()))['t']) if current_year else Decimal('0.00')
+        # Payment modes are stored lowercase ('cash') and expense modes
+        # capitalised ('Cash'), so an exact match here silently dropped every
+        # expense out of the cash balance.
+        cash_income = Decimal(_session_rows(
+            Payment.objects.filter(payment_mode__iexact='cash', is_reversed=False), current_year
+        ).aggregate(t=Coalesce(Sum('amount'), Decimal('0'), output_field=DecimalField()))['t'])
+        cash_expense = Decimal(_session_rows(
+            Expense.objects.filter(payment_mode__iexact='cash'), current_year
+        ).aggregate(t=Coalesce(Sum('amount'), Decimal('0'), output_field=DecimalField()))['t'])
         total_cash_balance = cash_opening + cash_income - cash_expense
 
         total_staff = Employee.objects.filter(is_active=True).count()
@@ -820,9 +871,9 @@ class AccountantDashboardView(APIView):
             for p in paid_payslips.order_by('-year', '-month', 'employee__employee_code')[:10]
         ]
 
-        recent_payments = Payment.objects.filter(is_reversed=False).select_related('student', 'academic_year')
-        if current_year:
-            recent_payments = recent_payments.filter(academic_year=current_year)
+        recent_payments = _session_rows(
+            Payment.objects.filter(is_reversed=False), current_year
+        ).select_related('student', 'academic_year')
         recent_payments = list(recent_payments.order_by('-created_at')[:5])
         recent_payments_data = [{
             'id': p.id,
@@ -840,10 +891,10 @@ class AccountantDashboardView(APIView):
         students_per_class = {k or 'Unassigned': v for k, v in students_per_class.items()}
 
         expense_categories = list(
-            Expense.objects.filter(academic_year=current_year).values('category').annotate(
+            _session_rows(Expense.objects.all(), current_year).values('category').annotate(
                 total=Coalesce(Sum('amount'), Decimal('0'), output_field=DecimalField())
             ).order_by('-total')[:10]
-        ) if current_year else []
+        )
 
         students_list = list(students_qs.select_related('current_class').order_by('first_name')[:50].values(
             'id', 'first_name', 'middle_name', 'last_name', 'admission_no', 'gender', 'roll_no',
@@ -883,6 +934,9 @@ class AccountantDashboardView(APIView):
             'top_salary': top_salary,
             'recent_payslips': recent_payslips,
             'recent_payments': recent_payments_data,
+            # The accountant screen has no income/expense chart of its own, so
+            # the app fell back to an empty list and drew nothing.
+            'income_expense_data': _income_expense_data(current_year),
             'students_per_class': students_per_class,
             'expense_categories': [{'name': e['category'] or 'Other', 'amount': Decimal(e['total'])} for e in expense_categories],
             'students': students_data,

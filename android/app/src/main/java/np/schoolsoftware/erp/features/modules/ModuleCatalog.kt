@@ -126,7 +126,8 @@ private val DEFAULT_TITLE_KEYS = listOf(
     "employee_code", "application_no", "payslip_no", "code", "username",
 )
 private val DEFAULT_SUBTITLE_KEYS = listOf(
-    "class_room_name", "class_name", "section_name", "student_name", "category_name",
+    "class_room_name", "class_name", "section_name", "father_name", "admission_no",
+    "student_name", "category_name",
     "designation_name", "department_name", "academic_year_name", "status_display",
     "status", "date", "date_bs", "amount", "balance", "description",
 )

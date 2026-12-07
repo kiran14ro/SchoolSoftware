@@ -42,6 +42,7 @@ import kotlinx.serialization.json.JsonObject
 import np.schoolsoftware.erp.core.LocalApp
 import np.schoolsoftware.erp.core.model.displayValue
 import np.schoolsoftware.erp.core.model.firstNonBlank
+import np.schoolsoftware.erp.core.model.titleCandidate
 import np.schoolsoftware.erp.core.ui.AppScaffold
 import np.schoolsoftware.erp.core.ui.AppSearchField
 import np.schoolsoftware.erp.core.ui.EmptyState
@@ -187,14 +188,24 @@ fun ModuleListScreen(
 
 @Composable
 private fun ModuleRecordRow(module: ModuleSpec, item: JsonObject, onClick: () -> Unit) {
+    // `titleCandidate` knows the per-module name keys (`member_name`,
+    // `room_no`, `object_repr`, ...); the module catalog is the second
+    // source of truth for modules that declare their own.  Only when a
+    // record exposes no name at all does it fall back to an id - and then
+    // the module's own title says which list you are looking at, instead of
+    // the bare "Record #12" that used to appear on 27 screens.
     val title = module.titleKeys.firstNotNullOfOrNull { key ->
         item.displayValue(key).takeIf { it.isNotBlank() }
-    } ?: item.firstNonBlank("name", "title", "full_name").ifBlank {
-        "Record #${item.firstNonBlank("id", "uuid", "pk")}"
+    } ?: item.titleCandidate().ifBlank {
+        "${module.title} #${item.firstNonBlank("id", "uuid", "pk")}"
     }
+    // Two students can share every name field, so the row also has to carry
+    // what tells them apart - roll, father's name, admission number.
+    val roll = item.displayValue("roll_no").toIntOrNull()
     val subtitleParts = module.subtitleKeys.mapNotNull { key ->
         item.displayValue(key).takeIf { it.isNotBlank() }
-    }.distinct().take(3)
+    }.plus(if (roll != null && roll > 0) "Roll $roll" else null)
+        .distinct().take(5)
     val badge = item.displayValue("status_display").ifBlank {
         item.displayValue("status").ifBlank {
             item.displayValue("payment_mode")

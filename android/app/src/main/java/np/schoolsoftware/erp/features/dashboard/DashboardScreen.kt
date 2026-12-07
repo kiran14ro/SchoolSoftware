@@ -392,7 +392,11 @@ private fun incomeExpensePoints(data: JsonObject): List<Triple<String, Double, D
     val rows = data.arr("income_expense_data")
     return rows.mapNotNull { element ->
         val obj = element.asObjectOrNull() ?: return@mapNotNull null
-        val label = obj.firstNonBlank("month", "name", "label", "category")
+        // The backend's month label is a plain string ("Baisakh"). Older
+        // builds sent the Django choice tuple as `["Baisakh", "Baisakh"]`,
+        // which no label reader understood, so unwrap either shape here
+        // rather than dropping the whole series.
+        val label = monthLabel(obj)
         if (label.isBlank()) return@mapNotNull null
         Triple(
             label,
@@ -400,6 +404,16 @@ private fun incomeExpensePoints(data: JsonObject): List<Triple<String, Double, D
             obj.numberOf("expense", "collected", "due"),
         )
     }.takeLast(12)
+}
+
+/** A readable month label from either a string or a `[name, name]` pair. */
+private fun monthLabel(obj: JsonObject): String {
+    val month = obj["month"]
+    if (month is JsonArray) {
+        val first = month.firstOrNull() ?: return ""
+        return if (first is JsonPrimitive) first.contentOrNull.orEmpty().trim() else ""
+    }
+    return obj.firstNonBlank("month", "name", "label", "category")
 }
 
 private fun recentSection(role: String, data: JsonObject): Pair<String, List<JsonObject>>? {
