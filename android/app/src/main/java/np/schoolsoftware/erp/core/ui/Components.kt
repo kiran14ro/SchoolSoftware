@@ -156,7 +156,7 @@ fun AppCard(
             border = border,
             contentColor = MaterialTheme.colorScheme.onSurface,
         ) {
-            Box(Modifier.padding(contentPadding)) { content() }
+            Column(Modifier.padding(contentPadding)) { content() }
         }
     } else {
         Surface(
@@ -166,7 +166,11 @@ fun AppCard(
             border = border,
             contentColor = MaterialTheme.colorScheme.onSurface,
         ) {
-            Box(Modifier.padding(contentPadding)) { content() }
+            // A Column, not a Box: most cards pass several children (a title,
+            // a spacer, a chart) and a Box stacked every one of them on the
+            // same origin, printing the heading over the legend. A card with a
+            // single child lays out identically either way.
+            Column(Modifier.padding(contentPadding)) { content() }
         }
     }
 }

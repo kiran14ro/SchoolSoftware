@@ -38,6 +38,8 @@ fun GroupedBarChart(
         values.maxOfOrNull { max(it.second, it.third) } ?: 0.0,
         1.0,
     )
+    // Every bar would be zero-height, which renders as an empty white box.
+    val hasAnyValue = values.any { it.second > 0.0 || it.third > 0.0 }
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -47,6 +49,20 @@ fun GroupedBarChart(
             LegendDot(firstLabel, firstColor)
             LegendDot(secondLabel, secondColor)
         }
+        if (!hasAnyValue) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(150.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "No income or expense recorded yet",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else {
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
@@ -90,6 +106,7 @@ fun GroupedBarChart(
                     maxLines = 1,
                 )
             }
+        }
         }
     }
 }
