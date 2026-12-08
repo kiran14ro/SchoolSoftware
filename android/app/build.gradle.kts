@@ -1,7 +1,20 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
+}
+
+// A real release keystore, kept out of git. A debug signature (and the
+// ".debug" package name that comes with it) is what makes Play Protect and
+// the package installer warn "this file may be harmful"; a stable release
+// signature is what an installed app needs to update in place later.
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val keystoreProperties = Properties().apply {
+    if (keystorePropertiesFile.exists()) {
+        keystorePropertiesFile.inputStream().use { load(it) }
+    }
 }
 
 android {
@@ -12,11 +25,22 @@ android {
         applicationId = "np.schoolsoftware.erp"
         minSdk = 24
         targetSdk = 37
-        versionCode = 21
+        versionCode = 22
         versionName = "1.2"
 
         vectorDrawables.useSupportLibrary = true
         buildConfigField("String", "DEFAULT_SERVER_URL", "\"https://schoolsoftware-vnbo.onrender.com/api\"")
+    }
+
+    signingConfigs {
+        if (keystoreProperties.isNotEmpty()) {
+            create("release") {
+                storeFile = rootProject.file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
     }
 
     buildTypes {
@@ -27,6 +51,11 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+            // Signed with the release keystore when it is present. When it is
+            // missing the APK stays unsigned instead of falling back to the
+            // debug key: a signature change would force every installed user
+            // to uninstall and lose their login.
+            signingConfig = signingConfigs.findByName("release")
         }
         debug {
             applicationIdSuffix = ".debug"
@@ -57,6 +86,21 @@ tasks.register<DefaultTask>("renameDebugApk") {
     doLast {
         val source = project.file("build/outputs/apk/debug/app-debug.apk")
         val destination = project.file("build/outputs/apk/debug/SchoolSoftware.apk")
+        source.copyTo(destination, overwrite = true)
+    }
+}
+
+tasks.register<DefaultTask>("renameReleaseApk") {
+    dependsOn("assembleRelease")
+    doLast {
+        val source = project.file("build/outputs/apk/release/app-release.apk")
+        if (!source.exists()) {
+            throw GradleException(
+                "app-release.apk not found - the release build is unsigned. " +
+                    "Restore android/keystore.properties and android/keystore/ from backup.",
+            )
+        }
+        val destination = project.file("build/outputs/apk/release/SchoolSoftware.apk")
         source.copyTo(destination, overwrite = true)
     }
 }

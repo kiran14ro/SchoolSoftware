@@ -7,3 +7,8 @@ local.properties
 captures/
 .externalNativeBuild/
 .cxx/
+
+# Release signing - never commit; losing it means installed users can never
+# update in place. Back this folder and keystore.properties up somewhere safe.
+keystore/
+keystore.properties

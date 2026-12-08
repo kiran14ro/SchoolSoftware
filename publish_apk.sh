@@ -27,7 +27,7 @@ else
   "$ROOT/start_mobile_access.sh" --rebuild-only
 fi
 
-APK="$ROOT/android/app/build/outputs/apk/debug/SchoolSoftware.apk"
+APK="$ROOT/android/app/build/outputs/apk/release/SchoolSoftware.apk"
 mkdir -p "$HOME/Desktop/SchoolSoftware"
 cp "$APK" "$HOME/Desktop/SchoolSoftware.apk"
 cp "$APK" "$HOME/Desktop/SchoolSoftware-latest.apk"

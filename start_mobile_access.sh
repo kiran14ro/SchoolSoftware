@@ -129,12 +129,12 @@ open(path, "w").write(out)
 print(f"versionCode={code}, versionName={name}")
 PY
   VERSION_CODE=$(grep -oE 'versionCode = [0-9]+' "$ROOT/android/app/build.gradle.kts" | awk '{print $3}')
-  (cd "$ROOT/android" && ./gradlew assembleDebug renameDebugApk >/dev/null)
-  cp "$ROOT/android/app/build/outputs/apk/debug/SchoolSoftware.apk" "$ROOT/SchoolSoftware.apk"
-  cp "$ROOT/android/app/build/outputs/apk/debug/SchoolSoftware.apk" "$HOME/Desktop/SchoolSoftware.apk"
-  cp "$ROOT/android/app/build/outputs/apk/debug/SchoolSoftware.apk" "$HOME/Desktop/SchoolSoftware-latest.apk"
+  (cd "$ROOT/android" && ./gradlew assembleRelease renameReleaseApk >/dev/null)
+  cp "$ROOT/android/app/build/outputs/apk/release/SchoolSoftware.apk" "$ROOT/SchoolSoftware.apk"
+  cp "$ROOT/android/app/build/outputs/apk/release/SchoolSoftware.apk" "$HOME/Desktop/SchoolSoftware.apk"
+  cp "$ROOT/android/app/build/outputs/apk/release/SchoolSoftware.apk" "$HOME/Desktop/SchoolSoftware-latest.apk"
   mkdir -p "$ROOT/backend/static"
-  cp "$ROOT/android/app/build/outputs/apk/debug/SchoolSoftware.apk" "$ROOT/backend/static/SchoolSoftware.apk"
+  cp "$ROOT/android/app/build/outputs/apk/release/SchoolSoftware.apk" "$ROOT/backend/static/SchoolSoftware.apk"
   python3 - "$VERSION_CODE" <<'PY'
 import json, os, sys
 code = int(sys.argv[1])

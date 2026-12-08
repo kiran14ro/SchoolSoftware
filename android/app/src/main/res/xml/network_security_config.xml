@@ -1,10 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Production runs on HTTPS, so plain HTTP is refused: the app carries a login
+  password and a bearer token, and an open Wi-Fi attacker must not be able to
+  read either by redirecting the API to http://.
+
+  Loopback stays allowed so a developer pointing the app at a local server
+  (127.0.0.1:8000, or 10.0.2.2 from an emulator) still works.
+
+  Only system CA roots are trusted. Trusting user-installed certificates
+  would let anyone who installs a CA on the phone intercept the API silently.
+-->
 <network-security-config>
-    <!-- Local development servers commonly run over plain HTTP. -->
-    <base-config cleartextTrafficPermitted="true">
+    <base-config cleartextTrafficPermitted="false">
         <trust-anchors>
             <certificates src="system" />
-            <certificates src="user" />
         </trust-anchors>
     </base-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">10.0.2.2</domain>
+    </domain-config>
 </network-security-config>
