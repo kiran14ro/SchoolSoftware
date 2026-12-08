@@ -12,8 +12,8 @@ android {
         applicationId = "np.schoolsoftware.erp"
         minSdk = 24
         targetSdk = 37
-        versionCode = 18
-        versionName = "1.0.18"
+        versionCode = 19
+        versionName = "1.0.19"
 
         vectorDrawables.useSupportLibrary = true
         buildConfigField("String", "DEFAULT_SERVER_URL", "\"https://schoolsoftware-vnbo.onrender.com/api\"")

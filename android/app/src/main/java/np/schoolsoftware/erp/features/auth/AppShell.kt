@@ -25,6 +25,7 @@ import np.schoolsoftware.erp.features.ai.AiChatScreen
 import np.schoolsoftware.erp.features.attendance.AttendanceMarkerScreen
 import np.schoolsoftware.erp.features.dashboard.DashboardScreen
 import np.schoolsoftware.erp.features.exams.MarksEntryScreen
+import np.schoolsoftware.erp.features.exams.MarksheetScreen
 import np.schoolsoftware.erp.features.fees.FeeCollectionScreen
 import np.schoolsoftware.erp.features.modules.ModuleCreateScreen
 import np.schoolsoftware.erp.features.modules.ModuleDetailScreen
@@ -140,6 +141,12 @@ fun AppShell() {
                     MarksEntryScreen(onBack = { pop() })
                 } else {
                     EmptyState("Only admins and teachers can enter marks.")
+                }
+
+                AppScreen.Marksheet -> if (RoleAccess.canViewMarksheet(role)) {
+                    MarksheetScreen(onBack = { pop() })
+                } else {
+                    EmptyState("Only admins and teachers can view marksheets.")
                 }
 
                 AppScreen.FeeCollection -> if (RoleAccess.canCollectFee(role)) {

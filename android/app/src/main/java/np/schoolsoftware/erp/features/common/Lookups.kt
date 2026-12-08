@@ -71,6 +71,25 @@ suspend fun ApiClient.examTypeOptions(academicYearId: String): List<LookupOption
         if (academicYearId.isBlank()) emptyMap() else mapOf("academic_year" to academicYearId),
     )
 
+/**
+ * Exams of one session, labelled with their type so two terminals in the same
+ * year read apart. Exams are school-wide here (no `class_room` of their own),
+ * so the class is chosen separately and passed to the report endpoint.
+ */
+suspend fun ApiClient.examOptions(academicYearId: String): List<LookupOption> {
+    val query = linkedMapOf<String, String>()
+    if (academicYearId.isNotBlank()) query["academic_year"] = academicYearId
+    return getPage("examination/exams/", pageSize = 500, query = query).items.mapNotNull { item ->
+        val id = extractId(item)
+        if (id.isBlank()) null else LookupOption(
+            id = id,
+            label = listOf(item.str("name"), item.str("exam_type_name"))
+                .filter { it.isNotBlank() }
+                .joinToString(" · "),
+        )
+    }
+}
+
 suspend fun ApiClient.subjectOptions(
     academicYearId: String,
     classRoomId: String,

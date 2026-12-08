@@ -22,6 +22,7 @@ import androidx.compose.material.icons.outlined.Assignment
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Grading
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.TrendingUp
@@ -87,6 +88,9 @@ fun ModulesHomeScreen(
             }
             if (RoleAccess.canEnterMarks(role)) {
                 add(QuickTool("Marks entry", "Exam grid", Icons.Outlined.Assignment, AppColors.Purple, AppScreen.MarksEntry))
+            }
+            if (RoleAccess.canViewMarksheet(role)) {
+                add(QuickTool("Marksheet", "Report card", Icons.Outlined.Grading, AppColors.Info, AppScreen.Marksheet))
             }
             if (RoleAccess.canCollectFee(role)) {
                 add(QuickTool("Collect fee", "Receipt", Icons.Outlined.Payments, AppColors.Warning, AppScreen.FeeCollection))
