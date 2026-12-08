@@ -4,8 +4,12 @@ package np.schoolsoftware.erp.features.navigation
 object RoleAccess {
     fun canMarkAttendance(role: String) = role in setOf("ADMIN", "TEACHER")
     fun canEnterMarks(role: String) = role in setOf("ADMIN", "TEACHER")
-    /** Reading a report card needs the same access as entering the marks behind it. */
-    fun canViewMarksheet(role: String) = role in setOf("ADMIN", "TEACHER")
+    /** Staff read any class's report card. */
+    fun canViewMarksheet(role: String) = role in setOf("ADMIN", "TEACHER", "ACCOUNTANT")
+    /** A signed-in pupil or parent reads only their own card, resolved by the server. */
+    fun canViewOwnMarksheet(role: String) = role in setOf("STUDENT", "PARENT")
+    /** Either kind of user may open the marksheet screen; the screen branches on this. */
+    fun canUseMarksheet(role: String) = canViewMarksheet(role) || canViewOwnMarksheet(role)
     fun canCollectFee(role: String) = role in setOf("ADMIN", "ACCOUNTANT", "RECEPTIONIST")
     fun canViewReports(role: String) = role in setOf("ADMIN", "ACCOUNTANT")
     fun canUsePortal(role: String) = role in setOf("STUDENT", "PARENT", "STAFF", "RECEPTIONIST", "TEACHER")

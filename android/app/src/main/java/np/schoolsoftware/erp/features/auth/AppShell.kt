@@ -143,10 +143,10 @@ fun AppShell() {
                     EmptyState("Only admins and teachers can enter marks.")
                 }
 
-                AppScreen.Marksheet -> if (RoleAccess.canViewMarksheet(role)) {
+                AppScreen.Marksheet -> if (RoleAccess.canUseMarksheet(role)) {
                     MarksheetScreen(onBack = { pop() })
                 } else {
-                    EmptyState("Only admins and teachers can view marksheets.")
+                    EmptyState("Only admins, teachers, accountants and students can view marksheets.")
                 }
 
                 AppScreen.FeeCollection -> if (RoleAccess.canCollectFee(role)) {

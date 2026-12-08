@@ -91,6 +91,8 @@ fun ModulesHomeScreen(
             }
             if (RoleAccess.canViewMarksheet(role)) {
                 add(QuickTool("Marksheet", "Report card", Icons.Outlined.Grading, AppColors.Info, AppScreen.Marksheet))
+            } else if (RoleAccess.canViewOwnMarksheet(role)) {
+                add(QuickTool("My marksheet", "My report card", Icons.Outlined.Grading, AppColors.Info, AppScreen.Marksheet))
             }
             if (RoleAccess.canCollectFee(role)) {
                 add(QuickTool("Collect fee", "Receipt", Icons.Outlined.Payments, AppColors.Warning, AppScreen.FeeCollection))

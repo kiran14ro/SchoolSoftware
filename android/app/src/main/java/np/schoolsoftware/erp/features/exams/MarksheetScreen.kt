@@ -66,19 +66,24 @@ import np.schoolsoftware.erp.features.common.academicYearOptions
 import np.schoolsoftware.erp.features.common.classRoomOptions
 import np.schoolsoftware.erp.features.common.examOptions
 import np.schoolsoftware.erp.features.common.sectionOptions
+import np.schoolsoftware.erp.features.navigation.RoleAccess
 
 /**
  * The marksheet: the same progress report card the web app prints, read from
- * the same `examination/exams/{id}/academic_report/` endpoint so the two can
- * never disagree about a grade.
+ * the same report endpoint so the two can never disagree about a grade.
  *
- * Filters pick a class and an exam, the list shows the class result, and a tap
- * opens one pupil's card. Exams are school-wide, so the class travels as a
- * query parameter rather than narrowing the exam list.
+ * Staff pick a class and an exam, see the class result, and tap a pupil for
+ * their card; the class travels as a query parameter because exams here are
+ * school-wide. A signed-in pupil or parent gets no such pickers: the server
+ * works out whose card it is from the account and hands over only that one.
  */
 @Composable
 fun MarksheetScreen(onBack: () -> Unit) {
     val app = LocalApp.current
+    if (RoleAccess.canViewOwnMarksheet(app.session.role)) {
+        OwnMarksheetView(onBack = onBack)
+        return
+    }
 
     var academicYears by remember { mutableStateOf<List<LookupOption>>(emptyList()) }
     var classes by remember { mutableStateOf<List<LookupOption>>(emptyList()) }
@@ -293,6 +298,201 @@ fun MarksheetScreen(onBack: () -> Unit) {
                             StudentResultCard(
                                 student = student,
                                 onClick = { selected = student },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/* ------------------------------------------------------- own report card */
+
+/**
+ * A pupil's (or a parent's) own card. The login decides whose record this is,
+ * so there is no class or student to choose: only the exam, and only that one
+ * record comes back from `my_report`.
+ */
+@Composable
+private fun OwnMarksheetView(onBack: () -> Unit) {
+    val app = LocalApp.current
+
+    var years by remember { mutableStateOf<List<LookupOption>>(emptyList()) }
+    var year by remember { mutableStateOf<LookupOption?>(null) }
+    var exams by remember { mutableStateOf<List<LookupOption>>(emptyList()) }
+    var exam by remember { mutableStateOf<LookupOption?>(null) }
+
+    var children by remember { mutableStateOf<List<JsonObject>>(emptyList()) }
+    var child by remember { mutableStateOf<JsonObject?>(null) }
+
+    var pupilName by remember { mutableStateOf("") }
+    var report by remember { mutableStateOf<JsonObject?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var loadingExams by remember { mutableStateOf(false) }
+    var loadingReport by remember { mutableStateOf(false) }
+    var loadError by remember { mutableStateOf<String?>(null) }
+    var reloadKey by remember { mutableIntStateOf(0) }
+
+    /**
+     * The session the pupil actually belongs to. Their record may still sit in
+     * last year's session, and a card only exists for the session the exam was
+     * held in, so the name on the profile wins over the "current" flag.
+     */
+    fun yearFor(pupil: JsonObject?): LookupOption? {
+        val session = pupil?.str("academic_year_name").orEmpty()
+        return years.firstOrNull { it.label == session }
+            ?: years.firstOrNull { it.isCurrent }
+            ?: years.firstOrNull()
+    }
+
+    LaunchedEffect(Unit) {
+        loading = true
+        loadError = null
+        try {
+            years = app.api.academicYearOptions()
+            // One record for a pupil, every child of a parent.
+            val kids = app.api.getPage("portal/children/", pageSize = 50).items
+            if (kids.isEmpty()) {
+                loadError = "No student is linked to this account."
+            } else {
+                children = kids
+                child = kids.first()
+                pupilName = child?.str("full_name").orEmpty()
+                year = yearFor(child)
+            }
+        } catch (t: Throwable) {
+            loadError = t.message ?: "Could not load your profile."
+        } finally {
+            loading = false
+        }
+    }
+
+    LaunchedEffect(year?.id) {
+        exams = emptyList()
+        exam = null
+        val yearId = year?.id ?: return@LaunchedEffect
+        loadingExams = true
+        try {
+            exams = app.api.examOptions(yearId)
+            exam = exams.firstOrNull()
+        } catch (_: Throwable) {
+            exams = emptyList()
+        } finally {
+            loadingExams = false
+        }
+    }
+
+    LaunchedEffect(exam?.id, child?.str("id"), year?.id, reloadKey) {
+        report = null
+        val examId = exam?.id
+        val yearId = year?.id
+        if (examId.isNullOrBlank() || yearId.isNullOrBlank()) {
+            loadError = null
+            return@LaunchedEffect
+        }
+        loadingReport = true
+        loadError = null
+        try {
+            val query = linkedMapOf("academic_year" to yearId)
+            // Only a parent with several children names one; a pupil never does,
+            // and the server refuses an id that is not theirs anyway.
+            val childId = child?.str("id").orEmpty()
+            if (children.size > 1 && childId.isNotBlank()) query["student"] = childId
+            report = app.api
+                .get("examination/exams/$examId/my_report/", query)
+                .asObjectOrNull()
+        } catch (t: Throwable) {
+            loadError = t.message ?: "Could not load your marksheet."
+        } finally {
+            loadingReport = false
+        }
+    }
+
+    AppScaffold(
+        title = "My marksheet",
+        subtitle = pupilName.ifBlank { "Progress report card" },
+        onBack = onBack,
+    ) { padding ->
+        if (loading) {
+            LoadingState("Loading your marksheet…", Modifier.padding(padding))
+            return@AppScaffold
+        }
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item {
+                AppCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (children.size > 1) {
+                            SelectField(
+                                label = "Student",
+                                selectedLabel = child?.str("full_name").orEmpty(),
+                                options = children.map { it.str("id") to it.str("full_name") },
+                                onSelected = { pair ->
+                                    val picked = children.firstOrNull { it.str("id") == pair.first }
+                                    if (picked != null) {
+                                        child = picked
+                                        pupilName = picked.str("full_name")
+                                        year = yearFor(picked)
+                                    }
+                                },
+                            )
+                        }
+                        SelectField(
+                            label = if (loadingExams) "Exam (loading…)" else "Exam",
+                            selectedLabel = exam?.label.orEmpty(),
+                            options = exams.map { it.pair },
+                            onSelected = { pair ->
+                                exam = exams.firstOrNull { it.id == pair.first }
+                            },
+                            enabled = exams.isNotEmpty(),
+                        )
+                    }
+                }
+            }
+
+            if (loadError != null) {
+                item { InlineNotice(loadError.orEmpty(), isError = true) }
+            }
+
+            when {
+                loadingExams -> item { LoadingState("Loading exams…") }
+
+                exam == null -> item {
+                    EmptyState(
+                        title = "No exams yet",
+                        message = "No exam has been published for your session yet.",
+                    )
+                }
+
+                loadingReport -> item { LoadingState("Preparing your report card…") }
+
+                report == null -> item {
+                    ErrorState(
+                        message = loadError ?: "No report came back for this exam.",
+                        onRetry = { reloadKey += 1 },
+                    )
+                }
+
+                else -> {
+                    val students = report!!.arr("students").mapNotNull { it.asObjectOrNull() }
+                    val mine = students.firstOrNull()
+                    if (mine == null) {
+                        item {
+                            EmptyState(
+                                title = "No report card yet",
+                                message = "Marks for this exam have not been entered for you yet.",
+                            )
+                        }
+                    } else {
+                        item {
+                            ReportCardView(
+                                student = mine,
+                                report = report!!,
+                                modifier = Modifier.fillMaxWidth(),
                             )
                         }
                     }

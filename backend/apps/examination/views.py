@@ -265,6 +265,89 @@ class ExamViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['get'])
     def academic_report(self, request, pk=None):
+        # A signed-in pupil reads their own card through my_report only, which
+        # works out who is asking from the account itself. Refusing here means
+        # editing the query string can never reach another pupil's marks.
+        if getattr(request.user, 'role', '') in ('STUDENT', 'PARENT'):
+            return Response(
+                {'detail': 'Portal users must use the my_report endpoint.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        exam = _get_exam_for_request(request, self.kwargs['pk'])
+        return self._build_academic_report(
+            exam,
+            section_id=request.query_params.get('section'),
+            class_room_id=request.query_params.get('class_room'),
+            student_id=request.query_params.get('student'),
+            subject_id=request.query_params.get('subject'),
+        )
+
+    @action(detail=True, methods=['get'])
+    def my_report(self, request, pk=None):
+        """The report card of the pupil behind this login - never anyone else's.
+
+        The account decides which pupil this is, so no query parameter can
+        name a different student. A parent with several children may pick
+        between their own with ?student=; any other id is refused.
+        """
+        role = getattr(request.user, 'role', '')
+        if role not in ('STUDENT', 'PARENT'):
+            return Response(
+                {'detail': 'Only students and parents have their own report card.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        from apps.students.models import Student
+
+        if role == 'STUDENT':
+            mine = list(Student.objects.filter(user=request.user, is_active=True))
+        else:
+            phone = (request.user.phone or '').strip()
+            mine = (
+                list(
+                    Student.objects.filter(guardian_phone=phone, is_active=True)
+                    .order_by('roll_no', 'admission_no')
+                )
+                if phone else []
+            )
+        if not mine:
+            return Response(
+                {'detail': 'No student is linked to this account.'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        wanted = request.query_params.get('student')
+        if wanted and str(wanted) not in {str(s.id) for s in mine}:
+            return Response(
+                {'detail': 'You may only read your own report card.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        student = next((s for s in mine if str(s.id) == str(wanted)), mine[0])
+
+        exam = _get_exam_for_request(request, self.kwargs['pk'])
+        class_room = student.current_class
+        if not class_room:
+            return Response(
+                {'detail': 'This student has no class yet.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if exam.class_room_id and exam.class_room_id != class_room.id:
+            return Response(
+                {'detail': "This exam does not cover the student's class."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # The class comes from the pupil's own record, never from the query.
+        return self._build_academic_report(
+            exam,
+            section_id=None,
+            class_room_id=str(class_room.id),
+            student_id=str(student.id),
+            subject_id=request.query_params.get('subject'),
+        )
+
+    def _build_academic_report(self, exam, section_id, class_room_id, student_id, subject_id):
         from django.db.models import Q as _Q
         from apps.students.models import Student, ClassRoom
         from apps.students.serializers import StudentSerializer
@@ -272,13 +355,6 @@ class ExamViewSet(viewsets.ModelViewSet):
         from apps.school.serializers import SchoolProfileSerializer
         from apps.attendance.models import AttendanceSummary
         from .academic_utils import compute_student_report
-
-        exam = _get_exam_for_request(request, self.kwargs['pk'])
-
-        section_id = request.query_params.get('section')
-        class_room_id = request.query_params.get('class_room')
-        student_id = request.query_params.get('student')
-        subject_id = request.query_params.get('subject')
 
         if exam.class_room:
             class_room = exam.class_room
