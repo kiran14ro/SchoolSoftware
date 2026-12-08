@@ -108,7 +108,7 @@ if [ "$1" = "--build-apk" ] || [ "$1" = "--rebuild-only" ]; then
   echo ""
   echo "==> Baking URL, bumping version and rebuilding APK"
   python3 - "$URL/api" <<'PY'
-import re, sys
+import os, re, sys
 path = "/Users/alex/schoolSoftware/schoolSoftware/android/app/build.gradle.kts"
 url = sys.argv[1]
 new = f'buildConfigField("String", "DEFAULT_SERVER_URL", "\\"{url}\\"")'
@@ -119,7 +119,9 @@ if not m:
     raise SystemExit("versionCode not found")
 code = int(m.group(1)) + 1
 out = out[:m.start()] + f'        versionCode = {code}' + out[m.end():]
-name = f'1.0.{code}'
+# VERSION_NAME overrides the default 1.0.<code> when a release is labelled
+# by hand, e.g. VERSION_NAME=1.2 sh publish_apk.sh
+name = os.environ.get("VERSION_NAME") or f"1.0.{code}"
 m2 = re.search(r'(?m)^\s*versionName\s*=\s*"[^"]*"', out)
 if m2:
     out = out[:m2.start()] + f'        versionName = "{name}"' + out[m2.end():]
@@ -134,11 +136,11 @@ PY
   mkdir -p "$ROOT/backend/static"
   cp "$ROOT/android/app/build/outputs/apk/debug/SchoolSoftware.apk" "$ROOT/backend/static/SchoolSoftware.apk"
   python3 - "$VERSION_CODE" <<'PY'
-import json, sys
+import json, os, sys
 code = int(sys.argv[1])
 data = {
     "versionCode": code,
-    "versionName": f"1.0.{code}",
+    "versionName": os.environ.get("VERSION_NAME") or f"1.0.{code}",
     "apkUrl": "/static/SchoolSoftware.apk",
 }
 with open("/Users/alex/schoolSoftware/schoolSoftware/backend/static/app_version.json", "w") as f:
