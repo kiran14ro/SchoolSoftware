@@ -51,6 +51,7 @@ import np.schoolsoftware.erp.core.data.AppPreferences
 import np.schoolsoftware.erp.core.model.asObjectOrNull
 import np.schoolsoftware.erp.core.model.firstNonBlank
 import np.schoolsoftware.erp.core.model.str
+import np.schoolsoftware.erp.core.ui.AccentColors
 import np.schoolsoftware.erp.core.ui.AppCard
 import np.schoolsoftware.erp.core.ui.AppColors
 import np.schoolsoftware.erp.core.ui.AppScaffold
@@ -331,12 +332,8 @@ fun SettingsScreen(onBack: (() -> Unit)?) {
                             fontWeight = FontWeight.SemiBold,
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("Professional Green", "Professional Navy", "Default Blue").forEach { option ->
-                                val swatch = when (option) {
-                                    "Professional Green" -> Color(0xFF0F766E)
-                                    "Professional Navy" -> Color(0xFF1E3A8A)
-                                    else -> Color(0xFF2563EB)
-                                }
+                            AccentColors.forEach { option ->
+                                val swatch = Color(option.swatch)
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -349,16 +346,25 @@ fun SettingsScreen(onBack: (() -> Unit)?) {
                                         )
                                         Spacer(Modifier.width(8.dp))
                                         Text(
-                                            text = option,
+                                            text = option.name,
                                             style = MaterialTheme.typography.bodyMedium,
                                         )
                                     }
                                     OutlinedButton(
-                                        onClick = { app.themeNameState.value = option },
-                                        enabled = app.themeNameState.value != option,
+                                        onClick = {
+                                            app.themeNameState.value = option.name
+                                            // Persist too, or the choice is lost
+                                            // the moment the app restarts.
+                                            app.preferences.themeName = option.name
+                                        },
+                                        enabled = app.themeNameState.value != option.name,
                                     ) {
                                         Text(
-                                            text = if (app.themeNameState.value == option) "Applied" else "Apply",
+                                            text = if (app.themeNameState.value == option.name) {
+                                                "Applied"
+                                            } else {
+                                                "Apply"
+                                            },
                                         )
                                     }
                                 }

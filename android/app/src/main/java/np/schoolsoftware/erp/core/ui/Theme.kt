@@ -1,12 +1,15 @@
 package np.schoolsoftware.erp.core.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -284,6 +287,115 @@ private val ProfessionalNavyDark = darkColorScheme(
     onErrorContainer = Color(0xFFFEE2E2),
 )
 
+/**
+ * One selectable accent: the name stored in preferences and the colour the
+ * settings swatch shows. The first three are the original hand-tuned themes;
+ * the rest are shaded from their single colour at runtime.
+ */
+data class AccentColor(val name: String, val swatch: Long)
+
+/** Every colour the Appearance section offers. */
+val AccentColors: List<AccentColor> = listOf(
+    AccentColor("Professional Green", 0xFF0F766E),
+    AccentColor("Professional Navy", 0xFF1E3A8A),
+    AccentColor("Default Blue", 0xFF2563EB),
+    AccentColor("Royal Purple", 0xFF7C3AED),
+    AccentColor("Indigo", 0xFF4F46E5),
+    AccentColor("Sky Blue", 0xFF0284C7),
+    AccentColor("Cyan", 0xFF0891B2),
+    AccentColor("Teal", 0xFF0D9488),
+    AccentColor("Emerald", 0xFF059669),
+    AccentColor("Lime", 0xFF65A30D),
+    AccentColor("Amber", 0xFFD97706),
+    AccentColor("Orange", 0xFFEA580C),
+    AccentColor("Crimson", 0xFFDC2626),
+    AccentColor("Rose", 0xFFE11D48),
+    AccentColor("Pink", 0xFFEC4899),
+    AccentColor("Fuchsia", 0xFFD946EF),
+    AccentColor("Gold", 0xFFCA8A04),
+    AccentColor("Coffee", 0xFF92400E),
+    AccentColor("Slate", 0xFF475569),
+    AccentColor("Charcoal", 0xFF334155),
+)
+
+/** `base` pulled toward white (t > 0) or black (t < 0), t in 0..1. */
+private fun shade(base: Color, t: Float): Color =
+    if (t >= 0f) lerp(base, Color.White, t) else lerp(base, Color.Black, -t)
+
+/** Readable text on top of `color`: dark ink on pale fills, white on deep. */
+private fun textOn(color: Color): Color =
+    if (color.luminance() > 0.45f) Color(0xFF111827) else Color.White
+
+/**
+ * A complete light scheme for any accent. Containers and outlines are tints
+ * of the one colour so buttons, chips and highlights all agree, while text,
+ * backgrounds and error states stay close to the defaults for legibility.
+ */
+private fun accentLight(base: Color): ColorScheme {
+    val primary = base
+    val secondary = shade(base, 0.25f)
+    val tertiary = shade(base, 0.45f)
+    return lightColorScheme(
+        primary = primary,
+        onPrimary = textOn(primary),
+        primaryContainer = shade(base, 0.84f),
+        onPrimaryContainer = shade(base, -0.55f),
+        secondary = secondary,
+        onSecondary = textOn(secondary),
+        secondaryContainer = shade(base, 0.88f),
+        onSecondaryContainer = shade(base, -0.5f),
+        tertiary = tertiary,
+        onTertiary = textOn(tertiary),
+        tertiaryContainer = shade(base, 0.8f),
+        onTertiaryContainer = shade(base, -0.5f),
+        background = shade(base, 0.97f),
+        onBackground = shade(base, -0.75f),
+        surface = Color.White,
+        onSurface = shade(base, -0.75f),
+        surfaceVariant = shade(base, 0.93f),
+        onSurfaceVariant = shade(base, -0.55f),
+        outline = shade(base, 0.72f),
+        outlineVariant = shade(base, 0.87f),
+        error = Color(0xFFDC2626),
+        onError = Color.White,
+        errorContainer = Color(0xFFFECACA),
+        onErrorContainer = Color(0xFF7F1D1D),
+    )
+}
+
+/** The dark counterpart: the accent brightens to read on near-black surfaces. */
+private fun accentDark(base: Color): ColorScheme {
+    val primary = shade(base, 0.35f)
+    val secondary = shade(base, 0.5f)
+    val tertiary = shade(base, 0.2f)
+    return darkColorScheme(
+        primary = primary,
+        onPrimary = textOn(primary),
+        primaryContainer = shade(base, -0.45f),
+        onPrimaryContainer = shade(base, 0.8f),
+        secondary = secondary,
+        onSecondary = textOn(secondary),
+        secondaryContainer = shade(base, -0.5f),
+        onSecondaryContainer = shade(base, 0.8f),
+        tertiary = tertiary,
+        onTertiary = textOn(tertiary),
+        tertiaryContainer = shade(base, -0.45f),
+        onTertiaryContainer = shade(base, 0.8f),
+        background = AppColors.DarkBackground,
+        onBackground = Color(0xFFE2E8F0),
+        surface = AppColors.DarkCard,
+        onSurface = Color(0xFFE2E8F0),
+        surfaceVariant = Color(0xFF16233A),
+        onSurfaceVariant = Color(0xFF94A3B8),
+        outline = AppColors.DarkBorder,
+        outlineVariant = Color(0xFF1E2C44),
+        error = Color(0xFFF87171),
+        onError = Color(0xFF450A0A),
+        errorContainer = Color(0xFF7F1D1D),
+        onErrorContainer = Color(0xFFFEE2E2),
+    )
+}
+
 @Composable
 fun SchoolTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -293,7 +405,14 @@ fun SchoolTheme(
     val colorScheme = when (accentName) {
         "Professional Green" -> if (darkTheme) ProfessionalGreenDark else ProfessionalGreenLight
         "Professional Navy" -> if (darkTheme) ProfessionalNavyDark else ProfessionalNavyLight
-        else -> if (darkTheme) DarkScheme else LightScheme
+        "Default Blue" -> if (darkTheme) DarkScheme else LightScheme
+        else -> {
+            // Any other accent is described by one colour and shaded from it.
+            val base = Color(
+                AccentColors.firstOrNull { it.name == accentName }?.swatch ?: 0xFF2563EB,
+            )
+            if (darkTheme) accentDark(base) else accentLight(base)
+        }
     }
     MaterialTheme(
         colorScheme = colorScheme,
