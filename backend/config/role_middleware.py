@@ -33,10 +33,13 @@ WRITE_ROLES = {
     'hostel': {'ADMIN'},
     'inventory': {'ADMIN'},
     'school': {'ADMIN'},
-    'notification': {'ADMIN', 'TEACHER', 'RECEPTIONIST'},
+    'notification': {'ADMIN', 'TEACHER', 'RECEPTIONIST', 'STUDENT', 'PARENT'},
     'certificates': {'ADMIN'},
     'reports': {'ADMIN', 'ACCOUNTANT'},
     'bell': {'ADMIN'},
+    # Students POST only their own hand-in / mark-read; the viewsets reject
+    # anything else with 403, so the coarse module map can let them through.
+    'homework': {'ADMIN', 'TEACHER', 'STUDENT'},
     'ai': ALL_ROLES,
     'audit': {'ADMIN'},
     'backup': {'ADMIN'},
@@ -61,6 +64,7 @@ READ_ROLES = {
     'inventory': {'ADMIN', 'ACCOUNTANT', 'STAFF'},
     'school': ALL_ROLES,
     'notification': ALL_ROLES,
+    'homework': {'ADMIN', 'TEACHER', 'STUDENT', 'PARENT'},
     'certificates': {'ADMIN', 'ACCOUNTANT', 'TEACHER', 'STUDENT', 'PARENT'},
     'reports': {'ADMIN', 'ACCOUNTANT'},
     'audit': {'ADMIN', 'ACCOUNTANT'},

@@ -11,6 +11,13 @@ object RoleAccess {
     /** Either kind of user may open the marksheet screen; the screen branches on this. */
     fun canUseMarksheet(role: String) = canViewMarksheet(role) || canViewOwnMarksheet(role)
     fun canCollectFee(role: String) = role in setOf("ADMIN", "ACCOUNTANT", "RECEPTIONIST")
+    /** Setting homework and reading hand-ins is teaching work. */
+    fun canManageHomework(role: String) = role in setOf("ADMIN", "TEACHER")
+    /** A signed-in pupil hands their own work in. */
+    fun canSubmitHomework(role: String) = role in setOf("STUDENT")
+    /** Parents look on; pupils and staff act. */
+    fun canViewHomework(role: String) =
+        role in setOf("ADMIN", "TEACHER", "STUDENT", "PARENT")
     fun canViewReports(role: String) = role in setOf("ADMIN", "ACCOUNTANT")
     fun canUsePortal(role: String) = role in setOf("STUDENT", "PARENT", "STAFF", "RECEPTIONIST", "TEACHER")
 }

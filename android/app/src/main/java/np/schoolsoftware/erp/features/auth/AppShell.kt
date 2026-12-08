@@ -26,6 +26,7 @@ import np.schoolsoftware.erp.features.attendance.AttendanceMarkerScreen
 import np.schoolsoftware.erp.features.dashboard.DashboardScreen
 import np.schoolsoftware.erp.features.exams.MarksEntryScreen
 import np.schoolsoftware.erp.features.exams.MarksheetScreen
+import np.schoolsoftware.erp.features.homework.HomeworkScreen
 import np.schoolsoftware.erp.features.fees.FeeCollectionScreen
 import np.schoolsoftware.erp.features.modules.ModuleCreateScreen
 import np.schoolsoftware.erp.features.modules.ModuleDetailScreen
@@ -153,6 +154,12 @@ fun AppShell() {
                     FeeCollectionScreen(onBack = { pop() })
                 } else {
                     EmptyState("Only the finance desk can collect fees.")
+                }
+
+                AppScreen.Homework -> if (RoleAccess.canViewHomework(role)) {
+                    HomeworkScreen(onBack = { pop() })
+                } else {
+                    EmptyState("Only teachers, students and parents can use homework.")
                 }
 
                 is AppScreen.ModuleList -> if (!ModuleCatalog.canView(current.moduleId, role)) {

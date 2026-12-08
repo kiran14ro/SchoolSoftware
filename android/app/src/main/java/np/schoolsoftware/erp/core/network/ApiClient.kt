@@ -18,7 +18,9 @@ import np.schoolsoftware.erp.core.model.asObjectOrNull
 import np.schoolsoftware.erp.core.model.str
 import np.schoolsoftware.erp.core.model.toPage
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Response
 import retrofit2.Retrofit
@@ -135,6 +137,34 @@ class ApiClient(private val prefs: AppPreferences) {
 
     suspend fun post(path: String, body: JsonElement): JsonElement =
         request { it.post(absoluteUrl(path), body) }
+
+    /**
+     * Multipart POST: text fields plus one optional file. Used where the
+     * server reads `request.FILES` - a homework photo, a hand-in picture.
+     * The content type is left to OkHttp so the boundary is never broken.
+     */
+    suspend fun upload(
+        path: String,
+        fields: Map<String, String> = emptyMap(),
+        fileField: String? = null,
+        fileName: String? = null,
+        bytes: ByteArray? = null,
+        mimeType: String = "image/jpeg",
+    ): JsonElement {
+        val parts = mutableListOf<MultipartBody.Part>()
+        fields.forEach { (key, value) ->
+            if (value.isNotBlank()) parts += MultipartBody.Part.createFormData(key, value)
+        }
+        if (fileField != null && bytes != null) {
+            parts += MultipartBody.Part.createFormData(
+                fileField,
+                fileName?.ifBlank { "photo.jpg" } ?: "photo.jpg",
+                bytes.toRequestBody(mimeType.toMediaType()),
+            )
+        }
+        require(parts.isNotEmpty()) { "Nothing to upload." }
+        return request { it.upload(absoluteUrl(path), parts) }
+    }
 
     suspend fun patch(path: String, body: JsonElement): JsonElement =
         request { it.patch(absoluteUrl(path), body) }

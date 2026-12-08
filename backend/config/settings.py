@@ -71,6 +71,7 @@ INSTALLED_APPS = [
     'apps.backup_restore',
     'apps.ai_agent',
     'apps.bell',
+    'apps.homework',
 ]
 
 MIDDLEWARE = [

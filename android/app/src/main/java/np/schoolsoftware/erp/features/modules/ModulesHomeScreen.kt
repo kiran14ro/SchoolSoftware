@@ -23,6 +23,7 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Grading
+import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.TrendingUp
@@ -93,6 +94,13 @@ fun ModulesHomeScreen(
                 add(QuickTool("Marksheet", "Report card", Icons.Outlined.Grading, AppColors.Info, AppScreen.Marksheet))
             } else if (RoleAccess.canViewOwnMarksheet(role)) {
                 add(QuickTool("My marksheet", "My report card", Icons.Outlined.Grading, AppColors.Info, AppScreen.Marksheet))
+            }
+            if (RoleAccess.canManageHomework(role)) {
+                add(QuickTool("Homework", "Set & collect", Icons.Outlined.MenuBook, AppColors.Warning, AppScreen.Homework))
+            } else if (RoleAccess.canSubmitHomework(role)) {
+                add(QuickTool("My homework", "New tasks", Icons.Outlined.MenuBook, AppColors.Warning, AppScreen.Homework))
+            } else if (role == "PARENT") {
+                add(QuickTool("Homework", "Child's tasks", Icons.Outlined.MenuBook, AppColors.Warning, AppScreen.Homework))
             }
             if (RoleAccess.canCollectFee(role)) {
                 add(QuickTool("Collect fee", "Receipt", Icons.Outlined.Payments, AppColors.Warning, AppScreen.FeeCollection))

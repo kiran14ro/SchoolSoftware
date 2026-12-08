@@ -41,6 +41,7 @@ def api_root(request):
             'backup': '/api/backup/',
             'ai_agent': '/api/ai/',
             'bell': '/api/bell/',
+            'homework': '/api/homework/',
         },
         'frontend': settings.FRONTEND_URL,
     })
@@ -83,6 +84,7 @@ urlpatterns = [
     path('api/backup/', include('apps.backup_restore.urls')),
     path('api/ai/', include('apps.ai_agent.urls')),
     path('api/bell/', include('apps.bell.urls')),
+    path('api/homework/', include('apps.homework.urls')),
 ]
 
 if settings.DEBUG:

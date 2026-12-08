@@ -21,6 +21,7 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.School
@@ -343,6 +344,17 @@ private fun quickActionsFor(role: String): List<DashStat> = buildList {
     }
     if (RoleAccess.canUsePortal(role)) {
         add(DashStat("My portal", "Open", Icons.Outlined.Person, AppColors.Primary, screen = AppScreen.Portal))
+    }
+    if (RoleAccess.canViewHomework(role)) {
+        add(
+            DashStat(
+                if (RoleAccess.canManageHomework(role)) "Homework" else "My homework",
+                "Open",
+                Icons.Outlined.MenuBook,
+                AppColors.Warning,
+                screen = AppScreen.Homework,
+            ),
+        )
     }
     add(DashStat("AI assistant", "Ask", Icons.Outlined.AutoAwesome, AppColors.Primary, screen = AppScreen.AiChat))
 }

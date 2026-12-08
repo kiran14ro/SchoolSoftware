@@ -20,6 +20,7 @@ sealed interface AppScreen {
     data object MarksEntry : AppScreen
     data object Marksheet : AppScreen
     data object FeeCollection : AppScreen
+    data object Homework : AppScreen
 
     data class ModuleList(val moduleId: String) : AppScreen
     data class ModuleCreate(val moduleId: String) : AppScreen

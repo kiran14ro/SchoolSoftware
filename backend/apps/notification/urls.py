@@ -5,7 +5,7 @@ from .views import SMSLogViewSet, EmailLogViewSet, NotificationViewSet, SMSTempl
 router = DefaultRouter()
 router.register(r'sms-logs', SMSLogViewSet)
 router.register(r'email-logs', EmailLogViewSet)
-router.register(r'notifications', NotificationViewSet)
+router.register(r'notifications', NotificationViewSet, basename='notification')
 router.register(r'sms-templates', SMSTemplateViewSet)
 router.register(r'email-templates', EmailTemplateViewSet)
 
