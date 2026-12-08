@@ -125,12 +125,25 @@ class HomeworkViewSet(viewsets.ModelViewSet):
     # -- staff: set a task ---------------------------------------------------
     def perform_create(self, serializer):
         self._require_staff()
-        homework = serializer.save(created_by=self.request.user)
+        # DRF reads a multipart form's missing checkbox as False, so an
+        # Android create (always multipart) would silently save is_active=False
+        # and the task would never reach a pupil. Absent means "active".
+        data = self.request.data
+        kwargs = {'created_by': self.request.user}
+        if 'is_active' not in data:
+            kwargs['is_active'] = True
+        homework = serializer.save(**kwargs)
         _notify_students(homework)
 
     def perform_update(self, serializer):
         self._require_staff()
-        homework = serializer.save()
+        # Same multipart checkbox quirk as create: an absent is_active in a
+        # full PUT must not switch the task off.
+        if 'is_active' not in self.request.data:
+            serializer.save(is_active=serializer.instance.is_active)
+        else:
+            serializer.save()
+        homework = serializer.instance
         # Widening the audience (or reactivating) notifies anyone missing one.
         notified = {n.recipient_user_id for n in Notification.objects.filter(
             title=f'New homework: {homework.title}',
