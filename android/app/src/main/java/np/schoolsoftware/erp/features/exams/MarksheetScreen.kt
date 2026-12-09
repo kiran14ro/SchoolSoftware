@@ -555,20 +555,11 @@ private fun OwnMarksheetView(onBack: () -> Unit) {
             item {
                 AppCard {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        if (children.size > 1) {
-                            SelectField(
-                                label = "Student",
-                                selectedLabel = child?.str("full_name").orEmpty(),
-                                options = children.map { it.str("id") to it.str("full_name") },
-                                onSelected = { pair ->
-                                    val picked = children.firstOrNull { it.str("id") == pair.first }
-                                    if (picked != null) {
-                                        child = picked
-                                        pupilName = picked.str("full_name")
-                                    }
-                                },
-                            )
-                        }
+                        Text(
+                            text = pupilName.ifBlank { "My Profile" },
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
                         SelectField(
                             label = if (loadingExams) "Exam (loading…)" else "Exam",
                             selectedLabel = exam?.label.orEmpty(),
@@ -600,7 +591,7 @@ private fun OwnMarksheetView(onBack: () -> Unit) {
 
                 report == null -> item {
                     ErrorState(
-                        message = loadError ?: "No report came back for this exam.",
+                        message = loadError ?: "Record not found.",
                         onRetry = { reloadKey += 1 },
                     )
                 }
@@ -611,8 +602,8 @@ private fun OwnMarksheetView(onBack: () -> Unit) {
                     if (mine == null) {
                         item {
                             EmptyState(
-                                title = "No report card yet",
-                                message = "Marks for this exam have not been entered for you yet.",
+                                title = "Record not found.",
+                                message = "No marksheet record exists for this exam yet.",
                             )
                         }
                     } else {

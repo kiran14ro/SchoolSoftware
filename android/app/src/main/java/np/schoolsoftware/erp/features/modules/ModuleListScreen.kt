@@ -206,8 +206,8 @@ private fun ModuleRecordRow(module: ModuleSpec, item: JsonObject, onClick: () ->
     val roll = item.displayValue("roll_no").toIntOrNull()
     val subtitleParts = module.subtitleKeys.mapNotNull { key ->
         item.displayValue(key).takeIf { it.isNotBlank() }
-    }.plus(if (roll != null && roll > 0) "Roll $roll" else null)
-        .distinct().take(5)
+    }.plus(listOfNotNull(if (roll != null && roll > 0) "Roll $roll" else null))
+    .distinct().take(5)
     val badge = item.displayValue("status_display").ifBlank {
         item.displayValue("status").ifBlank {
             item.displayValue("payment_mode")
