@@ -1,6 +1,8 @@
 package np.schoolsoftware.erp.features.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +16,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.Lock
@@ -36,6 +41,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -325,51 +331,58 @@ fun SettingsScreen(onBack: (() -> Unit)?) {
             item {
                 SectionTitle("Appearance")
                 AppCard {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(
                             text = "App colour",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                         )
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            AccentColors.forEach { option ->
+                        // Compact grid of colour chips — tap to apply.
+                        LazyVerticalGrid(
+                            columns = GridCells.Adaptive(80.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(AccentColors) { option ->
                                 val swatch = Color(option.swatch)
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(14.dp)
-                                                .background(swatch, RoundedCornerShape(4.dp)),
-                                        )
-                                        Spacer(Modifier.width(8.dp))
-                                        Text(
-                                            text = option.name,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                        )
-                                    }
-                                    OutlinedButton(
-                                        onClick = {
+                                val isSelected = app.themeNameState.value == option.name
+                                Column(
+                                    modifier = Modifier
+                                        .clickable {
                                             app.themeNameState.value = option.name
-                                            // Persist too, or the choice is lost
-                                            // the moment the app restarts.
                                             app.preferences.themeName = option.name
-                                        },
-                                        enabled = app.themeNameState.value != option.name,
-                                    ) {
-                                        Text(
-                                            text = if (app.themeNameState.value == option.name) {
-                                                "Applied"
-                                            } else {
-                                                "Apply"
-                                            },
-                                        )
-                                    }
+                                        }
+                                        .size(72.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(swatch)
+                                            .border(
+                                                if (isSelected) 2.dp else 0.dp,
+                                                MaterialTheme.colorScheme.onSurface,
+                                                RoundedCornerShape(10.dp),
+                                            ),
+                                    )
+                                    Text(
+                                        text = option.name,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        color = if (isSelected) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
                                 }
                             }
                         }
+                        Text(
+                            text = "Applied: ${app.themeNameState.value}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }
