@@ -141,6 +141,8 @@ private fun readOnlyModule(
     titleKeys: List<String> = DEFAULT_TITLE_KEYS,
     subtitleKeys: List<String> = DEFAULT_SUBTITLE_KEYS,
     query: Map<String, String> = emptyMap(),
+    /** Narrower than the group when the API only trusts some of those roles. */
+    roles: Set<String>? = null,
 ) = ModuleSpec(
     id = id,
     title = title,
@@ -154,6 +156,7 @@ private fun readOnlyModule(
     canDelete = false,
     readOnly = true,
     query = query,
+    roles = roles ?: group.roles,
 )
 
 object ModuleCatalog {
@@ -393,7 +396,11 @@ object ModuleCatalog {
         readOnlyModule("user-sessions", "User Sessions", "audit/sessions/", ModuleGroup.SYSTEM),
         readOnlyModule("security-logs", "Security Logs", "audit/security/", ModuleGroup.SYSTEM),
         readOnlyModule("activity-logs", "Activity Logs", "audit/activities/", ModuleGroup.SYSTEM),
-        readOnlyModule("backups", "Database Backups", "backup/", ModuleGroup.SYSTEM),
+        // Backups are admin-only in the API (READ and WRITE both ADMIN), so the
+        // accountant must not see the entry either - otherwise the screen opens
+        // on "You do not have permission to perform this action."
+        readOnlyModule("backups", "Database Backups", "backup/", ModuleGroup.SYSTEM,
+                       roles = setOf("ADMIN")),
         ModuleSpec("ai-settings", "AI Settings", "ai/settings/", ModuleGroup.SYSTEM),
         ModuleSpec("ai-agents", "AI Agents", "ai/agents/", ModuleGroup.SYSTEM),
         ModuleSpec("ai-tasks", "AI Tasks", "ai/tasks/", ModuleGroup.SYSTEM),
