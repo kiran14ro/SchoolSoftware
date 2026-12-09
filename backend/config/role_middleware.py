@@ -110,6 +110,12 @@ class RoleAccessMiddleware:
             if user is None:
                 # Let DRF produce the normal 401 for unauthenticated requests.
                 return self.get_response(request)
+            # A signed-in user may change their OWN password - self service is
+            # not an admin operation even though the auth module map says ADMIN
+            # only (that map is aimed at user management CRUD, not at the
+            # change-password action itself).
+            if path == '/api/auth/change-password/' and request.method == 'POST':
+                return self.get_response(request)
             role = getattr(user, 'role', '') or ''
             if getattr(user, 'is_superuser', False) or role == 'ADMIN':
                 return self.get_response(request)
