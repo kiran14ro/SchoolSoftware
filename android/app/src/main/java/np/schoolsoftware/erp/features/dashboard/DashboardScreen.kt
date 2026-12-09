@@ -139,7 +139,7 @@ fun DashboardScreen(
                                     color = Color.White.copy(alpha = 0.75f),
                                 )
                                 Text(
-                                    text = "Nepali Bikram Sambat: ${nepaliToday()}",
+                                    text = "Nepali Bikram Sambat: ${NepaliDates.fromAd(todayIso())}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color.White.copy(alpha = 0.75f),
                                 )
