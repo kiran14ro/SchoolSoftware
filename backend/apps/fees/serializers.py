@@ -3,7 +3,7 @@ from decimal import Decimal
 from .models import (FeeHead, FeeStructure, Invoice, InvoiceItem, Refund, Expense,
                       FeeCategory, Discount, Fine, StudentFeeSetup, NEPAL_MONTHS,
                       AdvancePayment, AdvanceUsage, AdvancePaymentItem,
-                      Facility, StudentFacility)
+                      CarryForwardDue, Facility, StudentFacility)
 from apps.students.models import ClassRoom, AcademicYear
 from apps.payments.models import Payment
 
@@ -355,6 +355,26 @@ class StudentFeeSetupSerializer(serializers.ModelSerializer):
     def get_student_name(self, obj):
         s = obj.student
         return f"{s.first_name} {s.last_name}".strip() if s else ''
+
+
+class CarryForwardDueSerializer(serializers.ModelSerializer):
+    """Read-friendly rows for the Carry Forward Dues screen.
+
+    The model stores ids only; the app lists the student and session names, so
+    expose those alongside the amounts. Without a serializer this viewset raised
+    AssertionError on GET and the Android/web screens showed "Request failed".
+    """
+
+    student_name = serializers.CharField(source='student.full_name', read_only=True, default='')
+    admission_no = serializers.CharField(source='student.admission_no', read_only=True, default='')
+    class_name = serializers.CharField(source='student.current_class.name', read_only=True, default='')
+    from_academic_year_name = serializers.CharField(source='from_academic_year.name', read_only=True, default='')
+    to_academic_year_name = serializers.CharField(source='to_academic_year.name', read_only=True, default='')
+
+    class Meta:
+        model = CarryForwardDue
+        fields = '__all__'
+        read_only_fields = ['created_at']
 
 
 class AdvancePaymentItemSerializer(serializers.ModelSerializer):

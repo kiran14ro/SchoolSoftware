@@ -25,6 +25,7 @@ import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 class ApiException(
@@ -96,25 +97,31 @@ class ApiClient(private val prefs: AppPreferences) {
         password: String,
     ): JsonObject {
         val base = AppPreferences.normalizeServerUrl(serverUrl)
-        val response = service.post(
-            base + "auth/login/",
-            buildJsonObject {
-                put("username", username.trim())
-                put("password", password)
-            },
-        )
+        val response = execute(base) {
+            it.post(
+                base + "auth/login/",
+                buildJsonObject {
+                    put("username", username.trim())
+                    put("password", password)
+                },
+            )
+        }
         val body = unwrap(response)
         return body.asObjectOrNull() ?: throw ApiException("Unexpected login response.")
     }
 
     suspend fun testServer(serverUrl: String): String {
         val base = AppPreferences.normalizeServerUrl(serverUrl)
-        val response = service.get(base)
+        // /api/ itself is not a route (Django answers 404), so the old test
+        // reported "Server returned HTTP 404" even when the server was healthy.
+        // The health endpoint is the one thing every deployment exposes.
+        val root = base.replace(Regex("/api/?$"), "").trimEnd('/')
+        val response = execute(root) { it.get("$root/health/") }
         if (!response.isSuccessful) {
             throw ApiException("Server returned HTTP ${response.code()}.", response.code(), parseError(response))
         }
         val body = response.body()?.asObjectOrNull()
-        return body?.str("message")?.ifBlank { "Connection successful" } ?: "Connection successful"
+        return if (body?.str("status") == "ok") "Connection successful" else "Server reachable"
     }
 
     suspend fun get(path: String, query: Map<String, String> = emptyMap()): JsonElement =
@@ -201,16 +208,40 @@ class ApiClient(private val prefs: AppPreferences) {
     }
 
     private suspend fun request(block: suspend (ApiService) -> Response<JsonElement>): JsonElement {
-        var response = block(service)
+        var response = execute(block = block)
         if (response.code() == 401 && prefs.refreshToken != null) {
             if (refreshTokens()) {
-                response = block(service)
+                response = execute(block = block)
             } else {
                 prefs.clearSession()
                 onSessionExpired?.invoke()
             }
         }
         return unwrap(response)
+    }
+
+    /**
+     * Run one HTTP call and turn a connection failure into a message a person
+     * can act on. OkHttp's own text ("Failed to connect to /10.0.2.2:8000",
+     * "Unable to resolve host") does not say *which* server or what to do - and
+     * on mobile that is almost always a stale tunnel URL saved in Settings.
+     */
+    private suspend fun execute(
+        displayUrl: String = prefs.serverUrl,
+        block: suspend (ApiService) -> Response<JsonElement>,
+    ): Response<JsonElement> {
+        return try {
+            block(service)
+        } catch (t: IOException) {
+            throw ApiException(
+                "Cannot reach $displayUrl — check the Server URL in Settings " +
+                    "and your internet connection.",
+                0,
+                null,
+            )
+        } catch (t: IllegalArgumentException) {
+            throw ApiException("Invalid Server URL: $displayUrl", 0, null)
+        }
     }
 
     private fun unwrap(response: Response<JsonElement>): JsonElement {

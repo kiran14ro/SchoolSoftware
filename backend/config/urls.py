@@ -59,7 +59,7 @@ def root(request):
 
 urlpatterns = [
     path('', root, name='api_root'),
-    path('health/', health, name='health'),
+    re_path(r'^health/?$', health, name='health'),
     path('admin/', admin.site.urls),
     path('api/auth/', include('apps.accounts.urls')),
     path('api/students/', include('apps.students.urls')),

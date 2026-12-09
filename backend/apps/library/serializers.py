@@ -403,6 +403,9 @@ class LibraryMemberSerializer(serializers.ModelSerializer):
 class LibraryMemberDetailSerializer(serializers.ModelSerializer):
     member_name = serializers.SerializerMethodField()
     member_class = serializers.SerializerMethodField()
+    student_name = serializers.CharField(source='student.full_name', read_only=True, default='')
+    employee_name = serializers.CharField(source='employee.full_name', read_only=True, default='')
+    academic_year_name = serializers.CharField(source='academic_year.name', read_only=True, default='')
     current_issues_count = serializers.SerializerMethodField()
     pending_fines_total = serializers.SerializerMethodField()
     recent_issues = serializers.SerializerMethodField()

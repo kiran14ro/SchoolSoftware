@@ -86,6 +86,9 @@ class EmployeeDetailSerializer(serializers.ModelSerializer):
     full_name = serializers.CharField(read_only=True)
     department_name = serializers.CharField(source='department.name', read_only=True, default=None)
     designation_name = serializers.CharField(source='designation.name', read_only=True, default=None)
+    staff_type_name = serializers.CharField(source='staff_type.name', read_only=True, default=None)
+    reporting_manager_name = serializers.CharField(source='reporting_manager.full_name', read_only=True, default=None)
+    branch_name = serializers.CharField(source='branch.name', read_only=True, default=None)
 
     class Meta:
         model = Employee

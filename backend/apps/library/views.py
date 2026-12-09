@@ -35,7 +35,7 @@ from .serializers import (
     LibraryLanguageSerializer, LibraryLocationSerializer,
     LibraryRackSerializer, LibraryShelfSerializer,
     BookListSerializer, BookDetailSerializer, BookCopySerializer,
-    LibraryMemberSerializer, MembershipRuleSerializer,
+    LibraryMemberSerializer, LibraryMemberDetailSerializer, MembershipRuleSerializer,
     LibraryIssueSerializer, LibraryFineSerializer, LibraryFinePaymentSerializer,
     LibraryReservationSerializer, LibraryLostBookSerializer,
     LibraryDamageRecordSerializer, LibrarySupplierSerializer,
@@ -484,6 +484,13 @@ class LibraryMemberViewSet(DateRangeFilterMixin, viewsets.ModelViewSet):
                      'student__first_name', 'student__middle_name', 'student__last_name',
                      'employee__employee_code', 'employee__first_name', 'employee__last_name']
     filterset_fields = ['member_type', 'status', 'student', 'academic_year']
+
+    def get_serializer_class(self):
+        # The detail screen shows the linked student/employee/session names;
+        # the list keeps its lighter row shape.
+        if self.action == 'retrieve':
+            return LibraryMemberDetailSerializer
+        return LibraryMemberSerializer
 
     @action(detail=True, methods=['get'])
     def issue_history(self, request, pk=None):

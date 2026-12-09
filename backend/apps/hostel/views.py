@@ -3,6 +3,7 @@ from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
+from apps.students.models import AcademicYear
 from .models import (
     HostelBuilding, HostelRoom, HostelBed, HostelAllocation, HostelFoodMenu,
     HostelAttendance, HostelFeeSetup,
@@ -94,7 +95,13 @@ class HostelDashboardViewSet(viewsets.ViewSet):
     def list(self, request):
         year_id = request.query_params.get('academic_year')
         if not year_id:
-            return Response({'detail': 'academic_year is required.'}, status=400)
+            # The Android/web occupancy screen has no session picker, so a
+            # missing year means "the session running now" - answering 400
+            # left that screen showing an error forever.
+            current = AcademicYear.objects.filter(is_current=True).first()
+            if current is None:
+                return Response({'detail': 'academic_year is required.'}, status=400)
+            year_id = current.pk
         try:
             year_id = int(year_id)
         except (TypeError, ValueError):

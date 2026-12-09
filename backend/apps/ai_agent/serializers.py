@@ -57,6 +57,7 @@ class ConversationListSerializer(serializers.ModelSerializer):
 class ConversationDetailSerializer(serializers.ModelSerializer):
     messages = MessageSerializer(many=True, read_only=True)
     message_count = serializers.SerializerMethodField()
+    user_name = serializers.CharField(source='user.full_name', read_only=True, default='')
 
     class Meta:
         model = Conversation

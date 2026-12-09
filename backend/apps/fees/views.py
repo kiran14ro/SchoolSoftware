@@ -23,6 +23,7 @@ from .serializers import (FeeHeadSerializer, FeeStructureSerializer,
                           FeeCategorySerializer, DiscountSerializer, FineSerializer,
 StudentFeeSetupSerializer, AdvancePaymentSerializer,
                           AdvanceUsageSerializer, AdvancePaymentItemSerializer,
+                          CarryForwardDueSerializer,
                           FacilitySerializer, StudentFacilitySerializer)
 
 
@@ -2120,6 +2121,7 @@ class CarryForwardDueViewSet(viewsets.ModelViewSet):
     queryset = CarryForwardDue.objects.select_related(
         'student', 'fee_head', 'from_academic_year', 'to_academic_year'
     ).all()
+    serializer_class = CarryForwardDueSerializer
     filterset_fields = ['student', 'from_academic_year', 'to_academic_year', 'is_fully_settled']
     search_fields = ['student__first_name', 'student__admission_no', 'fee_head_name']
 

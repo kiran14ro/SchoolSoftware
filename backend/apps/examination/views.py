@@ -66,6 +66,7 @@ class ExamViewSet(viewsets.ModelViewSet):
     queryset = Exam.objects.select_related('exam_type', 'academic_year', 'class_room').all()
     filterset_fields = ['exam_type', 'academic_year', 'class_room', 'is_published']
     search_fields = ['name']
+    permission_classes = [IsAuthenticated]
 
     def get_serializer_class(self):
         if self.action == 'list':
@@ -369,8 +370,13 @@ class ExamViewSet(viewsets.ModelViewSet):
         students_qs = Student.objects.filter(
             current_class=class_room,
             is_active=True,
-            academic_year=exam.academic_year,
         ).select_related('current_class', 'section', 'academic_year', 'batch', 'group')
+        # When viewing a specific student's own report (my_report), do not
+        # filter by the exam's academic year - the student may belong to a
+        # different session than the exam. Only filter by academic year when
+        # browsing the whole class (academic_report).
+        if not student_id:
+            students_qs = students_qs.filter(academic_year=exam.academic_year)
         if section_id:
             students_qs = students_qs.filter(section_id=section_id)
         if student_id:
