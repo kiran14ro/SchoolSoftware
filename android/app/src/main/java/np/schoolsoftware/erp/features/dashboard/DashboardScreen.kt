@@ -56,6 +56,7 @@ import np.schoolsoftware.erp.core.model.extractLabel
 import np.schoolsoftware.erp.core.model.firstNonBlank
 import np.schoolsoftware.erp.core.model.formatMoney
 import np.schoolsoftware.erp.core.model.humanizeKey
+import np.schoolsoftware.erp.core.model.NepaliDates
 import np.schoolsoftware.erp.core.model.obj
 import np.schoolsoftware.erp.core.model.str
 import np.schoolsoftware.erp.core.ui.AppCard
@@ -102,7 +103,7 @@ fun DashboardScreen(
     val quickActions = remember(role) { quickActionsFor(role) }
 
     AppScaffold(
-        title = greeting(),
+        title = greetingWithName(app.session.displayName),
         subtitle = app.session.displayName,
     ) { padding ->
         when {
@@ -134,6 +135,11 @@ fun DashboardScreen(
                                 Spacer(Modifier.height(4.dp))
                                 Text(
                                     text = todayLabel(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.75f),
+                                )
+                                Text(
+                                    text = "Nepali Bikram Sambat: ${nepaliToday()}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color.White.copy(alpha = 0.75f),
                                 )
@@ -493,13 +499,25 @@ private fun percentText(obj: JsonObject?, key: String): String {
     return if (raw.isBlank()) "—" else "$raw%"
 }
 
-private fun greeting(): String {
+private fun timeGreeting(): String {
     val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
     return when {
         hour < 12 -> "Good morning"
         hour < 17 -> "Good afternoon"
         else -> "Good evening"
     }
+}
+
+/** Time-based greeting carrying the signed-in user's name: "Good morning, Aarav Thapa". */
+private fun greetingWithName(displayName: String): String {
+    val name = displayName.trim().ifBlank { "student" }
+    return "${timeGreeting()}, $name"
+}
+
+private fun nepaliToday(): String {
+    val c = Calendar.getInstance()
+    val iso = "%04d-%02d-%02d".format(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH))
+    return "Bikram Sambat ${NepaliDates.fromAd(iso)}"
 }
 
 private fun todayLabel(): String {
