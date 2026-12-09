@@ -1,6 +1,8 @@
 package np.schoolsoftware.erp.features.exams
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,7 +37,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.LinearGradient
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,6 +72,108 @@ import np.schoolsoftware.erp.features.common.classRoomOptions
 import np.schoolsoftware.erp.features.common.examOptions
 import np.schoolsoftware.erp.features.common.sectionOptions
 import np.schoolsoftware.erp.features.navigation.RoleAccess
+
+/**
+ * Cute pastel marksheet — same progress report card the web app prints, read
+ * from the same report endpoint so the two can never disagree about a grade.
+ *
+ * Staff pick a class and an exam, see the class result, and tap a pupil for
+ * their card; the class travels as a query parameter because exams here are
+ * school-wide. A signed-in pupil or parent gets no such pickers: the server
+ * works out whose card it is from the account and hands over only that one.
+ */
+
+// ── Cute pastel palette (matches the add-expense datatable look) ──────────
+private val CuteRose = Color(0xFFFEC6CC)   // light rose background
+private val CuteRoseDark = Color(0xFFFB7185) // rose accent
+private val CuteSky = Color(0xFFBFDBFE)     // light sky background
+private val CuteSkyDark = Color(0xFF60A5FA) // sky accent
+private val CuteMint = Color(0xFFCCFBF1)    // light mint background
+private val CuteMintDark = Color(0xFF34D399)// mint accent
+private val CuteAmber = Color(0xFFFDE68A)   // light amber background
+private val CuteAmberDark = Color(0xFFFBBF24)// amber accent
+private val CuteViolet = Color(0xFFE9D5FF)  // light violet background
+private val CuteVioletDark = Color(0xFF8B5CF6)// violet accent
+private val CuteMuted = Color(0xFF94A3B8)
+
+private val CuteCardRadius = RoundedCornerShape(20.dp)
+private val CuteSmallRadius = RoundedCornerShape(12.dp)
+
+/** A pastel gradient banner for the report header. */
+private val CuteBannerBrush = Brush.linearGradient(
+    colors = listOf(CuteRose, CuteRoseDark, CuteSky),
+    start = androidx.compose.ui.geometry.Offset(0f, 0f),
+    end = androidx.compose.ui.geometry.Offset(1f, 1f),
+)
+
+/** A pastel chip for category badges. */
+@Composable
+private fun CuteChip(text: String, color: Color) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(color.copy(alpha = 0.18f))
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = color,
+        )
+    }
+}
+
+/** Cute stat cell with pastel background. */
+@Composable
+private fun CuteStatCell(label: String, value: String, color: Color, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(color.copy(alpha = 0.15f))
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+        ) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = color,
+            )
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** Cute section title with emoji ribbon. */
+@Composable
+private fun CuteSectionTitle(title: String, emoji: String = "📋", color: Color = CuteRoseDark) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = emoji,
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = color,
+        )
+    }
+}
 
 /**
  * The marksheet: the same progress report card the web app prints, read from
@@ -184,8 +291,6 @@ fun MarksheetScreen(onBack: () -> Unit) {
             "Progress report card"
         },
         onBack = {
-            // Inside a card the back arrow returns to the class list first;
-            // only from the list does it leave the screen.
             if (selected != null) selected = null else onBack()
         },
     ) { padding ->
@@ -281,11 +386,11 @@ fun MarksheetScreen(onBack: () -> Unit) {
                             )
                         }
                     } else {
-                        item { TotalsStrip(data.obj("totals")) }
+                        item { CuteTotalsStrip(data.obj("totals")) }
                         item {
                             AppCard {
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    SectionTitle(title = "Students (${students.size})")
+                                    CuteSectionTitle("Students (${students.size})", "👨‍🎓", CuteRoseDark)
                                     Text(
                                         text = examLine,
                                         style = MaterialTheme.typography.bodySmall,
@@ -318,10 +423,13 @@ fun MarksheetScreen(onBack: () -> Unit) {
 private fun OwnMarksheetView(onBack: () -> Unit) {
     val app = LocalApp.current
 
-    var years by remember { mutableStateOf<List<LookupOption>>(emptyList()) }
-    var year by remember { mutableStateOf<LookupOption?>(null) }
     var exams by remember { mutableStateOf<List<LookupOption>>(emptyList()) }
     var exam by remember { mutableStateOf<LookupOption?>(null) }
+    /** exam id -> its own academic-year id, so my_report is asked about the
+     * exam's session and never about anything the phone decides. */
+    var examYearIds by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    /** exam id -> session name, used to pre-pick the pupil's own session. */
+    var examYearNames by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
 
     var children by remember { mutableStateOf<List<JsonObject>>(emptyList()) }
     var child by remember { mutableStateOf<JsonObject?>(null) }
@@ -334,32 +442,32 @@ private fun OwnMarksheetView(onBack: () -> Unit) {
     var loadError by remember { mutableStateOf<String?>(null) }
     var reloadKey by remember { mutableIntStateOf(0) }
 
-    /**
-     * The session the pupil actually belongs to. Their record may still sit in
-     * last year's session, and a card only exists for the session the exam was
-     * held in, so the name on the profile wins over the "current" flag.
-     */
-    fun yearFor(pupil: JsonObject?): LookupOption? {
-        val session = pupil?.str("academic_year_name").orEmpty()
-        return years.firstOrNull { it.label == session }
-            ?: years.firstOrNull { it.isCurrent }
-            ?: years.firstOrNull()
-    }
-
     LaunchedEffect(Unit) {
         loading = true
         loadError = null
         try {
-            years = app.api.academicYearOptions()
-            // One record for a pupil, every child of a parent.
-            val kids = app.api.getPage("portal/children/", pageSize = 50).items
-            if (kids.isEmpty()) {
-                loadError = "No student is linked to this account."
+            val role = app.session.role
+            if (role == "STUDENT") {
+                // A signed-in pupil IS the child - no need to load portal/children/.
+                // Use the logged-in user's own profile as the pupil record.
+                val profile = app.session.user
+                if (profile != null) {
+                    children = listOf(profile)
+                    child = profile
+                    pupilName = profile.firstNonBlank("full_name", "first_name").orEmpty()
+                } else {
+                    loadError = "Could not load your profile."
+                }
             } else {
-                children = kids
-                child = kids.first()
-                pupilName = child?.str("full_name").orEmpty()
-                year = yearFor(child)
+                // Parent or other roles: load linked children from the portal.
+                val kids = app.api.getPage("portal/children/", pageSize = 50).items
+                if (kids.isEmpty()) {
+                    loadError = "No student is linked to this account."
+                } else {
+                    children = kids
+                    child = kids.first()
+                    pupilName = child?.str("full_name").orEmpty()
+                }
             }
         } catch (t: Throwable) {
             loadError = t.message ?: "Could not load your profile."
@@ -368,35 +476,56 @@ private fun OwnMarksheetView(onBack: () -> Unit) {
         }
     }
 
-    LaunchedEffect(year?.id) {
-        exams = emptyList()
-        exam = null
-        val yearId = year?.id ?: return@LaunchedEffect
+    LaunchedEffect(reloadKey) {
+        // A pupil may read the exam list, but NOT the academic-year table:
+        // the role map answers that with 403 "You do not have permission...",
+        // which used to abort this whole screen and leave "No exams yet".
+        // The session therefore comes from the exams themselves.
         loadingExams = true
         try {
-            exams = app.api.examOptions(yearId)
-            exam = exams.firstOrNull()
-        } catch (_: Throwable) {
+            val raw = app.api.getPage("examination/exams/", pageSize = 500).items
+            examYearIds = raw.associate { it.str("id") to it.str("academic_year") }
+            examYearNames = raw.associate { it.str("id") to it.str("academic_year_name") }
+            exams = raw.mapNotNull { item ->
+                val id = item.str("id")
+                if (id.isBlank()) null else LookupOption(
+                    id = id,
+                    label = listOf(item.str("name"), item.str("exam_type_name"))
+                        .filter { it.isNotBlank() }
+                        .joinToString(" · "),
+                )
+            }
+        } catch (t: Throwable) {
             exams = emptyList()
+            loadError = loadError ?: t.message ?: "Could not load exams."
         } finally {
             loadingExams = false
         }
     }
 
-    LaunchedEffect(exam?.id, child?.str("id"), year?.id, reloadKey) {
+    // Once both halves arrive, pre-pick the exam from the pupil's own session.
+    LaunchedEffect(exams, child?.str("academic_year_name")) {
+        if (exams.isEmpty()) return@LaunchedEffect
+        val session = child?.str("academic_year_name").orEmpty()
+        exam = if (session.isBlank()) {
+            exams.firstOrNull()
+        } else {
+            exams.firstOrNull { examYearNames[it.id] == session } ?: exams.firstOrNull()
+        }
+    }
+
+    LaunchedEffect(exam?.id, child?.str("id"), reloadKey) {
         report = null
         val examId = exam?.id
-        val yearId = year?.id
-        if (examId.isNullOrBlank() || yearId.isNullOrBlank()) {
+        if (examId.isNullOrBlank()) {
             loadError = null
             return@LaunchedEffect
         }
         loadingReport = true
         loadError = null
         try {
-            val query = linkedMapOf("academic_year" to yearId)
-            // Only a parent with several children names one; a pupil never does,
-            // and the server refuses an id that is not theirs anyway.
+            val query = linkedMapOf<String, String>()
+            examYearIds[examId]?.takeIf { it.isNotBlank() }?.let { query["academic_year"] = it }
             val childId = child?.str("id").orEmpty()
             if (children.size > 1 && childId.isNotBlank()) query["student"] = childId
             report = app.api
@@ -436,7 +565,6 @@ private fun OwnMarksheetView(onBack: () -> Unit) {
                                     if (picked != null) {
                                         child = picked
                                         pupilName = picked.str("full_name")
-                                        year = yearFor(picked)
                                     }
                                 },
                             )
@@ -493,6 +621,7 @@ private fun OwnMarksheetView(onBack: () -> Unit) {
                                 student = mine,
                                 report = report!!,
                                 modifier = Modifier.fillMaxWidth(),
+                                selfScroll = false,
                             )
                         }
                     }
@@ -505,14 +634,14 @@ private fun OwnMarksheetView(onBack: () -> Unit) {
 /* ------------------------------------------------------------- list cards */
 
 @Composable
-private fun TotalsStrip(totals: JsonObject?) {
+private fun CuteTotalsStrip(totals: JsonObject?) {
     if (totals == null) return
     val topper = totals.obj("topper")
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        TotalCell("Total", totals.int("total").toString(), Modifier.weight(1f))
-        TotalCell("Passed", totals.int("passed").toString(), Modifier.weight(1f))
-        TotalCell("Failed", totals.int("failed").toString(), Modifier.weight(1f))
-        TotalCell("Avg GPA", "%.2f".format(totals.number("avg_gpa")), Modifier.weight(1f))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        CuteStatCell("Total", totals.int("total").toString(), CuteSkyDark, Modifier.weight(1f))
+        CuteStatCell("Passed", totals.int("passed").toString(), CuteMintDark, Modifier.weight(1f))
+        CuteStatCell("Failed", totals.int("failed").toString(), CuteRoseDark, Modifier.weight(1f))
+        CuteStatCell("Avg GPA", "%.2f".format(totals.number("avg_gpa")), CuteVioletDark, Modifier.weight(1f))
     }
     if (topper != null) {
         Spacer(Modifier.height(8.dp))
@@ -521,45 +650,19 @@ private fun TotalsStrip(totals: JsonObject?) {
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = Icons.Outlined.EmojiEvents,
-                contentDescription = null,
-                tint = AppColors.Warning,
-                modifier = Modifier.size(18.dp),
-            )
+            CuteChip("🏆 Topper", CuteAmberDark)
             Text(
-                text = "Topper: ${topper.str("student_name").ifBlank { "-"}}" +
+                text = topper.str("student_name").ifBlank { "-"} +
                     "  ·  ${topper.number("pct").let { "%.1f%%".format(it) }}",
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
             )
         }
     }
 }
 
-@Composable
-private fun TotalCell(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-        )
-    }
-}
-
+/** Cute student result card for the list view. */
 @Composable
 private fun StudentResultCard(student: JsonObject, onClick: () -> Unit) {
     val profile = student.obj("profile") ?: JsonObject(emptyMap())
@@ -574,12 +677,14 @@ private fun StudentResultCard(student: JsonObject, onClick: () -> Unit) {
         (it as? kotlinx.serialization.json.JsonPrimitive)?.content
     }
     val tint = when {
-        status == "NG" -> AppColors.Danger
-        status == "PASS" -> AppColors.Success
-        else -> AppColors.Muted
+        status == "NG" -> CuteRoseDark
+        status == "PASS" -> CuteMintDark
+        else -> CuteSkyDark
     }
 
-    AppCard(onClick = onClick) {
+    AppCard(
+        modifier = Modifier.clickable { onClick() },
+    ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -590,7 +695,7 @@ private fun StudentResultCard(student: JsonObject, onClick: () -> Unit) {
                     Text(
                         text = name,
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -607,51 +712,39 @@ private fun StudentResultCard(student: JsonObject, onClick: () -> Unit) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(tint.copy(alpha = 0.14f))
-                        .padding(horizontal = 9.dp, vertical = 4.dp),
-                ) {
-                    Text(
-                        text = grade,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = tint,
-                    )
-                }
+                CuteChip(if (hasMarks) grade else "NR", tint)
             }
 
-            ResultRow("Total marks", if (hasMarks) "${rep.number("obtained").trimZeros()} / ${rep.number("full").trimZeros()}" else "-")
+            CuteResultRow("Total marks", if (hasMarks) "${rep.number("obtained").trimZeros()} / ${rep.number("full").trimZeros()}" else "-")
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)),
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(fraction)
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(50))
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(4.dp))
                         .background(tint),
                 )
             }
-            ResultRow("Percentage", if (hasMarks) "%.1f%%".format(rep.number("pct")) else "-")
-            ResultRow("GPA", if (hasMarks) "%.2f".format(rep.number("gpa")) else "-")
+            CuteResultRow("Percentage", if (hasMarks) "%.1f%%".format(rep.number("pct")) else "-")
+            CuteResultRow("GPA", if (hasMarks) "%.2f".format(rep.number("gpa")) else "-")
 
             when {
-                failed.isNotEmpty() -> TinyNote("NG: ${failed.joinToString(", ")}", AppColors.Danger)
-                status == "NO_MARKS" -> TinyNote("No marks entered", MaterialTheme.colorScheme.onSurfaceVariant)
-                else -> TinyNote("✓ All subjects passed", AppColors.Success)
+                failed.isNotEmpty() -> CuteTinyNote("NG: ${failed.joinToString(", ")}", CuteRoseDark)
+                status == "NO_MARKS" -> CuteTinyNote("No marks entered", MaterialTheme.colorScheme.onSurfaceVariant)
+                else -> CuteTinyNote("✓ All subjects passed", CuteMintDark)
             }
         }
     }
 }
 
 @Composable
-private fun ResultRow(label: String, value: String) {
+private fun CuteResultRow(label: String, value: String) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -664,13 +757,14 @@ private fun ResultRow(label: String, value: String) {
         Text(
             text = value,
             style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
         )
     }
 }
 
 @Composable
-private fun TinyNote(text: String, color: Color) {
+private fun CuteTinyNote(text: String, color: Color) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -689,7 +783,16 @@ private fun TinyNote(text: String, color: Color) {
 /* ------------------------------------------------------------ report card */
 
 @Composable
-private fun ReportCardView(student: JsonObject, report: JsonObject, modifier: Modifier = Modifier) {
+private fun ReportCardView(
+    student: JsonObject,
+    report: JsonObject,
+    modifier: Modifier = Modifier,
+    /** False when an outer LazyColumn already scrolls - a vertically scrollable
+     *  child inside a scrollable item crashes Compose with "infinity maximum
+     *  height constraints". The staff report renders standalone and keeps its
+     *  own scrolling; the pupil's own marksheet renders as a list item. */
+    selfScroll: Boolean = true,
+) {
     val app = LocalApp.current
     val mediaBase = remember(app) { app.preferences.mediaBaseUrl() }
 
@@ -708,13 +811,13 @@ private fun ReportCardView(student: JsonObject, report: JsonObject, modifier: Mo
 
     Column(
         modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
+            .then(if (selfScroll) Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                  else Modifier.fillMaxWidth()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        ReportHeader(school = school, mediaBase = mediaBase)
+        CuteReportHeader(school = school, mediaBase = mediaBase)
 
-        TitleBanner(examInfo = examInfo)
+        CuteTitleBanner(examInfo = examInfo)
 
         AppCard {
             InfoGrid(
@@ -724,7 +827,7 @@ private fun ReportCardView(student: JsonObject, report: JsonObject, modifier: Mo
 
         AppCard(contentPadding = PaddingValues(16.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionTitle(title = "Subjects")
+                CuteSectionTitle("Subjects", "📚", CuteSkyDark)
                 if (rows.isEmpty()) {
                     Text(
                         text = "No subjects found for this class.",
@@ -732,28 +835,28 @@ private fun ReportCardView(student: JsonObject, report: JsonObject, modifier: Mo
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
-                    SubjectMarksTable(rows = rows, grades = grades)
+                    CuteSubjectMarksTable(rows = rows, grades = grades)
                 }
             }
         }
 
-        SummaryStrip(rep = rep, hasMarks = hasMarks)
+        CuteSummaryStrip(rep = rep, hasMarks = hasMarks)
 
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(modifier = Modifier.weight(1f)) {
-                AttendanceBox(attendance)
+                CuteAttendanceBox(attendance)
             }
             Box(modifier = Modifier.weight(1f)) {
-                GradingBox(grades)
+                CuteGradingBox(grades)
             }
         }
 
         if (extras.isNotEmpty()) {
             AppCard {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionTitle(title = "Extra / optional subjects")
+                    CuteSectionTitle("Extra / optional subjects", "✨", CuteAmberDark)
                     extras.forEach { extra ->
-                        InfoRowLine(
+                        CuteInfoRowLine(
                             label = extra.str("subject_name") +
                                 if (extra.bool("include_in_gpa")) "" else " (not in GPA)",
                             value = buildString {
@@ -773,7 +876,7 @@ private fun ReportCardView(student: JsonObject, report: JsonObject, modifier: Mo
         if (evaluations.isNotEmpty()) {
             AppCard {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionTitle(title = "Learning achievement")
+                    CuteSectionTitle("Learning achievement", "🎯", CuteVioletDark)
                     evaluations.forEach { ev ->
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Row(
@@ -783,12 +886,12 @@ private fun ReportCardView(student: JsonObject, report: JsonObject, modifier: Mo
                                 Text(
                                     text = ev.str("subject_name"),
                                     style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Bold,
                                 )
                                 Text(
                                     text = achievementLabel(ev.str("achievement_level")),
                                     style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Bold,
                                     color = achievementColor(ev.str("achievement_level")),
                                 )
                             }
@@ -818,9 +921,9 @@ private fun ReportCardView(student: JsonObject, report: JsonObject, modifier: Mo
         if (activities.isNotEmpty()) {
             AppCard {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionTitle(title = "CAS / internal assessment")
+                    CuteSectionTitle("CAS / internal assessment", "📝", CuteSkyDark)
                     activities.forEach { act ->
-                        InfoRowLine(
+                        CuteInfoRowLine(
                             label = "${act.str("subject_name")} - ${act.str("title")} " +
                                 "(${act.str("activity_type")})",
                             value = "${mine.number(act.str("subject")).trimZeros()} / " +
@@ -833,7 +936,7 @@ private fun ReportCardView(student: JsonObject, report: JsonObject, modifier: Mo
 
         AppCard {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                SectionTitle(title = "Remarks")
+                CuteSectionTitle("Remarks", "💬", CuteRoseDark)
                 Text(
                     text = remarkText(remark, rep.str("grade"), grades),
                     style = MaterialTheme.typography.bodySmall,
@@ -841,7 +944,7 @@ private fun ReportCardView(student: JsonObject, report: JsonObject, modifier: Mo
             }
         }
 
-        SignatureRow(school = school, mediaBase = mediaBase)
+        CuteSignatureRow(school = school, mediaBase = mediaBase)
 
         Text(
             text = "NOTE: One credit hour equals 32 working hours. Grading follows the " +
@@ -855,7 +958,7 @@ private fun ReportCardView(student: JsonObject, report: JsonObject, modifier: Mo
 }
 
 @Composable
-private fun ReportHeader(school: JsonObject?, mediaBase: String) {
+private fun CuteReportHeader(school: JsonObject?, mediaBase: String) {
     AppCard {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -869,20 +972,20 @@ private fun ReportHeader(school: JsonObject?, mediaBase: String) {
                     contentDescription = "School logo",
                     modifier = Modifier
                         .size(56.dp)
-                        .clip(RoundedCornerShape(12.dp)),
+                        .clip(CuteCardRadius),
                 )
             } else {
                 Box(
                     modifier = Modifier
                         .size(56.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(AppColors.Primary.copy(alpha = 0.12f)),
+                        .clip(CuteCardRadius)
+                        .background(CuteSky.copy(alpha = 0.4f)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.School,
                         contentDescription = null,
-                        tint = AppColors.Primary,
+                        tint = CuteSkyDark,
                     )
                 }
             }
@@ -918,7 +1021,7 @@ private fun ReportHeader(school: JsonObject?, mediaBase: String) {
 }
 
 @Composable
-private fun TitleBanner(examInfo: JsonObject) {
+private fun CuteTitleBanner(examInfo: JsonObject) {
     val line = listOf(
         examInfo.str("name"),
         examInfo.str("exam_type_name").let { if (it.isBlank()) null else "($it)" },
@@ -927,14 +1030,19 @@ private fun TitleBanner(examInfo: JsonObject) {
         },
     ).filterNotNull().joinToString("  ·  ")
 
-    AppCard(containerColor = AppColors.PrimaryDark) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(CuteCardRadius)
+            .background(CuteBannerBrush),
+    ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
-                text = "PROGRESS REPORT CARD",
+                text = "🎓 PROGRESS REPORT CARD",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = Color.White,
@@ -944,7 +1052,7 @@ private fun TitleBanner(examInfo: JsonObject) {
                 Text(
                     text = line,
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.85f),
+                    color = Color.White.copy(alpha = 0.9f),
                     textAlign = TextAlign.Center,
                 )
             }
@@ -1019,7 +1127,7 @@ private fun InfoGrid(pairs: List<Pair<String, String>>) {
 }
 
 @Composable
-private fun InfoRowLine(label: String, value: String) {
+private fun CuteInfoRowLine(label: String, value: String) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1033,7 +1141,7 @@ private fun InfoRowLine(label: String, value: String) {
         Text(
             text = value,
             style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
         )
     }
 }
@@ -1041,7 +1149,7 @@ private fun InfoRowLine(label: String, value: String) {
 /* ----------------------------------------------------------- marks table */
 
 @Composable
-private fun SubjectMarksTable(rows: List<JsonObject>, grades: List<JsonObject>) {
+private fun CuteSubjectMarksTable(rows: List<JsonObject>, grades: List<JsonObject>) {
     val columns = listOf(
         Col("S.N.", 28f, TextAlign.Center),
         Col("SUBJECTS", 130f, TextAlign.Start),
@@ -1068,7 +1176,7 @@ private fun SubjectMarksTable(rows: List<JsonObject>, grades: List<JsonObject>) 
                     text = col.title,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = CuteRoseDark,
                     textAlign = col.align,
                     modifier = Modifier.width(col.dpWidth.dp),
                 )
@@ -1083,22 +1191,15 @@ private fun SubjectMarksTable(rows: List<JsonObject>, grades: List<JsonObject>) 
             val practicalPass =
                 practicalFull == 0.0 ||
                     row.number("practical_obtained") >= row.number("practical_pass_marks")
-            val theoryPct =
-                if (row.number("theory_full") > 0) {
-                    row.number("theory_obtained") / row.number("theory_full") * 100
-                } else 0.0
-            val practicalPct =
-                if (practicalFull > 0) row.number("practical_obtained") / practicalFull * 100 else 0.0
             val ng = row.str("status") == "NG"
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(CuteCardRadius)
                     .background(
-                        if (ng) AppColors.Danger.copy(alpha = 0.06f)
-                        else MaterialTheme.colorScheme.surface,
+                        if (index % 2 == 0) Color.White else CuteRose.copy(alpha = 0.3f),
                     )
                     .padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1120,8 +1221,8 @@ private fun SubjectMarksTable(rows: List<JsonObject>, grades: List<JsonObject>) 
                     columns[4],
                     if (row.number("theory_full") == 0.0) {
                         "-"
-                    } else if (!theoryPass) "NG" else gradeFor(theoryPct, grades),
-                    color = if (row.number("theory_full") > 0 && !theoryPass) AppColors.Danger else null,
+                    } else if (!theoryPass) "NG" else gradeFor(theoryPct(row), grades),
+                    color = if (row.number("theory_full") > 0 && !theoryPass) CuteRoseDark else null,
                 )
                 Cell(
                     columns[5],
@@ -1134,9 +1235,9 @@ private fun SubjectMarksTable(rows: List<JsonObject>, grades: List<JsonObject>) 
                     when {
                         practicalFull == 0.0 -> "-"
                         !practicalPass -> "NG"
-                        else -> gradeFor(practicalPct, grades)
+                        else -> gradeFor(practicalPct(row, practicalFull), grades)
                     },
-                    color = if (practicalFull > 0 && !practicalPass) AppColors.Danger else null,
+                    color = if (practicalFull > 0 && !practicalPass) CuteRoseDark else null,
                 )
                 Cell(
                     columns[7],
@@ -1146,7 +1247,7 @@ private fun SubjectMarksTable(rows: List<JsonObject>, grades: List<JsonObject>) 
                 Cell(
                     columns[9],
                     row.str("grade").ifBlank { "-" },
-                    color = if (ng) AppColors.Danger else AppColors.Success,
+                    color = if (ng) CuteRoseDark else CuteMintDark,
                     bold = true,
                 )
                 Cell(columns[10], row.number("grade_point").takeIf { it > 0 }?.let { "%.1f".format(it) } ?: "-")
@@ -1158,6 +1259,12 @@ private fun SubjectMarksTable(rows: List<JsonObject>, grades: List<JsonObject>) 
         }
     }
 }
+
+private fun theoryPct(row: JsonObject): Double =
+    if (row.number("theory_full") > 0) row.number("theory_obtained") / row.number("theory_full") * 100 else 0.0
+
+private fun practicalPct(row: JsonObject, practicalFull: Double): Double =
+    if (practicalFull > 0) row.number("practical_obtained") / practicalFull * 100 else 0.0
 
 private data class Col(val title: String, val width: Float, val align: TextAlign) {
     val dpWidth: Float get() = width
@@ -1185,71 +1292,50 @@ private fun Cell(
 /* --------------------------------------------------------------- summary */
 
 @Composable
-private fun SummaryStrip(rep: JsonObject, hasMarks: Boolean) {
+private fun CuteSummaryStrip(rep: JsonObject, hasMarks: Boolean) {
     AppCard {
         Row(modifier = Modifier.fillMaxWidth()) {
-            SummaryCell(
-                value = if (hasMarks) {
-                    "${rep.number("obtained").trimZeros()} / ${rep.number("full").trimZeros()}"
-                } else "-",
+            CuteStatCell(
                 label = "Total Marks",
+                value = if (hasMarks) "${rep.number("obtained").trimZeros()} / ${rep.number("full").trimZeros()}" else "-",
+                color = CuteSkyDark,
                 modifier = Modifier.weight(1f),
             )
-            SummaryCell(
-                value = if (hasMarks) "%.1f%%".format(rep.number("pct")) else "-",
+            CuteStatCell(
                 label = "Percentage",
+                value = if (hasMarks) "%.1f%%".format(rep.number("pct")) else "-",
+                color = CuteMintDark,
                 modifier = Modifier.weight(1f),
             )
-            SummaryCell(
-                value = if (hasMarks) "%.2f".format(rep.number("gpa")) else "-",
+            CuteStatCell(
                 label = "GPA",
+                value = if (hasMarks) "%.2f".format(rep.number("gpa")) else "-",
+                color = CuteVioletDark,
                 modifier = Modifier.weight(1f),
             )
-            SummaryCell(
-                value = if (hasMarks) rep.str("grade").ifBlank { "-" } else "-",
+            CuteStatCell(
                 label = "Grade",
+                value = if (hasMarks) rep.str("grade").ifBlank { "-" } else "-",
+                color = CuteRoseDark,
                 modifier = Modifier.weight(1f),
             )
-            SummaryCell(
-                value = rep.int("rank").takeIf { it > 0 }?.let { "#$it" } ?: "-",
+            CuteStatCell(
                 label = "Rank",
+                value = rep.int("rank").takeIf { it > 0 }?.let { "#$it" } ?: "-",
+                color = CuteAmberDark,
                 modifier = Modifier.weight(1f),
             )
         }
     }
 }
 
-@Composable
-private fun SummaryCell(value: String, label: String, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
 /* -------------------------------------------------- attendance + grading */
 
 @Composable
-private fun AttendanceBox(attendance: JsonObject?) {
+private fun CuteAttendanceBox(attendance: JsonObject?) {
     AppCard {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            SectionTitle(title = "Attendance")
+            CuteSectionTitle("Attendance", "📅", CuteSkyDark)
             if (attendance == null) {
                 Text(
                     text = "No attendance summary for this exam.",
@@ -1257,10 +1343,10 @@ private fun AttendanceBox(attendance: JsonObject?) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else {
-                InfoRowLine("School Days", attendance.int("total_days").toString())
-                InfoRowLine("Days Present", attendance.int("present_days").toString())
-                InfoRowLine("Days Absent", attendance.int("absent_days").toString())
-                InfoRowLine(
+                CuteInfoRowLine("School Days", attendance.int("total_days").toString())
+                CuteInfoRowLine("Days Present", attendance.int("present_days").toString())
+                CuteInfoRowLine("Days Absent", attendance.int("absent_days").toString())
+                CuteInfoRowLine(
                     "Attendance %",
                     attendance.int("total_days").takeIf { it > 0 }
                         ?.let { "%.1f%%".format(attendance.number("pct")) } ?: "-",
@@ -1271,10 +1357,10 @@ private fun AttendanceBox(attendance: JsonObject?) {
 }
 
 @Composable
-private fun GradingBox(grades: List<JsonObject>) {
+private fun CuteGradingBox(grades: List<JsonObject>) {
     AppCard {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            SectionTitle(title = "Grading system")
+            CuteSectionTitle("Grading system", "📊", CuteVioletDark)
             if (grades.isEmpty()) {
                 Text(
                     text = "No grades configured.",
@@ -1282,52 +1368,27 @@ private fun GradingBox(grades: List<JsonObject>) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = "Range",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1.4f),
-                    )
-                    Text(
-                        text = "Grade",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(0.8f),
-                    )
-                    Text(
-                        text = "GP",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(0.5f),
-                    )
-                }
                 grades.forEach { grade ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = "%.0f%% - %.0f%%".format(
-                                grade.number("min_percentage"),
-                                grade.number("max_percentage"),
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.weight(1.4f),
+                        CuteChip(
+                            "${grade.number("min_percentage").toInt()}% - ${grade.number("max_percentage").toInt()}%",
+                            gradeColor(grade.str("name")),
                         )
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = grade.str("name"),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.weight(0.8f),
+                            color = gradeColor(grade.str("name")),
                         )
                         Text(
-                            text = "%.1f".format(grade.number("grade_point")),
+                            text = "GP ${"%.1f".format(grade.number("grade_point"))}",
                             style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.weight(0.5f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
@@ -1336,25 +1397,39 @@ private fun GradingBox(grades: List<JsonObject>) {
     }
 }
 
+/** Pastel color for a grade chip. */
+private fun gradeColor(grade: String): Color = when (grade) {
+    "A+" -> CuteMintDark
+    "A" -> CuteSkyDark
+    "B+" -> CuteVioletDark
+    "B" -> CuteSkyDark
+    "C+" -> CuteAmberDark
+    "C" -> CuteRoseDark
+    "D" -> CuteRoseDark
+    "E" -> CuteRoseDark
+    "NG" -> CuteRoseDark
+    else -> CuteMuted
+}
+
 /* ----------------------------------------------------------- signatures */
 
 @Composable
-private fun SignatureRow(school: JsonObject?, mediaBase: String) {
+private fun CuteSignatureRow(school: JsonObject?, mediaBase: String) {
     AppCard {
         Row(modifier = Modifier.fillMaxWidth()) {
-            SignatureBlock(
+            CuteSignatureBlock(
                 label = "CLASS TEACHER",
                 name = school?.str("accountant_name").orEmpty(),
                 image = mediaUrl(mediaBase, school?.str("accountant_signature").orEmpty()),
                 modifier = Modifier.weight(1f),
             )
-            SignatureBlock(
+            CuteSignatureBlock(
                 label = "CLASS GUARDIAN",
                 name = school?.str("vice_principal_name").orEmpty(),
                 image = mediaUrl(mediaBase, school?.str("vice_principal_signature").orEmpty()),
                 modifier = Modifier.weight(1f),
             )
-            SignatureBlock(
+            CuteSignatureBlock(
                 label = "PRINCIPAL",
                 name = school?.str("principal_name").orEmpty(),
                 image = mediaUrl(mediaBase, school?.str("principal_signature").orEmpty()),
@@ -1365,7 +1440,7 @@ private fun SignatureRow(school: JsonObject?, mediaBase: String) {
 }
 
 @Composable
-private fun SignatureBlock(label: String, name: String, image: String, modifier: Modifier = Modifier) {
+private fun CuteSignatureBlock(label: String, name: String, image: String, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier.padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1383,14 +1458,14 @@ private fun SignatureBlock(label: String, name: String, image: String, modifier:
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp)
                     .height(1.dp)
-                    .background(MaterialTheme.colorScheme.outline),
+                    .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
             )
         }
         if (name.isNotBlank()) {
             Text(
                 text = name,
                 style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1444,11 +1519,11 @@ private fun achievementLabel(level: String): String = when (level) {
 }
 
 private fun achievementColor(level: String): Color = when (level) {
-    "beginning" -> AppColors.Danger
-    "developing" -> AppColors.Warning
-    "proficient" -> AppColors.Info
-    "advanced" -> AppColors.Success
-    else -> AppColors.Primary
+    "beginning" -> CuteRoseDark
+    "developing" -> CuteAmberDark
+    "proficient" -> CuteSkyDark
+    "advanced" -> CuteMintDark
+    else -> CuteMuted
 }
 
 /** Web card's fallback wording when a subject band is not configured. */

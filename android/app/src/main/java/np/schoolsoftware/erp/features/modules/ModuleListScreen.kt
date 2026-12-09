@@ -156,8 +156,10 @@ fun ModuleListScreen(
                     },
                 )
                 else -> {
+                    // The list scrolls itself: an outer verticalScroll would
+                    // hand this LazyColumn infinite height and crash Compose.
                     LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
                         contentPadding = PaddingValues(bottom = 100.dp),
                         verticalArrangement = Arrangement.spacedBy(9.dp),
                     ) {

@@ -1,6 +1,7 @@
 package np.schoolsoftware.erp.features.reports
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -121,6 +122,7 @@ fun ReportsScreen(onBack: (() -> Unit)?) {
                         selected = tab == item,
                         onClick = { tab = item },
                         label = { Text(item.label) },
+                        modifier = Modifier,
                         leadingIcon = {
                             Icon(item.icon, contentDescription = null, modifier = Modifier.padding(end = 2.dp))
                         },
@@ -128,16 +130,24 @@ fun ReportsScreen(onBack: (() -> Unit)?) {
                 }
             }
 
-            when {
-                state.loading -> LoadingState("Building report…")
-                state.error != null -> ErrorState(state.error.orEmpty(), onRetry = { state.reload() })
-                else -> {
-                    val bundle = state.data ?: ReportBundle(JsonObject(emptyMap()))
-                    when (tab) {
-                        ReportTab.OVERVIEW -> OverviewReport(bundle)
-                        ReportTab.COLLECTION -> CollectionReport(bundle.main)
-                        ReportTab.OUTSTANDING -> OutstandingReport(bundle.main)
-                        ReportTab.FINES -> FinesReport(bundle.main)
+            // Each tab scrolls itself: an outer verticalScroll would give the
+            // LazyColumns below infinite height and crash the app.
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) {
+                when {
+                    state.loading -> LoadingState("Building report…")
+                    state.error != null -> ErrorState(state.error.orEmpty(), onRetry = { state.reload() })
+                    else -> {
+                        val bundle = state.data ?: ReportBundle(JsonObject(emptyMap()))
+                        when (tab) {
+                            ReportTab.OVERVIEW -> OverviewReport(bundle)
+                            ReportTab.COLLECTION -> CollectionReport(bundle.main)
+                            ReportTab.OUTSTANDING -> OutstandingReport(bundle.main)
+                            ReportTab.FINES -> FinesReport(bundle.main)
+                        }
                     }
                 }
             }
