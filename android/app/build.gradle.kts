@@ -25,7 +25,7 @@ android {
         applicationId = "np.schoolsoftware.erp"
         minSdk = 24
         targetSdk = 37
-        versionCode = 34
+        versionCode = 35
         versionName = "1.2"
 
         vectorDrawables.useSupportLibrary = true

@@ -139,7 +139,7 @@ fun DashboardScreen(
                                     color = Color.White.copy(alpha = 0.75f),
                                 )
                                 Text(
-                                    text = "Nepali Bikram Sambat: ${NepaliDates.fromAd(todayIso())}",
+                                    text = "Nepali Bikram Sambat: ${nepaliToday()}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color.White.copy(alpha = 0.75f),
                                 )
@@ -517,7 +517,7 @@ private fun greetingWithName(displayName: String): String {
 private fun nepaliToday(): String {
     val c = Calendar.getInstance()
     val iso = "%04d-%02d-%02d".format(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH))
-    return "Bikram Sambat ${NepaliDates.fromAd(iso)}"
+    return NepaliDates.fromAd(iso)
 }
 
 private fun todayLabel(): String {
