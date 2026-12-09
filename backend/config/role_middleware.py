@@ -49,7 +49,7 @@ WRITE_ROLES = {
 
 # Which roles may READ each API module. Omitted modules are readable by all.
 READ_ROLES = {
-    'students': {'ADMIN', 'ACCOUNTANT', 'TEACHER', 'RECEPTIONIST', 'LIBRARIAN'},
+    'students': {'ADMIN', 'ACCOUNTANT', 'TEACHER', 'RECEPTIONIST', 'LIBRARIAN', 'STUDENT', 'PARENT'},
     'attendance': {'ADMIN', 'ACCOUNTANT', 'TEACHER', 'RECEPTIONIST'},
     'examination': {'ADMIN', 'ACCOUNTANT', 'TEACHER', 'STUDENT', 'PARENT'},
     'cas': {'ADMIN', 'ACCOUNTANT', 'TEACHER'},

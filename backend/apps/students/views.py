@@ -31,6 +31,27 @@ from .serializers import (AcademicYearSerializer, ClassRoomSerializer,
                            ScholarshipSerializer, AdmissionApplicationSerializer)
 
 
+def portal_student_ids(user):
+    """The pupil row(s) behind a portal login, or None for staff.
+
+    A signed-in pupil may read only their own record, a parent only their own
+    children. Staff and every other role get None so their queries stay wide.
+    The role map now lets STUDENT/PARENT into this module, so each queryset
+    below narrows itself instead of trusting the coarse module map.
+    """
+    role = getattr(user, 'role', '')
+    if role == 'STUDENT':
+        return list(Student.objects.filter(user=user).values_list('id', flat=True))
+    if role == 'PARENT':
+        phone = (user.phone or '').strip()
+        if not phone:
+            return []
+        return list(
+            Student.objects.filter(guardian_phone=phone).values_list('id', flat=True)
+        )
+    return None
+
+
 class AcademicYearViewSet(viewsets.ModelViewSet):
     queryset = AcademicYear.objects.all()
     serializer_class = AcademicYearSerializer
@@ -96,6 +117,11 @@ class StudentViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         qs = super().get_queryset()
+        ids = portal_student_ids(self.request.user)
+        if ids is not None:
+            # A pupil/parent: own rows only, and never pushed into "current
+            # year" - their own session decides, not the school-wide default.
+            return qs.filter(id__in=ids)
         academic_year = self.request.query_params.get('academic_year')
         if academic_year:
             qs = qs.filter(academic_year_id=academic_year)
@@ -428,11 +454,21 @@ class GuardianViewSet(viewsets.ModelViewSet):
     filterset_fields = ['student', 'is_primary', 'relation']
     search_fields = ['name', 'phone']
 
+    def get_queryset(self):
+        qs = super().get_queryset()
+        ids = portal_student_ids(self.request.user)
+        return qs.filter(student_id__in=ids) if ids is not None else qs
+
 
 class StudentDocumentViewSet(viewsets.ModelViewSet):
     queryset = StudentDocument.objects.select_related('student').all()
     serializer_class = StudentDocumentSerializer
     filterset_fields = ['student', 'document_type', 'verified']
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        ids = portal_student_ids(self.request.user)
+        return qs.filter(student_id__in=ids) if ids is not None else qs
 
 
 class StudentMedicalViewSet(viewsets.ModelViewSet):
@@ -440,12 +476,22 @@ class StudentMedicalViewSet(viewsets.ModelViewSet):
     serializer_class = StudentMedicalSerializer
     filterset_fields = ['student']
 
+    def get_queryset(self):
+        qs = super().get_queryset()
+        ids = portal_student_ids(self.request.user)
+        return qs.filter(student_id__in=ids) if ids is not None else qs
+
 
 class StudentHistoryViewSet(viewsets.ModelViewSet):
     queryset = StudentHistory.objects.select_related('student', 'created_by').all()
     serializer_class = StudentHistorySerializer
     filterset_fields = ['student', 'event_type']
     ordering_fields = ['-reference_date']
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        ids = portal_student_ids(self.request.user)
+        return qs.filter(student_id__in=ids) if ids is not None else qs
 
     def perform_create(self, serializer):
         serializer.save(created_by=self.request.user)
@@ -458,6 +504,11 @@ class StudentPromotionViewSet(viewsets.ModelViewSet):
     serializer_class = StudentPromotionSerializer
     filterset_fields = ['student', 'from_class', 'to_class', 'result', 'from_academic_year', 'to_academic_year']
     ordering_fields = ['-promoted_date']
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        ids = portal_student_ids(self.request.user)
+        return qs.filter(student_id__in=ids) if ids is not None else qs
 
     @staticmethod
     def _require_promotion_role(request):
@@ -1024,6 +1075,9 @@ class ScholarshipViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         qs = super().get_queryset()
+        ids = portal_student_ids(self.request.user)
+        if ids is not None:
+            qs = qs.filter(student_id__in=ids)
         academic_year = self.request.query_params.get('academic_year')
         if academic_year:
             qs = qs.filter(academic_year_id=academic_year)
@@ -1104,3 +1158,9 @@ class AdmissionApplicationViewSet(viewsets.ModelViewSet):
     serializer_class = AdmissionApplicationSerializer
     filterset_fields = ['status', 'applying_for_class', 'gender']
     search_fields = ['application_no', 'first_name', 'last_name', 'phone']
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        # Admission forms are staff-only paperwork; a pupil or parent sees none.
+        ids = portal_student_ids(self.request.user)
+        return qs.none() if ids is not None else qs
