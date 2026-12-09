@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -338,10 +339,14 @@ fun SettingsScreen(onBack: (() -> Unit)?) {
                             fontWeight = FontWeight.SemiBold,
                         )
                         // Compact grid of colour chips — tap to apply.
+                        // Bounded height: an unbounded LazyVerticalGrid inside
+                        // this screen's LazyColumn crashes with infinite-height
+                        // constraints (same class of bug as the v27 list fix).
                         LazyVerticalGrid(
                             columns = GridCells.Adaptive(80.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.heightIn(max = 560.dp),
                         ) {
                             items(AccentColors) { option ->
                                 val swatch = Color(option.swatch)
