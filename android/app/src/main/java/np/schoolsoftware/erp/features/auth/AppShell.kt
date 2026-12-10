@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -48,6 +49,10 @@ fun AppShell() {
     val tabs = remember(role) { tabsForRole(role) }
     var activeTab by remember(role) { mutableIntStateOf(0) }
     var stack by remember(role) { mutableStateOf(listOf(tabs.first().screen)) }
+    // Keeps every screen's rememberSaveable state while it sits below the
+    // top of the stack: opening a record and pressing back returns to the
+    // list exactly as it was (search, page, scroll), not reset to the top.
+    val screenState = rememberSaveableStateHolder()
 
     val current = stack.last()
 
@@ -105,121 +110,123 @@ fun AppShell() {
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            when (current) {
-                AppScreen.Dashboard -> DashboardScreen(
-                    onOpenScreen = { push(it) },
-                    onOpenModule = { push(AppScreen.ModuleList(it)) },
-                )
+            screenState.SaveableStateProvider(key = "${stack.lastIndex}|$current") {
+                when (current) {
+                    AppScreen.Dashboard -> DashboardScreen(
+                        onOpenScreen = { push(it) },
+                        onOpenModule = { push(AppScreen.ModuleList(it)) },
+                    )
 
-                AppScreen.Modules -> ModulesHomeScreen(
-                    onOpenModule = { push(AppScreen.ModuleList(it.id)) },
-                    onOpenScreen = { push(it) },
-                )
-
-                AppScreen.Reports -> if (RoleAccess.canViewReports(role)) {
-                    ReportsScreen(onBack = null)
-                } else {
-                    EmptyState("Reports are not available for your role.")
-                }
-
-                AppScreen.AiChat -> AiChatScreen(onBack = null)
-
-                AppScreen.Portal -> if (RoleAccess.canUsePortal(role)) {
-                    PortalScreen(onBack = null)
-                } else {
-                    EmptyState("Portal is not available for your role.")
-                }
-
-                AppScreen.Settings -> SettingsScreen(onBack = null)
-
-                AppScreen.AttendanceMarker -> if (RoleAccess.canMarkAttendance(role)) {
-                    AttendanceMarkerScreen(onBack = { pop() })
-                } else {
-                    EmptyState("Only admins and teachers can mark attendance.")
-                }
-
-                AppScreen.MarksEntry -> if (RoleAccess.canEnterMarks(role)) {
-                    MarksEntryScreen(onBack = { pop() })
-                } else {
-                    EmptyState("Only admins and teachers can enter marks.")
-                }
-
-                AppScreen.Marksheet -> if (RoleAccess.canUseMarksheet(role)) {
-                    MarksheetScreen(onBack = { pop() })
-                } else {
-                    EmptyState("Only admins, teachers, accountants and students can view marksheets.")
-                }
-
-                AppScreen.FeeCollection -> if (RoleAccess.canCollectFee(role)) {
-                    FeeCollectionScreen(onBack = { pop() })
-                } else {
-                    EmptyState("Only the finance desk can collect fees.")
-                }
-
-                AppScreen.Homework -> if (RoleAccess.canViewHomework(role)) {
-                    HomeworkScreen(onBack = { pop() })
-                } else {
-                    EmptyState("Only teachers, students and parents can use homework.")
-                }
-
-                is AppScreen.ModuleList -> if (!ModuleCatalog.canView(current.moduleId, role)) {
-                    EmptyState("This module is not available for your role.")
-                } else {
-                    ModuleListScreen(
-                        moduleId = current.moduleId,
-                        onBack = { pop() },
-                        onOpenRecord = { push(AppScreen.ModuleDetail(current.moduleId, it)) },
-                        onCreate = {
-                            if (ModuleCatalog.canWrite(current.moduleId, role)) {
-                                push(AppScreen.ModuleCreate(current.moduleId))
-                            }
-                        },
+                    AppScreen.Modules -> ModulesHomeScreen(
+                        onOpenModule = { push(AppScreen.ModuleList(it.id)) },
                         onOpenScreen = { push(it) },
                     )
-                }
 
-                is AppScreen.ModuleCreate -> if (!ModuleCatalog.canWrite(current.moduleId, role)) {
-                    EmptyState("Your role cannot create records in this module.")
-                } else {
-                    ModuleCreateScreen(
-                        moduleId = current.moduleId,
-                        onBack = { pop() },
-                        onSaved = { id ->
-                            replaceCurrent(AppScreen.ModuleDetail(current.moduleId, id))
-                        },
-                    )
-                }
+                    AppScreen.Reports -> if (RoleAccess.canViewReports(role)) {
+                        ReportsScreen(onBack = null)
+                    } else {
+                        EmptyState("Reports are not available for your role.")
+                    }
 
-                is AppScreen.ModuleDetail -> if (!ModuleCatalog.canView(current.moduleId, role)) {
-                    EmptyState("This module is not available for your role.")
-                } else {
-                    ModuleDetailScreen(
-                        moduleId = current.moduleId,
-                        recordId = current.recordId,
-                        onBack = { pop() },
-                        onEdit = {
-                            if (ModuleCatalog.canWrite(current.moduleId, role)) {
-                                push(AppScreen.ModuleEdit(current.moduleId, current.recordId))
-                            }
-                        },
-                        onDeleted = { pop() },
-                        onOpenRelated = { id, recordId ->
-                            if (ModuleCatalog.canView(id, role)) {
-                                push(AppScreen.ModuleDetail(id, recordId))
-                            }
-                        },
-                    )
-                }
+                    AppScreen.AiChat -> AiChatScreen(onBack = null)
 
-                is AppScreen.ModuleEdit -> if (!ModuleCatalog.canWrite(current.moduleId, role)) {
-                    EmptyState("Your role cannot edit records in this module.")
-                } else {
-                    ModuleEditScreen(
-                        moduleId = current.moduleId,
-                        recordId = current.recordId,
-                        onBack = { pop() },
-                        onSaved = { pop() },
-                    )
+                    AppScreen.Portal -> if (RoleAccess.canUsePortal(role)) {
+                        PortalScreen(onBack = null)
+                    } else {
+                        EmptyState("Portal is not available for your role.")
+                    }
+
+                    AppScreen.Settings -> SettingsScreen(onBack = null)
+
+                    AppScreen.AttendanceMarker -> if (RoleAccess.canMarkAttendance(role)) {
+                        AttendanceMarkerScreen(onBack = { pop() })
+                    } else {
+                        EmptyState("Only admins and teachers can mark attendance.")
+                    }
+
+                    AppScreen.MarksEntry -> if (RoleAccess.canEnterMarks(role)) {
+                        MarksEntryScreen(onBack = { pop() })
+                    } else {
+                        EmptyState("Only admins and teachers can enter marks.")
+                    }
+
+                    AppScreen.Marksheet -> if (RoleAccess.canUseMarksheet(role)) {
+                        MarksheetScreen(onBack = { pop() })
+                    } else {
+                        EmptyState("Only admins, teachers, accountants and students can view marksheets.")
+                    }
+
+                    AppScreen.FeeCollection -> if (RoleAccess.canCollectFee(role)) {
+                        FeeCollectionScreen(onBack = { pop() })
+                    } else {
+                        EmptyState("Only the finance desk can collect fees.")
+                    }
+
+                    AppScreen.Homework -> if (RoleAccess.canViewHomework(role)) {
+                        HomeworkScreen(onBack = { pop() })
+                    } else {
+                        EmptyState("Only teachers, students and parents can use homework.")
+                    }
+
+                    is AppScreen.ModuleList -> if (!ModuleCatalog.canView(current.moduleId, role)) {
+                        EmptyState("This module is not available for your role.")
+                    } else {
+                        ModuleListScreen(
+                            moduleId = current.moduleId,
+                            onBack = { pop() },
+                            onOpenRecord = { push(AppScreen.ModuleDetail(current.moduleId, it)) },
+                            onCreate = {
+                                if (ModuleCatalog.canWrite(current.moduleId, role)) {
+                                    push(AppScreen.ModuleCreate(current.moduleId))
+                                }
+                            },
+                            onOpenScreen = { push(it) },
+                        )
+                    }
+
+                    is AppScreen.ModuleCreate -> if (!ModuleCatalog.canWrite(current.moduleId, role)) {
+                        EmptyState("Your role cannot create records in this module.")
+                    } else {
+                        ModuleCreateScreen(
+                            moduleId = current.moduleId,
+                            onBack = { pop() },
+                            onSaved = { id ->
+                                replaceCurrent(AppScreen.ModuleDetail(current.moduleId, id))
+                            },
+                        )
+                    }
+
+                    is AppScreen.ModuleDetail -> if (!ModuleCatalog.canView(current.moduleId, role)) {
+                        EmptyState("This module is not available for your role.")
+                    } else {
+                        ModuleDetailScreen(
+                            moduleId = current.moduleId,
+                            recordId = current.recordId,
+                            onBack = { pop() },
+                            onEdit = {
+                                if (ModuleCatalog.canWrite(current.moduleId, role)) {
+                                    push(AppScreen.ModuleEdit(current.moduleId, current.recordId))
+                                }
+                            },
+                            onDeleted = { pop() },
+                            onOpenRelated = { id, recordId ->
+                                if (ModuleCatalog.canView(id, role)) {
+                                    push(AppScreen.ModuleDetail(id, recordId))
+                                }
+                            },
+                        )
+                    }
+
+                    is AppScreen.ModuleEdit -> if (!ModuleCatalog.canWrite(current.moduleId, role)) {
+                        EmptyState("Your role cannot edit records in this module.")
+                    } else {
+                        ModuleEditScreen(
+                            moduleId = current.moduleId,
+                            recordId = current.recordId,
+                            onBack = { pop() },
+                            onSaved = { pop() },
+                        )
+                    }
                 }
             }
         }

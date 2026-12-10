@@ -1,5 +1,6 @@
 package np.schoolsoftware.erp.features.homework
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -301,6 +302,12 @@ private fun StaffHomeworkView(onBack: () -> Unit) {
 
     var showingCreate by remember { mutableStateOf(false) }
     var selectedId by remember { mutableStateOf<String?>(null) }
+
+    // System back closes the open create form or detail first; only the
+    // plain list step leaves the homework screen.
+    BackHandler(enabled = showingCreate || selectedId != null) {
+        if (showingCreate) showingCreate = false else selectedId = null
+    }
 
     LaunchedEffect(Unit) {
         loading = true
@@ -984,6 +991,9 @@ private fun PortalHomeworkView(onBack: () -> Unit, canSubmit: Boolean) {
     var loadError by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     var selectedId by remember { mutableStateOf<String?>(null) }
+
+    // System back opens the detail step-by-step, matching the top-bar arrow.
+    BackHandler(enabled = selectedId != null) { selectedId = null }
 
     LaunchedEffect(reload) {
         loading = true

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ChevronLeft
@@ -31,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,9 +74,11 @@ fun ModuleListScreen(
         return
     }
 
-    var search by remember(module.id) { mutableStateOf("") }
-    var appliedSearch by remember(module.id) { mutableStateOf("") }
-    var page by remember(module.id) { mutableIntStateOf(1) }
+    // Saveable so returning from a record (back) lands on the same search,
+    // page and scroll position instead of resetting the list to the top.
+    var search by rememberSaveable(module.id) { mutableStateOf("") }
+    var appliedSearch by rememberSaveable(module.id) { mutableStateOf("") }
+    var page by rememberSaveable(module.id) { mutableIntStateOf(1) }
 
     LaunchedEffect(search) {
         if (search == appliedSearch) return@LaunchedEffect
@@ -160,6 +164,7 @@ fun ModuleListScreen(
                     // hand this LazyColumn infinite height and crash Compose.
                     LazyColumn(
                         modifier = Modifier.weight(1f).fillMaxWidth(),
+                        state = rememberLazyListState(),
                         contentPadding = PaddingValues(bottom = 100.dp),
                         verticalArrangement = Arrangement.spacedBy(9.dp),
                     ) {

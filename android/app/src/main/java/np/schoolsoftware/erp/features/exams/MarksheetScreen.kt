@@ -1,5 +1,6 @@
 package np.schoolsoftware.erp.features.exams
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -204,6 +205,10 @@ fun MarksheetScreen(onBack: () -> Unit) {
 
     var report by remember { mutableStateOf<JsonObject?>(null) }
     var selected by remember { mutableStateOf<JsonObject?>(null) }
+
+    // System back steps back inside the marksheet (report card → list) the
+    // same way the top-bar arrow does, instead of leaving the whole screen.
+    BackHandler(enabled = selected != null) { selected = null }
 
     var loadingFilters by remember { mutableStateOf(true) }
     var loadingExams by remember { mutableStateOf(false) }
