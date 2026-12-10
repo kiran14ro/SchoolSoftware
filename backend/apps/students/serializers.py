@@ -12,7 +12,7 @@ from .models import (AcademicYear, ClassRoom, Section, Student, StudentType,
                      Faculty, Level, Program, DocumentName,
                      Guardian, StudentDocument, StudentMedical,
                      StudentHistory, StudentPromotion, TeacherSubject,
-                     Scholarship, AdmissionApplication)
+                     Scholarship, AdmissionApplication, ClassSubjectMapping)
 
 
 logger = logging.getLogger(__name__)
@@ -950,3 +950,13 @@ class StudentDetailSerializer(serializers.ModelSerializer):
         if not comps:
             return None
         return sum((c['amount'] for c in comps), Decimal('0.00'))
+
+
+class ClassSubjectMappingSerializer(serializers.ModelSerializer):
+    class_room_name = serializers.CharField(source='class_room.name', read_only=True)
+    subject_name = serializers.CharField(source='subject.name', read_only=True)
+    exam_type_name = serializers.CharField(source='exam_type.name', read_only=True, allow_null=True)
+
+    class Meta:
+        model = ClassSubjectMapping
+        fields = '__all__'

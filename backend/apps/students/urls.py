@@ -28,6 +28,7 @@ router.register('promotions', views.StudentPromotionViewSet)
 router.register('teacher-subjects', views.TeacherSubjectViewSet)
 router.register('scholarships', views.ScholarshipViewSet)
 router.register('admission-applications', views.AdmissionApplicationViewSet)
+router.register('class-subject-mappings', views.ClassSubjectMappingViewSet)
 router.register('', views.StudentViewSet)
 
 urlpatterns = [

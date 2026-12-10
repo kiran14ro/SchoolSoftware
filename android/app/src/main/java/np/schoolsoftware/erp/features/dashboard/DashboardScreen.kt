@@ -187,10 +187,10 @@ fun DashboardScreen(
                             RecordCard(
                                 title = extractLabel(item),
                                 subtitle = item.firstNonBlank(
-                                    "student_name", "status_display", "status", "date", "date_bs",
+                                    "student_name", "date", "date_bs",
                                     "amount", "class_name", "title", "description",
                                 ),
-                                badge = item.firstNonBlank("status_display", "status", "payment_mode"),
+                                badge = item.firstNonBlank("payment_mode"),
                                 leading = item.firstNonBlank("payment_no", "admission_no", "title", "name"),
                                 onClick = {
                                     val destination = destinationFor(role, recent.first)

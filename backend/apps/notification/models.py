@@ -109,3 +109,77 @@ class EmailTemplate(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class SMSSetting(models.Model):
+    """Singleton SMS gateway configuration."""
+    SINGLETON_ID = 1
+    PROVIDER_CHOICES = [
+        ('twilio', 'Twilio'),
+        ('nexmo', 'Nexmo'),
+        ('local', 'Local SMS Gateway'),
+    ]
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=SINGLETON_ID, editable=False)
+    provider = models.CharField(max_length=20, choices=PROVIDER_CHOICES, blank=True)
+    api_key = models.CharField(max_length=255, blank=True)
+    sender_id = models.CharField(max_length=40, blank=True)
+
+    class Meta:
+        db_table = 'sms_settings'
+
+    def __str__(self):
+        return 'SMS Settings'
+
+    @classmethod
+    def load(cls):
+        obj, _ = cls.objects.get_or_create(pk=cls.SINGLETON_ID)
+        return obj
+
+
+class EmailSetting(models.Model):
+    """Singleton SMTP configuration for outbound mail."""
+    SINGLETON_ID = 1
+    ENCRYPTION_CHOICES = [
+        ('TLS', 'TLS'),
+        ('SSL', 'SSL'),
+        ('None', 'None'),
+    ]
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=SINGLETON_ID, editable=False)
+    host = models.CharField(max_length=255, blank=True)
+    port = models.PositiveIntegerField(default=587)
+    encryption = models.CharField(max_length=10, choices=ENCRYPTION_CHOICES, default='TLS')
+    email = models.EmailField(blank=True)
+    password = models.CharField(max_length=255, blank=True)
+
+    class Meta:
+        db_table = 'email_settings'
+
+    def __str__(self):
+        return 'Email Settings'
+
+    @classmethod
+    def load(cls):
+        obj, _ = cls.objects.get_or_create(pk=cls.SINGLETON_ID)
+        return obj
+
+
+class NotificationSetting(models.Model):
+    """Singleton row for the Communication -> Notifications setup tab."""
+    SINGLETON_ID = 1
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=SINGLETON_ID, editable=False)
+    push_notifications = models.BooleanField(default=True)
+    in_app_alerts = models.BooleanField(default=True)
+
+    class Meta:
+        db_table = 'notification_settings'
+
+    def __str__(self):
+        return 'Notification Settings'
+
+    @classmethod
+    def load(cls):
+        obj, _ = cls.objects.get_or_create(pk=cls.SINGLETON_ID)
+        return obj

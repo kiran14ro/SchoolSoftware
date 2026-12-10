@@ -90,6 +90,34 @@ fun parseModuleFields(response: JsonElement): List<ModuleField> {
         .sortedWith(compareBy<ModuleField> { it.readOnly }.thenBy { fieldOrder(it.name) })
 }
 
+fun parseModuleFieldsFromRecord(record: JsonObject): List<ModuleField> =
+    record.entries
+        .filterNot { (name, _) -> name in setOf("id", "uuid", "pk") }
+        .map { (name, element) ->
+            val primitive = element as? JsonPrimitive
+            val content = primitive?.contentOrNull.orEmpty()
+            val type = when {
+                element is JsonObject -> "object"
+                element is JsonArray -> "list"
+                primitive?.isString == false && (content == "true" || content == "false") -> "boolean"
+                primitive?.isString == false && content.toLongOrNull() != null -> "integer"
+                primitive?.isString == false && content.toDoubleOrNull() != null -> "decimal"
+                else -> "string"
+            }
+            ModuleField(
+                name = name,
+                label = humanize(name),
+                type = type,
+                required = false,
+                readOnly = false,
+                choices = emptyList(),
+                helpText = "",
+                maxLength = null,
+                referenceEndpoint = referenceEndpoint(name),
+            )
+        }
+        .sortedWith(compareBy<ModuleField> { it.readOnly }.thenBy { fieldOrder(it.name) })
+
 private fun parseChoices(element: JsonElement?): List<FieldOption> {
     val array = element as? JsonArray ?: return emptyList()
     return array.mapNotNull { choice ->

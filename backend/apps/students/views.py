@@ -15,7 +15,7 @@ from .models import (AcademicYear, ClassRoom, Section, Student, StudentType,
                      Faculty, Level, Program, DocumentName,
                      Guardian, StudentDocument, StudentMedical,
                      StudentHistory, StudentPromotion, StudentAcademicRecord, TeacherSubject,
-                     Scholarship, AdmissionApplication)
+                     Scholarship, AdmissionApplication, ClassSubjectMapping)
 from .serializers import (AcademicYearSerializer, ClassRoomSerializer,
                            SectionSerializer, StudentSerializer, StudentListSerializer,
                            StudentDetailSerializer,
@@ -28,7 +28,8 @@ from .serializers import (AcademicYearSerializer, ClassRoomSerializer,
                            GuardianSerializer, StudentDocumentSerializer,
                            StudentMedicalSerializer, StudentHistorySerializer,
                            StudentPromotionSerializer, TeacherSubjectSerializer,
-                           ScholarshipSerializer, AdmissionApplicationSerializer)
+                           ScholarshipSerializer, AdmissionApplicationSerializer,
+                           ClassSubjectMappingSerializer)
 
 
 def portal_student_ids(user):
@@ -1164,3 +1165,13 @@ class AdmissionApplicationViewSet(viewsets.ModelViewSet):
         # Admission forms are staff-only paperwork; a pupil or parent sees none.
         ids = portal_student_ids(self.request.user)
         return qs.none() if ids is not None else qs
+
+
+class ClassSubjectMappingViewSet(viewsets.ModelViewSet):
+    queryset = ClassSubjectMapping.objects.select_related(
+        'class_room', 'subject', 'exam_type'
+    ).all()
+    serializer_class = ClassSubjectMappingSerializer
+    filterset_fields = ['class_room', 'subject', 'exam_type', 'is_active']
+    search_fields = ['class_room__name', 'subject__name']
+    ordering_fields = ['order', 'class_room__name', 'subject__name', 'full_marks']

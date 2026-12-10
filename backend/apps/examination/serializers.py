@@ -124,13 +124,24 @@ class ProgressCardSerializer(serializers.ModelSerializer):
 
 
 class RemarkSerializer(serializers.ModelSerializer):
-    student_name = serializers.CharField(source='student.full_name', read_only=True)
-    exam_name = serializers.CharField(source='exam.name', read_only=True)
+    # The form is percentage + remark text only: student/exam choosers are gone
+    # (a blank student makes it a percentage-band remark) and grade/gpa are
+    # derived from the percentage against the grade scale on save.
+    student_name = serializers.SerializerMethodField()
+    exam_name = serializers.SerializerMethodField()
 
     class Meta:
         model = Remark
         fields = '__all__'
-        read_only_fields = ['id', 'created_at', 'updated_at']
+        read_only_fields = [
+            'id', 'student', 'exam', 'grade', 'gpa', 'created_at', 'updated_at',
+        ]
+
+    def get_student_name(self, obj) -> str:
+        return obj.student.full_name if obj.student_id else ''
+
+    def get_exam_name(self, obj) -> str:
+        return obj.exam.name if obj.exam_id else ''
 
 
 class ExtraSubjectMarkSerializer(serializers.ModelSerializer):
@@ -252,3 +263,38 @@ class ExamPlacementSerializer(serializers.ModelSerializer):
             return ''
         user = obj.invigilator
         return user.get_full_name() or user.username
+
+
+class MarkDerivationMethodSerializer(serializers.ModelSerializer):
+    class Meta:
+        from .models import MarkDerivationMethod
+        model = MarkDerivationMethod
+        fields = ['id', 'name', 'formula', 'is_active', 'order']
+
+
+class EvaluationComponentSerializer(serializers.ModelSerializer):
+    class Meta:
+        from .models import EvaluationComponent
+        model = EvaluationComponent
+        fields = ['id', 'name', 'weight', 'is_active', 'order']
+
+    def validate_weight(self, value):
+        if value < 0 or value > 100:
+            raise serializers.ValidationError('Weight must be between 0 and 100.')
+        return value
+
+
+class ResultPublishSettingSerializer(serializers.ModelSerializer):
+    class Meta:
+        from .models import ResultPublishSetting
+        model = ResultPublishSetting
+        fields = ['id', 'hide_marks', 'show_grade', 'show_rank', 'show_gpa',
+                  'show_remarks', 'allow_parent_view', 'allow_student_view']
+        read_only_fields = ['id']
+
+
+class CASTitleSerializer(serializers.ModelSerializer):
+    class Meta:
+        from .models import CASTitle
+        model = CASTitle
+        fields = ['id', 'name', 'icon', 'order']

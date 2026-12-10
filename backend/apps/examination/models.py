@@ -195,8 +195,10 @@ class ProgressCard(models.Model):
 
 
 class Remark(models.Model):
-    student = models.ForeignKey('students.Student', on_delete=models.CASCADE, related_name='remarks')
-    exam = models.ForeignKey(Exam, on_delete=models.CASCADE, related_name='remarks')
+    # student/exam are optional: a remark with no student is a percentage-band
+    # remark that flows into every matching student's report card automatically.
+    student = models.ForeignKey('students.Student', on_delete=models.CASCADE, related_name='remarks', null=True, blank=True)
+    exam = models.ForeignKey(Exam, on_delete=models.CASCADE, related_name='remarks', null=True, blank=True)
     gpa = models.DecimalField(max_digits=4, decimal_places=2, null=True, blank=True, help_text='GPA captured from the grade scale at the time of writing the remark')
     percentage = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
     grade = models.CharField(max_length=20, blank=True)
@@ -413,3 +415,81 @@ class ExamPlacement(models.Model):
 
     def __str__(self):
         return f"{self.student} -> {self.hall or 'no hall'} {self.seat_no}".strip()
+
+
+class MarkDerivationMethod(models.Model):
+    """How a subject's final mark is derived (theory+practical, weighted, ...).
+
+    Only one method is active at a time; `save()` enforces that so the
+    result compiler never has to guess which formula wins.
+    """
+    name = models.CharField(max_length=100)
+    formula = models.CharField(max_length=255, blank=True)
+    is_active = models.BooleanField(default=False)
+    order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        db_table = 'mark_derivation_methods'
+        ordering = ['order', 'name']
+
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        if self.is_active:
+            MarkDerivationMethod.objects.exclude(pk=self.pk).update(is_active=False)
+
+    def __str__(self):
+        return self.name
+
+
+class EvaluationComponent(models.Model):
+    """Weighted parts of a subject mark (theory, practical, project, ...)."""
+    name = models.CharField(max_length=100)
+    weight = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    is_active = models.BooleanField(default=True)
+    order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        db_table = 'evaluation_components'
+        ordering = ['order', 'name']
+
+    def __str__(self):
+        return f"{self.name} ({self.weight}%)"
+
+
+class ResultPublishSetting(models.Model):
+    """Singleton row controlling what a published result shows."""
+    SINGLETON_ID = 1
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=SINGLETON_ID, editable=False)
+    hide_marks = models.BooleanField(default=False)
+    show_grade = models.BooleanField(default=True)
+    show_rank = models.BooleanField(default=True)
+    show_gpa = models.BooleanField(default=True)
+    show_remarks = models.BooleanField(default=True)
+    allow_parent_view = models.BooleanField(default=True)
+    allow_student_view = models.BooleanField(default=True)
+
+    class Meta:
+        db_table = 'result_publish_settings'
+
+    def __str__(self):
+        return 'Result Publish Settings'
+
+    @classmethod
+    def load(cls):
+        obj, _ = cls.objects.get_or_create(pk=cls.SINGLETON_ID)
+        return obj
+
+
+class CASTitle(models.Model):
+    """Titles used by the Continuous Assessment System (Creativity, ...)."""
+    name = models.CharField(max_length=100)
+    icon = models.CharField(max_length=20, default='📋')
+    order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        db_table = 'cas_titles'
+        ordering = ['order', 'name']
+
+    def __str__(self):
+        return self.name

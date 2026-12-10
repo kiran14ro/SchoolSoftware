@@ -6,6 +6,7 @@ import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.TrendingUp
 import androidx.compose.ui.graphics.vector.ImageVector
 
@@ -16,6 +17,7 @@ sealed interface AppScreen {
     data object AiChat : AppScreen
     data object Portal : AppScreen
     data object Settings : AppScreen
+    data object Setup : AppScreen
     data object AttendanceMarker : AppScreen
     data object MarksEntry : AppScreen
     data object Marksheet : AppScreen
@@ -41,9 +43,10 @@ fun tabsForRole(role: String): List<BottomTab> {
     val ai = BottomTab(AppScreen.AiChat, "AI", Icons.Outlined.AutoAwesome)
     val portal = BottomTab(AppScreen.Portal, "Portal", Icons.Outlined.Person)
     val settings = BottomTab(AppScreen.Settings, "Settings", Icons.Outlined.Settings)
+    val setup = BottomTab(AppScreen.Setup, "Setup", Icons.Outlined.Tune)
 
     return when (role) {
-        "ADMIN", "ACCOUNTANT" -> listOf(dashboard, modules, reports, ai, settings)
+        "ADMIN", "ACCOUNTANT" -> listOf(dashboard, modules, setup, reports, ai, settings)
         "TEACHER" -> listOf(dashboard, modules, portal, ai, settings)
         "STUDENT", "PARENT" -> listOf(dashboard, modules, portal, ai, settings)
         else -> listOf(dashboard, modules, portal, ai, settings)

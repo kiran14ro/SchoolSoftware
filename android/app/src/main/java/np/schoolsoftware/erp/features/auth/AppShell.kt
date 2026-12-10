@@ -41,6 +41,7 @@ import np.schoolsoftware.erp.features.navigation.tabsForRole
 import np.schoolsoftware.erp.features.portal.PortalScreen
 import np.schoolsoftware.erp.features.reports.ReportsScreen
 import np.schoolsoftware.erp.features.settings.SettingsScreen
+import np.schoolsoftware.erp.features.setup.SetupScreen
 
 @Composable
 fun AppShell() {
@@ -137,6 +138,12 @@ fun AppShell() {
                     }
 
                     AppScreen.Settings -> SettingsScreen(onBack = null)
+
+                    AppScreen.Setup -> if (role == "ADMIN" || role == "ACCOUNTANT") {
+                        SetupScreen(onBack = null)
+                    } else {
+                        EmptyState("Setup is only available for administrators and accountants.")
+                    }
 
                     AppScreen.AttendanceMarker -> if (RoleAccess.canMarkAttendance(role)) {
                         AttendanceMarkerScreen(onBack = { pop() })

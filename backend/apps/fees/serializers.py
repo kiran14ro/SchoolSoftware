@@ -515,3 +515,11 @@ class StudentFacilitySerializer(serializers.ModelSerializer):
     def get_created_by_name(self, obj):
         u = obj.created_by
         return (getattr(u, 'full_name', '') or u.username) if u else ''
+
+
+class ReceiptSettingSerializer(serializers.ModelSerializer):
+    class Meta:
+        from .models import ReceiptSetting
+        model = ReceiptSetting
+        fields = ['id', 'number_format', 'footer_text']
+        read_only_fields = ['id']

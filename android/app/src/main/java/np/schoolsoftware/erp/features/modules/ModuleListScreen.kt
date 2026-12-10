@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonObject
 import np.schoolsoftware.erp.core.LocalApp
+import np.schoolsoftware.erp.core.model.asObjectOrNull
 import np.schoolsoftware.erp.core.model.displayValue
 import np.schoolsoftware.erp.core.model.firstNonBlank
 import np.schoolsoftware.erp.core.model.titleCandidate
@@ -71,6 +72,14 @@ fun ModuleListScreen(
                 modifier = Modifier.padding(padding),
             )
         }
+        return
+    }
+
+    // Settings modules hold a single row. They are loaded directly instead of
+    // through the paged collection loader, which expects {count, results} and
+    // would treat a bare object as an empty list.
+    if (module.singleton) {
+        SingletonModuleScreen(module, onBack, onOpenRecord)
         return
     }
 
@@ -193,6 +202,10 @@ fun ModuleListScreen(
     }
 }
 
+// Status / is_active values are not shown on the mobile pages - they are
+// still present in the data (filters, defaults) but are not displayed.
+private val STATUS_DISPLAY_KEYS = setOf("status", "status_display", "is_active")
+
 @Composable
 private fun ModuleRecordRow(module: ModuleSpec, item: JsonObject, onClick: () -> Unit) {
     // `titleCandidate` knows the per-module name keys (`member_name`,
@@ -210,14 +223,11 @@ private fun ModuleRecordRow(module: ModuleSpec, item: JsonObject, onClick: () ->
     // what tells them apart - roll, father's name, admission number.
     val roll = item.displayValue("roll_no").toIntOrNull()
     val subtitleParts = module.subtitleKeys.mapNotNull { key ->
-        item.displayValue(key).takeIf { it.isNotBlank() }
+        item.displayValue(key).takeIf { it.isNotBlank() && key !in STATUS_DISPLAY_KEYS }
     }.plus(listOfNotNull(if (roll != null && roll > 0) "Roll $roll" else null))
     .distinct().take(5)
-    val badge = item.displayValue("status_display").ifBlank {
-        item.displayValue("status").ifBlank {
-            item.displayValue("payment_mode")
-        }
-    }
+    // Status / is_active values are not displayed on the mobile pages.
+    val badge = item.displayValue("payment_mode")
     val leading = when {
         item.firstNonBlank("admission_no").isNotBlank() -> item.firstNonBlank("admission_no")
         item.firstNonBlank("invoice_no").isNotBlank() -> item.firstNonBlank("invoice_no")
@@ -267,6 +277,76 @@ private fun PaginationBar(
             Text("Next")
             Spacer(Modifier.width(4.dp))
             Icon(Icons.Outlined.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+@Composable
+private fun SingletonModuleScreen(
+    module: ModuleSpec,
+    onBack: () -> Unit,
+    onOpenRecord: (String) -> Unit,
+) {
+    val app = LocalApp.current
+    var item by remember(module.id) { mutableStateOf<JsonObject?>(null) }
+    var loading by remember(module.id) { mutableStateOf(true) }
+    var error by remember(module.id) { mutableStateOf<String?>(null) }
+    var reloadKey by remember(module.id) { mutableIntStateOf(0) }
+
+    LaunchedEffect(module.id, reloadKey) {
+        loading = true
+        error = null
+        try {
+            item = app.api.get(module.endpoint, module.query).asObjectOrNull()
+        } catch (t: Throwable) {
+            error = t.message ?: "Could not load this module."
+        } finally {
+            loading = false
+        }
+    }
+
+    AppScaffold(
+        title = module.title,
+        subtitle = module.group.label,
+        onBack = onBack,
+        actions = {
+            IconButton(onClick = { reloadKey += 1 }) {
+                Icon(Icons.Outlined.Refresh, contentDescription = "Refresh")
+            }
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = module.description.ifBlank { module.group.label },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            when {
+                loading -> LoadingState("Loading ${module.title.lowercase()}…")
+                error != null -> ErrorState(error.orEmpty(), onRetry = { reloadKey += 1 })
+                item == null -> EmptyState(
+                    title = "Nothing to show",
+                    message = "The server did not return settings for this module.",
+                )
+                else -> {
+                    val record = item!!
+                    RecordCard(
+                        title = record.titleCandidate(),
+                        subtitle = "Tap to view and edit these settings",
+                        leading = "⚙",
+                        onClick = {
+                            onOpenRecord(record.firstNonBlank("id", "uuid", "pk").ifBlank { "1" })
+                        },
+                    )
+                }
+            }
         }
     }
 }

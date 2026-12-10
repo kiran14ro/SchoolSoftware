@@ -152,8 +152,13 @@ private fun ModuleFormScreen(
     var error by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(optionsState.data, recordState?.data) {
-        val parsed = parseModuleFields(optionsState.data ?: return@LaunchedEffect)
         val record = recordState?.data?.asObjectOrNull()
+        // Singleton endpoints (settings rows) answer OPTIONS without a
+        // serializer body, so there is no field metadata to parse. Their GET
+        // does return the row, and its keys/values are the form: derive the
+        // field list from that instead of showing "cannot be edited".
+        val parsed = parseModuleFields(optionsState.data ?: record ?: return@LaunchedEffect)
+            .ifEmpty { record?.let { parseModuleFieldsFromRecord(it) }.orEmpty() }
         if (parsed.isNotEmpty() && (!initialized || record != null)) {
             fields = parsed
             values = initialFormValues(parsed, record)

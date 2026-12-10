@@ -145,3 +145,57 @@ class EmailTemplateViewSet(viewsets.ModelViewSet):
 
     def perform_destroy(self, instance):
         _require_staff(self.request)
+
+
+class SMSSettingView(viewsets.ViewSet):
+    """One SMS settings row, read and written at the same URL."""
+    from .models import SMSSetting as _Model
+    from .serializers import SMSSettingSerializer as _Serializer
+
+    def list(self, request):
+        return Response(self._Serializer(self._Model.load()).data)
+
+    def _save(self, request):
+        ser = self._Serializer(self._Model.load(), data=request.data, partial=True)
+        ser.is_valid(raise_exception=True)
+        ser.save()
+        return Response(ser.data)
+
+    update = _save
+    partial_update = _save
+
+
+class EmailSettingView(viewsets.ViewSet):
+    """One SMTP settings row, read and written at the same URL."""
+    from .models import EmailSetting as _Model
+    from .serializers import EmailSettingSerializer as _Serializer
+
+    def list(self, request):
+        return Response(self._Serializer(self._Model.load()).data)
+
+    def _save(self, request):
+        ser = self._Serializer(self._Model.load(), data=request.data, partial=True)
+        ser.is_valid(raise_exception=True)
+        ser.save()
+        return Response(ser.data)
+
+    update = _save
+    partial_update = _save
+
+
+class NotificationSettingView(viewsets.ViewSet):
+    """One notification settings row, read and written at the same URL."""
+    from .models import NotificationSetting as _Model
+    from .serializers import NotificationSettingSerializer as _Serializer
+
+    def list(self, request):
+        return Response(self._Serializer(self._Model.load()).data)
+
+    def _save(self, request):
+        ser = self._Serializer(self._Model.load(), data=request.data, partial=True)
+        ser.is_valid(raise_exception=True)
+        ser.save()
+        return Response(ser.data)
+
+    update = _save
+    partial_update = _save

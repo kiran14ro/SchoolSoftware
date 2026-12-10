@@ -20,5 +20,8 @@ router.register('facilities', views.FacilityViewSet)
 router.register('student-facilities', views.StudentFacilityViewSet)
 
 urlpatterns = [
+    path('receipt-settings/', views.ReceiptSettingView.as_view({
+        'get': 'list', 'patch': 'partial_update', 'put': 'partial_update'}),
+        name='receipt-settings'),
     path('', include(router.urls)),
 ]

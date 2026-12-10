@@ -610,3 +610,32 @@ def _sync_when_became_current(sender, instance, created, raw=False, **kwargs):
             pass
 
     transaction.on_commit(_run)
+
+
+class ClassSubjectMapping(models.Model):
+    """कक्षाको लागि कुन विषय पढाइन्छ भन्ने नक्सा (Class Subject Setup)"""
+    class_room = models.ForeignKey(
+        'ClassRoom', on_delete=models.CASCADE, related_name='subject_mappings'
+    )
+    subject = models.ForeignKey(
+        'examination.Subject', on_delete=models.CASCADE, related_name='class_mappings'
+    )
+    exam_type = models.ForeignKey(
+        'examination.ExamType', on_delete=models.CASCADE, null=True, blank=True,
+        related_name='class_subject_mappings'
+    )
+    full_marks = models.PositiveIntegerField(default=100)
+    pass_marks = models.PositiveIntegerField(default=35)
+    order = models.PositiveIntegerField(default=0)
+    is_optional = models.BooleanField(default=False)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'class_subject_mappings'
+        unique_together = ('class_room', 'subject', 'exam_type')
+        ordering = ['order', 'subject__name']
+
+    def __str__(self):
+        return f"{self.class_room.name} - {self.subject.name}"

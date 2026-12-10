@@ -2664,3 +2664,21 @@ class StudentFacilityViewSet(viewsets.ModelViewSet):
                             'count': waived_fine['count']},
             'grand_total': sum((r['total'] for r in agg), Decimal('0.00')),
         })
+
+
+class ReceiptSettingView(viewsets.ViewSet):
+    """One receipt settings row, read and written at the same URL."""
+    from .models import ReceiptSetting as _Model
+    from .serializers import ReceiptSettingSerializer as _Serializer
+
+    def list(self, request):
+        return Response(self._Serializer(self._Model.load()).data)
+
+    def _save(self, request):
+        ser = self._Serializer(self._Model.load(), data=request.data, partial=True)
+        ser.is_valid(raise_exception=True)
+        ser.save()
+        return Response(ser.data)
+
+    update = _save
+    partial_update = _save

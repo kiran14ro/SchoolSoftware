@@ -170,17 +170,22 @@ fun isDateLikeKey(key: String): Boolean {
     return DATE_KEY_HINTS.any { key.contains(it, ignoreCase = true) }
 }
 
+// Status / is_active values are not shown on the mobile pages - they are
+// still returned by the API (filters, defaults, data) and just are not
+// displayed as a badge or subtitle.
+private val STATUS_DISPLAY_KEYS = setOf("status", "status_display", "is_active")
+
 fun JsonObject.recordSubtitle(): String = listOf(
     "class_room_name", "class_name", "section_name", "father_name", "admission_no",
     "student_name", "category_name",
-    "designation_name", "department_name", "academic_year_name", "status_display",
-    "status", "date", "date_bs", "amount", "balance", "description",
+    "designation_name", "department_name", "academic_year_name",
+    "date", "date_bs", "amount", "balance", "description",
 )
-    .firstNotNullOfOrNull { key -> displayValue(key).takeIf { it.isNotBlank() } }
+    .firstNotNullOfOrNull { key -> displayValue(key).takeIf { it.isNotBlank() && key !in STATUS_DISPLAY_KEYS } }
     .orEmpty()
 
 fun JsonObject.recordBadge(): String = firstNonBlank(
-    "status_display", "status", "payment_mode", "role", "type", "category_name",
+    "payment_mode", "role", "type", "category_name",
 )
 
 fun JsonElement.prettyJson(): String = appJson.encodeToString(JsonElement.serializer(), this)

@@ -411,6 +411,13 @@ class ExamViewSet(viewsets.ModelViewSet):
         remark_map = {
             r.student_id: r for r in Remark.objects.filter(exam=exam, student__in=students)
         }
+        # Percentage-band remarks (no student/exam): highest band at or below
+        # the student's percentage is applied automatically where the student
+        # has no remark of their own.
+        band_remarks = sorted(
+            Remark.objects.filter(student__isnull=True, percentage__isnull=False),
+            key=lambda r: -float(r.percentage),
+        )
         extras_map = {}
         for e in ExtraSubjectMark.objects.filter(exam=exam, student__in=students):
             extras_map.setdefault(e.student_id, []).append(e)
@@ -474,6 +481,12 @@ class ExamViewSet(viewsets.ModelViewSet):
                 }
 
             remark = remark_map.get(student.id)
+            if remark is None and band_remarks:
+                pct = report.get('pct') or 0
+                remark = next(
+                    (b for b in band_remarks if float(b.percentage) <= float(pct)),
+                    None,
+                )
             evaluations = evaluations_map.get(student.id, [])
 
             student_data.append({
@@ -1001,11 +1014,29 @@ class RemarkViewSet(viewsets.ModelViewSet):
         academic_year = self.request.query_params.get('academic_year') or self.request.query_params.get('exam__academic_year')
         if not academic_year:
             if self.request.academic_year:
-                qs = qs.filter(exam__academic_year=self.request.academic_year)
+                qs = qs.filter(Q(exam__academic_year=self.request.academic_year) | Q(exam__isnull=True))
         return qs
 
+    @staticmethod
+    def _grade_from_percentage(percentage):
+        """Grade + GPA straight from the percentage against the grade scale."""
+        from .academic_utils import resolve_grade
+        if percentage is None:
+            return {}
+        grade = resolve_grade(list(Grade.objects.all()), float(percentage))
+        if not grade:
+            return {}
+        return {'grade': grade.name, 'gpa': grade.grade_point}
+
     def perform_create(self, serializer):
-        serializer.save(created_by=self.request.user if self.request.user.is_authenticated else None)
+        serializer.save(
+            created_by=self.request.user if self.request.user.is_authenticated else None,
+            **self._grade_from_percentage(serializer.validated_data.get('percentage')),
+        )
+
+    def perform_update(self, serializer):
+        percentage = serializer.validated_data.get('percentage', serializer.instance.percentage)
+        serializer.save(**self._grade_from_percentage(percentage))
 
 
 class ExtraSubjectMarkViewSet(viewsets.ModelViewSet):
@@ -1433,3 +1464,47 @@ class MarksLedgerView(APIView):
         )
         response['Content-Disposition'] = 'attachment; filename="marks_ledger.xlsx"'
         return response
+
+
+class MarkDerivationMethodViewSet(viewsets.ModelViewSet):
+    from .models import MarkDerivationMethod as _Model
+    from .serializers import MarkDerivationMethodSerializer as _Serializer
+    queryset = _Model.objects.all()
+    serializer_class = _Serializer
+    filterset_fields = ['is_active']
+    search_fields = ['name', 'formula']
+
+
+class EvaluationComponentViewSet(viewsets.ModelViewSet):
+    from .models import EvaluationComponent as _Model
+    from .serializers import EvaluationComponentSerializer as _Serializer
+    queryset = _Model.objects.all()
+    serializer_class = _Serializer
+    filterset_fields = ['is_active']
+    search_fields = ['name']
+
+
+class CASTitleViewSet(viewsets.ModelViewSet):
+    from .models import CASTitle as _Model
+    from .serializers import CASTitleSerializer as _Serializer
+    queryset = _Model.objects.all()
+    serializer_class = _Serializer
+    search_fields = ['name']
+
+
+class ResultPublishSettingView(viewsets.ViewSet):
+    """One settings row, read and written at the same URL."""
+    from .models import ResultPublishSetting as _Model
+    from .serializers import ResultPublishSettingSerializer as _Serializer
+
+    def list(self, request):
+        return Response(self._Serializer(self._Model.load()).data)
+
+    def _save(self, request):
+        ser = self._Serializer(self._Model.load(), data=request.data, partial=True)
+        ser.is_valid(raise_exception=True)
+        ser.save()
+        return Response(ser.data)
+
+    update = _save
+    partial_update = _save

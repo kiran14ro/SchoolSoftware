@@ -20,8 +20,14 @@ router.register('cas-marks', views.CASMarkViewSet)
 router.register('learning-evaluations', views.LearningEvaluationViewSet)
 router.register('divisions', views.DivisionViewSet)
 router.register('exam-placements', views.ExamPlacementViewSet)
+router.register('mark-derivations', views.MarkDerivationMethodViewSet)
+router.register('evaluation-components', views.EvaluationComponentViewSet)
+router.register('cas-titles', views.CASTitleViewSet)
 
 urlpatterns = [
     path('', include(router.urls)),
     path('marks-ledger/', views.MarksLedgerView.as_view(), name='marks-ledger'),
+    path('result-publish-settings/', views.ResultPublishSettingView.as_view({
+        'get': 'list', 'patch': 'partial_update', 'put': 'partial_update'}),
+        name='result-publish-settings'),
 ]

@@ -711,3 +711,27 @@ class StudentFacility(models.Model):
         pending request cannot quietly reduce a bill.
         """
         return self.is_live and not (self.facility.requires_approval and self.status != 'active')
+
+
+class ReceiptSetting(models.Model):
+    """Singleton receipt numbering/printing configuration."""
+    SINGLETON_ID = 1
+    NUMBER_FORMAT_CHOICES = [
+        ('session', 'Session-wise (2083-000001)'),
+        ('global', 'Global (receipt-pay-000001)'),
+    ]
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=SINGLETON_ID, editable=False)
+    number_format = models.CharField(max_length=10, choices=NUMBER_FORMAT_CHOICES, default='session')
+    footer_text = models.TextField(blank=True, default='Thank you for your payment!')
+
+    class Meta:
+        db_table = 'receipt_settings'
+
+    def __str__(self):
+        return 'Receipt Settings'
+
+    @classmethod
+    def load(cls):
+        obj, _ = cls.objects.get_or_create(pk=cls.SINGLETON_ID)
+        return obj
