@@ -243,7 +243,6 @@ fun MarksEntryScreen(onBack: () -> Unit) {
 
     val fullMarks = subjectInfo?.number("full_marks")?.takeIf { it > 0 } ?: 100.0
     val practicalMax = subjectInfo?.number("practical_marks") ?: 0.0
-    val hasPractical = subjectInfo?.get("has_practical")?.toString() == "true" || practicalMax > 0
     val enteredCount = drafts.values.count { it.theory.isNotBlank() || it.practical.isNotBlank() }
 
     AppScaffold(
@@ -365,13 +364,11 @@ fun MarksEntryScreen(onBack: () -> Unit) {
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold,
                                 )
-                                if (hasPractical) {
-                                    Text(
-                                        text = "Practical max ${practicalMax.toInt()}",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
+                                Text(
+                                    text = if (practicalMax > 0) "Practical max ${practicalMax.toInt()}" else "Practical",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
                     }
@@ -379,7 +376,6 @@ fun MarksEntryScreen(onBack: () -> Unit) {
                         StudentMarkCard(
                             student = student,
                             draft = drafts[student.str("id")] ?: MarkDraft(),
-                            hasPractical = hasPractical,
                             fullMarks = fullMarks,
                             practicalMax = practicalMax,
                             onChange = { update ->
@@ -397,7 +393,6 @@ fun MarksEntryScreen(onBack: () -> Unit) {
 private fun StudentMarkCard(
     student: JsonObject,
     draft: MarkDraft,
-    hasPractical: Boolean,
     fullMarks: Double,
     practicalMax: Double,
     onChange: ((MarkDraft) -> MarkDraft) -> Unit,
@@ -431,25 +426,38 @@ private fun StudentMarkCard(
                     label = "Theory",
                     value = draft.theory,
                     onValueChange = { value ->
-                        onChange { it.copy(theory = value.filter { ch -> ch.isDigit() || ch == '.' }) }
+                        val filtered = value.filter { ch -> ch.isDigit() || ch == '.' }
+                        onChange { it.copy(theory = clampToMax(filtered, fullMarks)) }
                     },
                     keyboardType = KeyboardType.Decimal,
                     placeholder = "0 – ${fullMarks.toInt()}",
                     modifier = Modifier.weight(1f),
                 )
-                if (hasPractical) {
-                    FormField(
-                        label = "Practical",
-                        value = draft.practical,
-                        onValueChange = { value ->
-                            onChange { it.copy(practical = value.filter { ch -> ch.isDigit() || ch == '.' }) }
-                        },
-                        keyboardType = KeyboardType.Decimal,
-                        placeholder = "0 – ${practicalMax.toInt()}",
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+                FormField(
+                    label = "Practical",
+                    value = draft.practical,
+                    onValueChange = { value ->
+                        val filtered = value.filter { ch -> ch.isDigit() || ch == '.' }
+                        onChange {
+                            it.copy(
+                                practical = if (practicalMax > 0) clampToMax(filtered, practicalMax) else filtered,
+                            )
+                        }
+                    },
+                    keyboardType = KeyboardType.Decimal,
+                    placeholder = if (practicalMax > 0) "0 – ${practicalMax.toInt()}" else "Enter practical",
+                    modifier = Modifier.weight(1f),
+                )
             }
+            val theoryNow = draft.theory.toDoubleOrNull() ?: 0.0
+            val practicalNow = draft.practical.toDoubleOrNull() ?: 0.0
+            val totalNow = theoryNow + practicalNow
+            val totalMax = fullMarks + (if (practicalMax > 0) practicalMax else 0.0)
+            Text(
+                text = "Total: ${marksLabel(totalNow)} / ${marksLabel(totalMax)}  (theory + practical, auto)",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
             FormField(
                 label = "Remarks",
                 value = draft.remarks,
@@ -465,4 +473,16 @@ private fun formatMark(element: kotlinx.serialization.json.JsonElement?): String
     return element.toString().trim('"').let { value ->
         if (value.endsWith(".0")) value.dropLast(2) else value
     }
+}
+
+/** Nothing above the subject's configured max can be typed into a marks field. */
+private fun clampToMax(raw: String, max: Double): String {
+    val num = raw.toDoubleOrNull() ?: return raw
+    if (num <= max) return raw
+    return marksLabel(max)
+}
+
+/** 100.0 -> "100", 80.5 -> "80.5" */
+private fun marksLabel(value: Double): String {
+    return if (value % 1.0 == 0.0) value.toInt().toString() else value.toString()
 }
